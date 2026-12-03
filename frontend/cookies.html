@@ -9,9 +9,14 @@
     'ad_storage': 'denied',
     'ad_user_data': 'denied',
     'ad_personalization': 'denied',
-    'analytics_storage': 'denied',
-    'region': ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']
+    'analytics_storage': 'denied'
   });
+  window.clarity = window.clarity || function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
+  try {
+    var _vlc = JSON.parse(localStorage.getItem('vigyanllm_cookie_consent') || 'null');
+    window.clarity('consent', !!(_vlc && (_vlc.consent === 'accepted' || (_vlc.cats && _vlc.cats.analytics))));
+  } catch (e) { window.clarity('consent', false); }
+
   try {
     var vlcs = JSON.parse(localStorage.getItem('vigyanllm_cookie_consent') || 'null');
     if (vlcs && vlcs.consent === 'accepted') {
@@ -64,7 +69,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 
     html { overflow-x: hidden; }
 
-:root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
+:root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#6B6B8A;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--surface);color:var(--text);font-family:var(--font-b);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
@@ -83,7 +88,7 @@ img{max-width:100%}
 .auth-modal h2{font-family:var(--font-h);font-size:13px;font-weight:800;color:var(--text);margin-bottom:2px}
 .auth-modal .sub{font-size:13px;color:var(--muted);margin-bottom:24px}
 .auth-modal .field{margin-bottom:14px}
-.auth-modal .field label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin-bottom:5px}
+.auth-modal .field label:not(.tc-label):not(.tc-checkbox){display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin-bottom:5px}
 .auth-modal .field input{width:100%;padding:11px 13px;border:1px solid var(--outline);border-radius:8px;font-family:var(--font-b);font-size:14px;color:var(--text);transition:border-color .15s}
 .auth-modal .field input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,101,192,.1)}
 .auth-modal .auth-btn{width:100%;padding:12px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-family:var(--font-b);font-size:13px;font-weight:700;cursor:pointer;transition:opacity .15s}
@@ -187,18 +192,18 @@ img{max-width:100%}
 <nav aria-label="Main navigation">
 <div class="nav-inner">
   <a href="/" class="nav-brand">
-    <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="150" height="36" style="height:36px;width:auto;object-fit:contain" loading="lazy">
+    <img src="/logo.png" alt="" class="site-logo" width="482" height="334" style="height:36px;width:auto;object-fit:contain" decoding="async">
     <span>VigyanLLM</span>
   </a>
   <div class="nav-links">
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
-      <div class="drop-panel">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="productsMenu">Products<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      <div class="drop-panel" id="productsMenu">
 
         <div class="dm-item">
           <a class="dm-row" href="/solutions/primer-pcr-design">
             <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v12.5a2 2 0 0 0 4 0V3"/><path d="M10 11h4"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Primer &amp; PCR Design</span><span class="dm-meta">8 tools</span></span>
+            <span class="dm-txt"><span class="dm-name">Primer &amp; PCR Design</span><span class="dm-meta">5 tools &middot; 2 guides</span></span>
             <span class="dm-chev" aria-hidden="true">&#8250;</span>
           </a>
           <div class="dm-tools">
@@ -208,7 +213,6 @@ img{max-width:100%}
             <a class="dm-tool" href="/pcr-product-calculator">PCR Product Calculator<span class="dm-pv"><img data-src="/assets/navprev/pcr-product-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/tm-calculator">Tm Calculator<span class="dm-pv"><img data-src="/assets/navprev/tm-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/gc-calculator">GC Calculator<span class="dm-pv"><img data-src="/assets/navprev/gc-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/biostatistics-calculator">Biostatistics<span class="dm-pv"><img data-src="/assets/navprev/biostatistics-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/primer-design">Primer Design Guide<span class="dm-pv"><img data-src="/assets/navprev/primer-design.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/validation">Thermodynamic Validation<span class="dm-pv"><img data-src="/assets/navprev/validation.webp" alt="" width="296" height="185" decoding="async"></span></a>
           </div>
@@ -234,7 +238,7 @@ img{max-width:100%}
         <div class="dm-item">
           <a class="dm-row" href="/solutions/genome-engineering">
             <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M20 4 8.6 15.4"/><path d="M20 20 8.6 8.6"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Genome Engineering</span><span class="dm-meta">3 tools</span></span>
+            <span class="dm-txt"><span class="dm-name">Genome Engineering</span><span class="dm-meta">2 tools &middot; 1 preview</span></span>
             <span class="dm-chev" aria-hidden="true">&#8250;</span>
           </a>
           <div class="dm-tools">
@@ -248,18 +252,29 @@ img{max-width:100%}
         <div class="dm-item">
           <a class="dm-row" href="/solutions/structural-biology">
             <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.2 7.4v9.2L12 21.2 3.8 16.6V7.4z"/><path d="M12 12 20.2 7.4"/><path d="M12 12v9.2"/><path d="M12 12 3.8 7.4"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Structural Biology</span><span class="dm-meta">7 tools</span></span>
+            <span class="dm-txt"><span class="dm-name">Structural Biology</span><span class="dm-meta">6 tools &middot; 1 overview</span></span>
             <span class="dm-chev" aria-hidden="true">&#8250;</span>
           </a>
           <div class="dm-tools">
             <div class="dm-tools-head"><b>Structural Biology</b><a href="/solutions/structural-biology">View all</a></div>
-            <a class="dm-tool" href="/protein-docking">Protein Docking<span class="dm-pv"><img data-src="/assets/navprev/protein-docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/protein-docking">Docking Overview<span class="dm-pv"><img data-src="/assets/navprev/protein-docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/docking">Molecular Docking<span class="dm-pv"><img data-src="/assets/navprev/docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/protein-quality">Protein Quality<span class="dm-pv"><img data-src="/assets/navprev/protein-quality.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/interactions">Interactions<span class="dm-pv"><img data-src="/assets/navprev/interactions.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/binding-site">Binding Site<span class="dm-pv"><img data-src="/assets/navprev/binding-site.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/regenerate">Regenerate<span class="dm-pv"><img data-src="/assets/navprev/regenerate.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/interactions">Interaction Analyzer<span class="dm-pv"><img data-src="/assets/navprev/interactions.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/binding-site">Pocket Detection<span class="dm-pv"><img data-src="/assets/navprev/binding-site.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/regenerate">Structure Repair<span class="dm-pv"><img data-src="/assets/navprev/regenerate.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/dna-3d">3D DNA Viewer<span class="dm-pv"><img data-src="/assets/navprev/dna-3d.webp" alt="" width="296" height="185" decoding="async"></span></a>
+          </div>
+        </div>
+        <div class="dm-item">
+          <a class="dm-row" href="/biostatistics-calculator">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Statistics</span><span class="dm-meta">1 tool</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Statistics</b><a href="/biostatistics-calculator">Open</a></div>
+            <a class="dm-tool" href="/biostatistics-calculator">Biostatistics Calculator<span class="dm-pv"><img data-src="/assets/navprev/biostatistics-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
           </div>
         </div>
         <div class="dm-item">
@@ -278,8 +293,8 @@ img{max-width:100%}
       </div>
     </div>
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
-      <div class="drop-panel">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="servicesMenu">Services<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      <div class="drop-panel" id="servicesMenu">
         <a class="dm-row" href="/custom-pipeline-development">
           <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h6"/><path d="M14 7h6"/><path d="M4 17h6"/><path d="M14 17h6"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="17" r="2"/></svg></span>
           <span class="dm-txt"><span class="dm-name">Customised Pipeline</span><span class="dm-meta">Built for your workflow</span></span>
@@ -293,14 +308,14 @@ img{max-width:100%}
     <a class="pv-link" href="/developer">Developer<span class="pv-card"><img data-src="/assets/navprev/developer.webp" alt="" width="296" height="185" decoding="async"></span></a>
   </div>
   <div class="nav-right">
-    <div class="nav-search-wrap">
-      <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
-      <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-      <div class="nav-search-results" id="navSearchResults"></div>
+    <div class="nav-search-wrap" role="search">
+      <input type="text" id="navSearchInput" placeholder="Search tools" autocomplete="off" aria-label="Search tools and resources" role="combobox" aria-expanded="false" aria-controls="navSearchResults" aria-autocomplete="list" aria-haspopup="listbox">
+      <span class="ns-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+      <div class="nav-search-results" id="navSearchResults" role="listbox" aria-label="Search results"></div>
     </div>
     <div class="nav-btns" id="navBtns">
       <button type="button" class="btn-nav-outline" onclick="openAuthModal()">Sign in</button>
-      <button type="button" class="btn-nav-fill" onclick="openAuthModal()">Get started</button>
+      <button type="button" class="btn-nav-fill" onclick="openAuthModal('register')">Get started</button>
     </div>
     <div class="nav-profile" id="navProfile" style="display:none">
       <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserMenu()">
@@ -370,7 +385,6 @@ img{max-width:100%}
     <a href="/pcr-product-calculator" aria-label="PCR Product Calculator (menu)">PCR Product Calculator</a>
     <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
     <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
-    <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics</a>
     <a href="/primer-design" aria-label="Primer Design Guide (menu)">Primer Design Guide</a>
     <a href="/validation" aria-label="Thermodynamic Validation (menu)">Thermodynamic Validation</a>
   </div>
@@ -400,6 +414,10 @@ img{max-width:100%}
     <a href="/dna-3d" aria-label="3D DNA Viewer (menu)">3D DNA Viewer</a>
   </div>
   <div class="mm-group">
+    <a class="mm-hdr" href="/biostatistics-calculator">Statistics</a>
+    <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics Calculator</a>
+  </div>
+  <div class="mm-group">
     <a class="mm-hdr" href="/pharma-calculators">Pharma &amp; Lab</a>
     <a href="/antibiotic-stock-calculator" aria-label="Antibiotic Stock Calculator (menu)">Antibiotic Stock Calculator</a>
   </div>
@@ -414,8 +432,8 @@ img{max-width:100%}
     <a href="/developer" aria-label="Developer API (menu)">Developer</a>
     <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
   </div>
-  <a href="#" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})};return false" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
-  <a href="#" class="mm-cta" onclick="openAuthModal();return false">Sign in</a>
+  <button type="button" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})}" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</button>
+  <button type="button" class="mm-cta" onclick="openAuthModal()">Sign in</button>
 </div>
 </nav>
 </header>
@@ -550,6 +568,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="field" id="nameField" style="display:none">
         <label for="authName">Full name</label>
         <input type="text" id="authName" placeholder="Dr. A.P.J. Abdul Kalam" autocomplete="name">
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.5;font-weight:500;color:var(--text2,#555);margin-top:10px;cursor:pointer;text-align:left"><input type="checkbox" id="auth-tc" style="margin-top:3px;flex:0 0 auto;width:15px;height:15px;cursor:pointer"><span>I agree to the <a href="/terms" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Privacy Policy</a></span></label>
       </div>
       <div class="field">
         <label for="authEmail">Email</label>
@@ -566,10 +585,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 <script>
 var AUTH_MODE='login';
-function openAuthModal(){document.getElementById('auth-overlay').classList.add('open');document.body.style.overflow='hidden'}
+function openAuthModal(m){if(m&&typeof AUTH_MODE!=='undefined'&&AUTH_MODE!==m&&typeof toggleAuthMode==='function'){toggleAuthMode()}document.getElementById('auth-overlay').classList.add('open');document.body.style.overflow='hidden'}
 function closeAuthModal(){document.getElementById('auth-overlay').classList.remove('open');document.body.style.overflow=''}
 function toggleAuthMode(){AUTH_MODE=AUTH_MODE==='login'?'register':'login';var t=document.getElementById('authTitle'),s=document.getElementById('authSub'),b=document.getElementById('authSubmit'),n=document.getElementById('nameField'),tg=document.getElementById('authToggle');if(AUTH_MODE==='register'){t.textContent='Create account';s.textContent='Join VigyanLLM — free for Indian academic institutions';b.textContent='Create account';n.style.display='block';tg.innerHTML="Already have an account? <a onclick=\"toggleAuthMode()\">Sign in</a>"}else{t.textContent='Sign in';s.textContent='Access your VigyanLLM account';b.textContent='Sign in';n.style.display='none';tg.innerHTML="Don't have an account? <a onclick=\"toggleAuthMode()\">Register</a>"}document.getElementById('authError').style.display='none'}
-async function handleAuth(e){e.preventDefault();var err=document.getElementById('authError');err.style.display='none';var email=document.getElementById('authEmail').value;var pass=document.getElementById('authPass').value;if(pass.length<12||!/[A-Z]/.test(pass)||!/[a-z]/.test(pass)||!/[0-9]/.test(pass)||!/[^A-Za-z0-9]/.test(pass)){err.textContent='Password must be 12+ chars with an uppercase letter, a lowercase letter, a digit & a special character.';err.style.display='block';return false}try{var api=window.VIGYAN_BACKEND_URL||'/api';var ep=AUTH_MODE==='login'?'/auth/login':'/auth/register';var body={email:email,password:pass};if(AUTH_MODE==='register'){body.name=document.getElementById('authName').value||'User';body.consent_accepted=true}var r=await fetch(api+ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});var d=await r.json();if(!r.ok){err.textContent=d.error||'Authentication failed';err.style.display='block';return false}if(d.requires_verification){err.textContent=d.message||'Account created! Check your email to verify.';err.style.display='block';return false}closeAuthModal();window.location.reload()}catch(a){err.textContent='Network error. Please try again.';err.style.display='block'}return false}
+async function handleAuth(e){e.preventDefault();var err=document.getElementById('authError');err.style.display='none';var email=document.getElementById('authEmail').value;var pass=document.getElementById('authPass').value;if(pass.length<12||!/[A-Z]/.test(pass)||!/[a-z]/.test(pass)||!/[0-9]/.test(pass)||!/[^A-Za-z0-9]/.test(pass)){err.textContent='Password must be 12+ chars with an uppercase letter, a lowercase letter, a digit & a special character.';err.style.display='block';return false}try{var api=window.VIGYAN_BACKEND_URL||'/api';var ep=AUTH_MODE==='login'?'/auth/login':'/auth/register';var body={email:email,password:pass};if(AUTH_MODE==='register'){var tc=document.getElementById('auth-tc');if(!tc||!tc.checked){err.textContent='Please accept the Terms & Conditions and Privacy Policy to create an account.';err.style.display='block';return false}body.name=document.getElementById('authName').value||'User';body.consent_accepted=tc.checked}var r=await fetch(api+ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});var d=await r.json();if(!r.ok){err.textContent=d.error||'Authentication failed';err.style.display='block';return false}if(d.requires_verification){err.textContent=d.message||'Account created! Check your email to verify.';err.style.display='block';return false}closeAuthModal();window.location.reload()}catch(a){err.textContent='Network error. Please try again.';err.style.display='block'}return false}
 </script>
 
 <script defer src="/search-index.js"></script>

@@ -53,30 +53,121 @@
     document.querySelectorAll('.drop-trigger').forEach(function(trigger) {
       var wrap = trigger.closest('.drop-wrap');
       if (!wrap) return;
-      var menu = wrap.querySelector('.drop-menu');
+      // Products/Services use .drop-panel; the plain menus use .drop-menu.
+      var menu = wrap.querySelector('.drop-menu, .drop-panel');
       if (!menu) return;
+      var set = function(open) {
+        trigger.setAttribute('aria-expanded', String(!!open));
+      };
       wrap.addEventListener('mouseenter', function() {
-        trigger.setAttribute('aria-expanded', 'true');
+        delete wrap.dataset.menuClosed;
+        set(true);
       });
       wrap.addEventListener('mouseleave', function() {
-        trigger.setAttribute('aria-expanded', 'false');
+        if (!wrap.contains(document.activeElement)) set(false);
+      });
+      wrap.addEventListener('focusin', function() {
+        if (!wrap.dataset.menuClosed) set(true);
+      });
+      wrap.addEventListener('focusout', function(e) {
+        if (wrap.contains(e.relatedTarget)) return;
+        set(false);
+        // Clear the Escape latch once focus has left, so coming back to the
+        // trigger later opens the panel again.
+        delete wrap.dataset.menuClosed;
+      });
+      wrap.addEventListener('keydown', function(e) {
+        if (e.key !== 'Escape') return;
+        // Leave the nearest flyout first: Escape inside a domain closes that
+        // domain and keeps you on its row, rather than dumping you back at the
+        // trigger and losing your place.
+        var openItem = wrap.querySelector('.dm-item.is-open');
+        if (openItem) {
+          openItem.classList.remove('is-open');
+          var openRow = openItem.querySelector('.dm-row');
+          if (openRow) {
+            openRow.setAttribute('aria-expanded', 'false');
+            openRow.focus();
+            return;
+          }
+        }
+        // Collapse without reopening on the trigger's own focus.
+        wrap.dataset.menuClosed = '1';
+        set(false);
+        trigger.focus();
       });
       trigger.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          var expanded = trigger.getAttribute('aria-expanded') === 'true';
-          trigger.setAttribute('aria-expanded', String(!expanded));
+          delete wrap.dataset.menuClosed;
+          set(true);
         }
+      });
+
+      // L2 flyouts: ArrowRight (or Space) on a domain row opens its tool list
+      // and moves focus into it. Nothing opens on focus alone — see the note in
+      // design-tokens.css for why.
+      wrap.querySelectorAll('.dm-item').forEach(function(item) {
+        var row = item.querySelector('.dm-row');
+        var tools = item.querySelector('.dm-tools');
+        if (!row || !tools) return;
+        row.setAttribute('aria-haspopup', 'true');
+        row.setAttribute('aria-expanded', 'false');
+        var setItem = function(open) {
+          item.classList.toggle('is-open', !!open);
+          row.setAttribute('aria-expanded', String(!!open));
+        };
+        row.addEventListener('keydown', function(e) {
+          if (e.key !== 'ArrowRight' && e.key !== ' ') return;
+          e.preventDefault();
+          delete wrap.dataset.menuClosed;
+          set(true);
+          setItem(true);
+          var first = tools.querySelector('a');
+          if (first) first.focus();
+        });
+        item.addEventListener('mouseleave', function() { setItem(false); });
+        item.addEventListener('focusout', function(e) {
+          if (!item.contains(e.relatedTarget)) setItem(false);
+        });
       });
     });
 
-    // Hamburger ARIA
+    // Hamburger: ARIA, plus the toggle itself on the 254 pages that ship the
+    // button without a handler of their own (blast, msa, most tool pages).
+    // Snapshot the state at capture phase, before any page handler runs, then
+    // adopt whatever it did; only toggle when nothing changed.
     var hamburger = document.getElementById('hamburger');
     var mobileMenu = document.getElementById('mobile-menu');
     if (hamburger && mobileMenu) {
+      var stateBeforeClick = null;
+      var drawerOpen = function() {
+        return mobileMenu.classList.contains('open') ||
+          getComputedStyle(mobileMenu).display !== 'none';
+      };
+      document.addEventListener('click', function(e) {
+        if (e.target && e.target.closest && e.target.closest('#hamburger')) {
+          stateBeforeClick = drawerOpen();
+        }
+      }, true);
       hamburger.addEventListener('click', function() {
-        var isOpen = mobileMenu.classList.contains('open');
-        hamburger.setAttribute('aria-expanded', String(!isOpen));
+        setTimeout(function() {
+          var isOpen = drawerOpen();
+          if (stateBeforeClick !== null && isOpen === stateBeforeClick) {
+            mobileMenu.classList.toggle('open');
+            hamburger.classList.toggle('active');
+            isOpen = !stateBeforeClick;
+          }
+          stateBeforeClick = null;
+          hamburger.setAttribute('aria-expanded', String(isOpen));
+        }, 0);
+      });
+      document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Escape' || !mobileMenu.classList.contains('open')) return;
+        mobileMenu.classList.remove('open');
+        hamburger.classList.remove('active');
+        hamburger.setAttribute('aria-expanded', 'false');
+        hamburger.focus();
       });
     }
 
@@ -109,7 +200,7 @@
         var m = document.getElementById('mobile-menu');
         var h = document.getElementById('hamburger');
         if (m) m.classList.remove('open');
-        if (h) h.classList.remove('active');
+        if (h) { h.classList.remove('active'); h.setAttribute('aria-expanded', 'false'); }
       };
     }
   }

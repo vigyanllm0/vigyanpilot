@@ -29,6 +29,9 @@
         window.dataLayer.push(['consent', 'update', state]);
       }
     } catch (e) {}
+    try {
+      if (window.clarity) window.clarity('consent', state.analytics_storage === 'granted');
+    } catch (e) {}
   }
 
   function getCookieVal(name) {
