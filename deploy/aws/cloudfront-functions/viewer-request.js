@@ -1,15 +1,29 @@
-// CloudFront Function — Viewer Request v6
-// Bot blocking, domain canonicalization, .html strip,
-// redirects, trailing-slash normalization, clean URL rewrites.
+// CloudFront Function — Viewer Request v20 (repo mirrors edge; SIZE CAP 10 KB.)
+// Bot blocking, canonicalization, .html strip, redirects, trailing-slash, clean rewrites.
+// v20 D1.1 /blog/ncbi-primer-blast-guide→-2026; v19 /blog-post→/blog; v18 hub-redirect off;
+// v17 search_term junk 301s + .html query keep; v16 /r/:code 301; v15 +GSC-404s.
 function handler(event) {
   var r = event.request;
   var u = r.uri;
   var h = r.headers;
 
-  // 0. .HTML STRIP FIRST — /primer.html → /primer (before file ext check)
+  // 0a. SCHEMA-TEMPLATE JUNK — 301 to bare path. A shipped SearchAction schema's
+  // "{search_term_string}" literal targets re-crawled 200s; any query containing
+  // "search_term" (raw { or %7B) is junk — redirect to kill re-crawls.
+  var qsIn = r.querystring;
+  for (var qk in qsIn) {
+    if ((qk + qv(qsIn[qk])).indexOf('search_term') !== -1) {
+      var tp = u;
+      if (tp.length > 5 && tp.substring(tp.length - 5) === '.html') tp = tp.substring(0, tp.length - 5);
+      return redir(tp === '/index' ? '/' : tp);
+    }
+  }
+
+  // 0. .HTML STRIP — /primer.html → /primer (before file ext check).
+  // Query string is preserved (was dropped: /primer.html?ref=CODE lost ?ref=).
   if (u.length > 5 && u.substring(u.length - 5) === '.html') {
     var s = u.substring(0, u.length - 5);
-    if (s.length > 1) return redir(s);
+    if (s.length > 1) return redir(s + qsSuffix(qsIn));
   }
 
   // 1. NON-HTML FILE EXTENSION — serve as-is (css, js, xml, txt, png, etc.)
@@ -18,9 +32,7 @@ function handler(event) {
   // 1b. API + HEALTH + ACME — pass through to EC2 origin untouched
   if (u.indexOf('/api/') === 0 || u === '/health' || u.indexOf('/.well-known/') === 0) return r;
 
-  // 1c. LEGACY ADMIN PAGES - block directly (no forwarding to EC2).
-  // /cms-admin is deliberately NOT blocked: production CMS login serves the
-  //   shell from S3; the API behind it enforces Bearer-JWT auth + require_admin.
+  // 1c. LEGACY ADMIN - block. /cms-admin NOT blocked (CMS shell from S3; API auth).
   if (u === '/admin' || u === '/admin-reviews'
       || u.indexOf('/admin/') === 0) {
     return { statusCode: 403, statusDescription: 'Forbidden',
@@ -52,10 +64,28 @@ function handler(event) {
 
   // 6. CONTENT REDIRECTS (before clean URL rewrite)
   var redirects = {
+    '/landing-pages/ai-drug-discovery': '/landing-pages/drug-discovery-ai-platform',
+    '/landing-pages/bioinformatics-tool-2025': '/landing-pages/bioinformatics-research-platform',
+    '/landing-pages/cloning-workflow': '/landing-pages/cloning-primer-design',
+    '/landing-pages/crispr-design': '/landing-pages/crispr-guide-design-tool',
+    '/landing-pages/crispr-screen-analysis': '/landing-pages/crispr-guide-design-tool',
+    '/landing-pages/dna-protein-converter': '/dna-to-protein',
+    '/landing-pages/free-primer-design': '/primer',
+    '/landing-pages/gc-calculator': '/gc-calculator',
+    '/landing-pages/gene-primer-design': '/landing-pages/genomic-dna-primer-design',
+    '/landing-pages/molecular-docking': '/docking',
+    '/landing-pages/msa-tool': '/msa',
+    '/landing-pages/ngs-amplicon': '/landing-pages/ngs-panel-design-tool',
+    '/landing-pages/pcr-analysis': '/pcr-analysis',
+    '/landing-pages/pcr-troubleshooting': '/blog/pcr-troubleshooting-guide',
+    '/landing-pages/primer-design-india': '/landing-pages/primer-design-software-india',
     // Duplicate URL variants of the home page / blog index (GSC Tier 2:
     // consolidate duplicate clusters — one canonical URL per page).
     '/index': '/',
     '/blog/index': '/blog',
+    // v19: SPA blog scaffold blog-post.html (noindex + canonical=/blog, unlinked)
+    //      = soft-404 at /blog-post → redirect to the live hub.
+    '/blog-post': '/blog',
     // Root-level header.html/footer.html are unbaked partial fragments,
     // not pages — send crawlers to the home page instead of a raw fragment.
     '/header': '/',
@@ -66,7 +96,8 @@ function handler(event) {
     '/crispr': '/crispr-analysis',
     '/cloning': '/cloning-simulator',
     '/sequence-search': '/primer',
-    '/hub/primer-design': '/primer',
+    // D1.1: retire the under-performing URL, consolidate onto the re-titled guide.
+    '/blog/ncbi-primer-blast-guide': '/blog/ncbi-primer-blast-guide-2026',
     '/blog/pcr-cycling-conditions': '/blog/pcr-steps',
     '/blog/taq-polymerase-vs-high-fidelity': '/blog/hot-start-pcr-technology',
     '/blog/allele-specific-pcr-primer-design': '/blog/colony-pcr-primer-design',
@@ -102,7 +133,26 @@ function handler(event) {
     '/glossary/haplotype': '/glossary/genetic-variant',
     '/glossary/proteasome': '/glossary/protein',
     '/glossary/retrotransposon': '/glossary/transposon',
-    '/glossary/penalty-matrix': '/glossary/alignment'
+    '/glossary/penalty-matrix': '/glossary/alignment',
+    // --- URLs Google still holds that 404 (GSC 404 cleanup; derived without a
+    // GSC export: internal links + 58 sitemap revisions + deleted files) →
+    // each target below is a canonical live page, never a 404. ---
+    '/contact': '/support',
+    // Glossary hub is /glossary (linked from 9 pages); the old index page is gone.
+    '/glossary-index': '/glossary',
+    // "-for-beginners" URLs appeared in historical sitemaps but were never
+    // built. Consolidate onto each tool's canonical page (one URL per tool).
+    '/blast-for-beginners': '/blast',
+    '/docking-for-beginners': '/docking',
+    '/msa-for-beginners': '/msa',
+    '/pcr-for-beginners': '/pcr-analysis',
+    '/primer-design-for-beginners': '/primer',
+    // Unbaked partial fragments (same treatment as /header and /footer above).
+    '/header_template': '/',
+    '/footer_template': '/',
+    '/nav': '/',
+    // Deleted test page — no content value, send crawlers home.
+    '/tools/test': '/'
   };
   if (redirects[u]) return redir(redirects[u]);
 
@@ -125,12 +175,14 @@ function handler(event) {
   };
   if (rewrites[u]) { r.uri = rewrites[u]; return r; }
 
-  // /r/:code → /primer.html?ref=:code
+  // /r/:code → 301 /primer?ref=:code   (referral short link)
+  // MUST be a client 301, not an internal rewrite: primer-app.js reads ?ref=
+  // from location.search, which only the browser sees. Assigning a bare string
+  // to r.querystring also violates CloudFront's schema (querystring values must
+  // be {value:...} objects) -> FunctionValidationError -> 503 on every share link.
   var ref = u.match(/^\/r\/([A-Za-z0-9_-]+)$/);
   if (ref) {
-    r.uri = '/primer.html';
-    r.querystring.ref = ref[1];
-    return r;
+    return redir('/primer?ref=' + encodeURIComponent(ref[1]));
   }
 
   // 9. FALLBACK — try .html for clean URLs (/primer → /primer.html)
@@ -141,4 +193,17 @@ function handler(event) {
 function redir(loc) {
   return { statusCode: 301, statusDescription: 'Moved Permanently',
     headers: { location: { value: loc }, 'cache-control': { value: 'public, max-age=86400' } }, body: '' };
+}
+
+// Query-param value accessor: the CloudFront input event carries plain strings,
+// while this harness (and the *output* request schema) uses {value:...} objects.
+function qv(x) {
+  return (x !== null && typeof x === 'object' && 'value' in x) ? String(x.value) : String(x);
+}
+
+// Rebuild "?k=v&..." from the input querystring for client redirects.
+function qsSuffix(qs) {
+  var parts = [];
+  for (var k in qs) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(qv(qs[k])));
+  return parts.length ? '?' + parts.join('&') : '';
 }
