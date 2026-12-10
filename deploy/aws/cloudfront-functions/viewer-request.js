@@ -7,9 +7,8 @@ function handler(event) {
   var u = r.uri;
   var h = r.headers;
 
-  // 0a. SCHEMA-TEMPLATE JUNK — 301 to bare path. A shipped SearchAction schema's
-  // "{search_term_string}" literal targets re-crawled 200s; any query containing
-  // "search_term" (raw { or %7B) is junk — redirect to kill re-crawls.
+  // 0a. SCHEMA-TEMPLATE JUNK — 301 to bare path. Shipped SearchAction
+  // "{search_term_string}" literal re-crawls; query containing "search_term" -> redirect.
   var qsIn = r.querystring;
   for (var qk in qsIn) {
     if ((qk + qv(qsIn[qk])).indexOf('search_term') !== -1) {
@@ -64,6 +63,9 @@ function handler(event) {
 
   // 6. CONTENT REDIRECTS (before clean URL rewrite)
   var redirects = {
+    '/rss': '/blog/rss.xml',
+    '/blog/features/on-premises': '/features/on-premises',
+    '/bisulfite-conversion-pcr-primer-design': '/blog/bisulfite-conversion-pcr-primer-design',
     '/landing-pages/ai-drug-discovery': '/landing-pages/drug-discovery-ai-platform',
     '/landing-pages/bioinformatics-tool-2025': '/landing-pages/bioinformatics-research-platform',
     '/landing-pages/cloning-workflow': '/landing-pages/cloning-primer-design',
@@ -175,11 +177,9 @@ function handler(event) {
   };
   if (rewrites[u]) { r.uri = rewrites[u]; return r; }
 
-  // /r/:code → 301 /primer?ref=:code   (referral short link)
-  // MUST be a client 301, not an internal rewrite: primer-app.js reads ?ref=
-  // from location.search, which only the browser sees. Assigning a bare string
-  // to r.querystring also violates CloudFront's schema (querystring values must
-  // be {value:...} objects) -> FunctionValidationError -> 503 on every share link.
+  // /r/:code → 301 /primer?ref=:code. Client 301, not rewrite (primer-app.js
+  // reads ?ref= from location.search). querystring values must be {value:...}
+  // objects, not bare strings, or FunctionValidationError -> 503.
   var ref = u.match(/^\/r\/([A-Za-z0-9_-]+)$/);
   if (ref) {
     return redir('/primer?ref=' + encodeURIComponent(ref[1]));
