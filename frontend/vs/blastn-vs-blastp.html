@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<!-- Consent Mode default (dataLayer) -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    'ad_storage': 'denied',
+    'ad_user_data': 'denied',
+    'ad_personalization': 'denied',
+    'analytics_storage': 'denied',
+    'region': ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']
+  });
+  try {
+    var vlcs = JSON.parse(localStorage.getItem('vigyanllm_cookie_consent') || 'null');
+    if (vlcs && vlcs.consent === 'accepted') {
+      gtag('consent', 'update', { 'ad_storage': 'granted', 'ad_user_data': 'granted', 'ad_personalization': 'granted', 'analytics_storage': 'granted' });
+    } else if (vlcs && vlcs.consent === 'declined') {
+      gtag('consent', 'update', { 'ad_storage': 'denied', 'ad_user_data': 'denied', 'ad_personalization': 'denied', 'analytics_storage': 'denied' });
+    }
+  } catch (e) {}
+
+</script>
+
+
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KRP5LLPR');</script>
+<!-- End Google Tag Manager -->
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLASTN vs BLASTP: Nucleotide or Protein Search?</title>
+  <link rel="stylesheet" href="/design-tokens.css">
+<link rel="manifest" href="/manifest.json" />
+<link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+<link rel="alternate" type="application/rss+xml" title="VigyanLLM Blog RSS" href="/blog/rss.xml" />
+<meta name="theme-color" content="#0F172A" />
+<meta name="twitter:image" content="https://www.vigyanllm.in/poster.png">
+<meta name="twitter:description" content="BLASTN vs BLASTP explained: nucleotide versus protein queries, scoring matrices, sensitivity and which BLAST program to run for your data.">
+<meta name="twitter:title" content="BLASTN vs BLASTP: Nucleotide or Protein Search?">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:site_name" content="VigyanLLM">
+<meta property="og:image" content="https://www.vigyanllm.in/poster.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="robots" content="index, follow" />
+<meta name="author" content="VigyanLLM Private Limited" />
+<meta name="description" content="BLASTN vs BLASTP explained: nucleotide versus protein queries, scoring matrices, sensitivity and which BLAST program to run for your data.">
+  <meta name="keywords" content="BLAST vs DIAMOND, sequence alignment comparison, DIAMOND BLAST, NCBI BLAST, protein sequence search, fast sequence alignment">
+  <link rel="canonical" href="https://www.vigyanllm.in/vs/blastn-vs-blastp">
+<link rel="alternate" hreflang="en" href="https://www.vigyanllm.in/blast-vs-diamond" />
+<link rel="alternate" hreflang="x-default" href="https://www.vigyanllm.in/blast-vs-diamond" />
+  <meta property="og:title" content="BLASTN vs BLASTP: Nucleotide or Protein Search?">
+  <meta property="og:description" content="BLASTN vs BLASTP explained: nucleotide versus protein queries, scoring matrices, sensitivity and which BLAST program to run for your data.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.vigyanllm.in/vs/blastn-vs-blastp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Open+Sans:wght@400;500;600;700&family=Source+Serif+4:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+
+*{box-sizing:border-box;margin:0;padding:0}
+    :root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--navy-light:#1E293B;--black:#0A0A0F;--white:#FFFFFF;--slate:#F8FAFC;--slate-border:#E2E8F0;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--primary:#2563EB;--bio:#059669;--amber:#D97706;--accent:#22D3EE;--border:#E2E8F0;--bg:#FFFFFF;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px;--sec-p:100px}
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; overflow-x: hidden; }
+    body { background: var(--white); color: var(--text); font-family: var(--font-b); line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x:hidden }
+    a { text-decoration: none; color: inherit; transition: color 0.15s ease; }
+    img{max-width:100%}
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+    section { padding: var(--sec-p) 0; }
+    .section-tag { font-family: var(--font-b); font-size:12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--primary); margin-bottom: 20px; display: block; }
+    .section-h2 { font-family: var(--font-b); font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.1; font-weight: 400; margin-bottom: 24px; }
+    .section-desc { font-size: 15px; color: var(--text2); line-height: 1.8; max-width: 540px; }
+
+@media(max-width:768px){}
+
+@media(max-width:900px){}
+@media(max-width:768px){}
+
+@media(max-width:480px){}
+
+    .hero { padding: 80px 0 60px; text-align: center; }
+    .hero h1 { font-family: var(--font-b); font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; font-weight: 400; margin-bottom: 16px; }
+    .hero p { font-size: 16px; color: var(--text2); max-width: 700px; margin: 0 auto; line-height: 1.8; }
+    .badge { display: inline-block; background: var(--surface); color: var(--primary); padding: 6px 16px; border-radius: 20px; font-size: 12px; font-weight: 500; border: 1px solid var(--border); margin-bottom: 24px; }
+    .article-body { padding: 30px 0; }
+    .article-body h2 { font-size: 24px; font-weight: 500; color: var(--text); margin: 48px 0 16px; }
+    .article-body h3 { font-size: 19px; font-weight: 500; color: var(--text); margin: 32px 0 12px; }
+    .article-body p { margin-bottom: 16px; color: var(--text2); font-size: 15px; line-height: 1.8; }
+    .article-body ul { margin-left: 24px; margin-bottom: 16px; color: var(--text2); font-size: 15px; }
+    .article-body li { margin-bottom: 8px; }
+    .article-body strong { color: var(--text); }
+    .article-body a { color: var(--primary); }
+    table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
+    th { background: var(--surface); color: var(--text); padding: 12px; text-align: left; border: 1px solid var(--border); font-weight: 500; }
+    td { padding: 12px; border: 1px solid var(--border); color: var(--text2); }
+    tr:nth-child(even) { background: var(--surface); }
+    .callout { background: var(--surface); border-left: 4px solid var(--primary); padding: 20px 24px; border-radius: 0 12px 12px 0; margin: 24px 0; }
+    .callout-title { font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+    .callout p { color: var(--text2); }
+    .cta-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 48px; text-align: center; margin: 48px 0; }
+    .cta-box h3 { font-size: 22px; font-weight: 500; color: var(--text); margin-bottom: 12px; }
+    .cta-box p { color: var(--text2); margin-bottom: 24px; font-size: 15px; max-width: 480px; margin-left: auto; margin-right: auto; }
+    .cta-btn { display: inline-block; padding: 12px 28px; background: var(--primary); color: #fff; border-radius: 6px; font-weight: 500; font-size: 14px; }
+    .cta-btn:hover { opacity: 0.9; }
+    .references { padding: 30px 0; border-top: 1px solid var(--border); margin-top: 40px; }
+    .references h2 { font-size: 20px; font-weight: 500; color: var(--text); margin-bottom: 16px; }
+    .references ol { margin-left: 24px; color: var(--text2); font-size: 14px; }
+
+@media(max-width:768px){}
+
+.skip-link:focus{top:0;outline:none}
+
+</style>
+  <link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="/cookie-banner.js" defer></script>
+
+</head>
+<body><main>
+
+
+<div id="vl-header"><!--vl-header-bake-start--><a href="#main-content" class="skip-link">Skip to content</a><header>
+<nav aria-label="Main navigation">
+<div class="nav-inner">
+  <a href="/" class="nav-brand">
+    <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="150" height="36" style="height:36px;width:auto;object-fit:contain" loading="lazy">
+    <span>VigyanLLM</span>
+  </a>
+  <div class="nav-links">
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      <div class="drop-panel">
+
+        <div class="dm-item">
+          <a class="dm-row" href="/solutions/primer-pcr-design">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v12.5a2 2 0 0 0 4 0V3"/><path d="M10 11h4"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Primer &amp; PCR Design</span><span class="dm-meta">8 tools</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Primer &amp; PCR Design</b><a href="/solutions/primer-pcr-design">View all</a></div>
+            <a class="dm-tool" href="/primer">Primer Design<span class="dm-pv"><img data-src="/assets/navprev/primer.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/pcr-analysis">PCR Analysis<span class="dm-pv"><img data-src="/assets/navprev/pcr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/pcr-product-calculator">PCR Product Calculator<span class="dm-pv"><img data-src="/assets/navprev/pcr-product-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/tm-calculator">Tm Calculator<span class="dm-pv"><img data-src="/assets/navprev/tm-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/gc-calculator">GC Calculator<span class="dm-pv"><img data-src="/assets/navprev/gc-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/biostatistics-calculator">Biostatistics<span class="dm-pv"><img data-src="/assets/navprev/biostatistics-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/primer-design">Primer Design Guide<span class="dm-pv"><img data-src="/assets/navprev/primer-design.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/validation">Thermodynamic Validation<span class="dm-pv"><img data-src="/assets/navprev/validation.webp" alt="" width="296" height="185" decoding="async"></span></a>
+          </div>
+        </div>
+
+        <div class="dm-item">
+          <a class="dm-row" href="/solutions/sequence-analysis">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/><path d="M8.5 11h5"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Sequence Analysis</span><span class="dm-meta">6 tools</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Sequence Analysis</b><a href="/solutions/sequence-analysis">View all</a></div>
+            <a class="dm-tool" href="/search">Sequence Search<span class="dm-pv"><img data-src="/assets/navprev/search.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/blast">BLAST<span class="dm-pv"><img data-src="/assets/navprev/blast.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/msa">MSA<span class="dm-pv"><img data-src="/assets/navprev/msa.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/dna-to-rna">DNA &#8594; RNA<span class="dm-pv"><img data-src="/assets/navprev/dna-to-rna.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/reverse-complement">Reverse Complement<span class="dm-pv"><img data-src="/assets/navprev/reverse-complement.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/dna-to-protein">DNA &#8594; Protein<span class="dm-pv"><img data-src="/assets/navprev/dna-to-protein.webp" alt="" width="296" height="185" decoding="async"></span></a>
+          </div>
+        </div>
+
+        <div class="dm-item">
+          <a class="dm-row" href="/solutions/genome-engineering">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M20 4 8.6 15.4"/><path d="M20 20 8.6 8.6"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Genome Engineering</span><span class="dm-meta">3 tools</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Genome Engineering</b><a href="/solutions/genome-engineering">View all</a></div>
+            <a class="dm-tool" href="/crispr-analysis">CRISPR Analysis<span class="dm-pv"><img data-src="/assets/navprev/crispr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/restriction-enzyme-finder">Restriction Enzyme Finder<span class="dm-pv"><img data-src="/assets/navprev/restriction-enzyme-finder.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/cloning-simulator">Cloning Simulator<span class="dm-pv"><img data-src="/assets/navprev/cloning-simulator.webp" alt="" width="296" height="185" decoding="async"></span></a>
+          </div>
+        </div>
+
+        <div class="dm-item">
+          <a class="dm-row" href="/solutions/structural-biology">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.2 7.4v9.2L12 21.2 3.8 16.6V7.4z"/><path d="M12 12 20.2 7.4"/><path d="M12 12v9.2"/><path d="M12 12 3.8 7.4"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Structural Biology</span><span class="dm-meta">7 tools</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Structural Biology</b><a href="/solutions/structural-biology">View all</a></div>
+            <a class="dm-tool" href="/protein-docking">Protein Docking<span class="dm-pv"><img data-src="/assets/navprev/protein-docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/docking">Molecular Docking<span class="dm-pv"><img data-src="/assets/navprev/docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/protein-quality">Protein Quality<span class="dm-pv"><img data-src="/assets/navprev/protein-quality.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/interactions">Interactions<span class="dm-pv"><img data-src="/assets/navprev/interactions.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/binding-site">Binding Site<span class="dm-pv"><img data-src="/assets/navprev/binding-site.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/regenerate">Regenerate<span class="dm-pv"><img data-src="/assets/navprev/regenerate.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/dna-3d">3D DNA Viewer<span class="dm-pv"><img data-src="/assets/navprev/dna-3d.webp" alt="" width="296" height="185" decoding="async"></span></a>
+          </div>
+        </div>
+        <div class="dm-item">
+          <a class="dm-row" href="/pharma-calculators">
+            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31M14 9.3V1.99M8.5 2h7M14 9.3a6 6 0 1 1-4 0M5.52 16h12.96"/></svg></span>
+            <span class="dm-txt"><span class="dm-name">Pharma &amp; Lab</span><span class="dm-meta">1 tool</span></span>
+            <span class="dm-chev" aria-hidden="true">&#8250;</span>
+          </a>
+          <div class="dm-tools">
+            <div class="dm-tools-head"><b>Pharma &amp; Lab</b><a href="/pharma-calculators">View all</a></div>
+            <a class="dm-tool" href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a>
+          </div>
+        </div>
+
+        <span class="dm-tabpv"><img data-src="/assets/navprev/products.webp" alt="" width="296" height="185" decoding="async"></span>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+      <div class="drop-panel">
+        <a class="dm-row" href="/custom-pipeline-development">
+          <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h6"/><path d="M14 7h6"/><path d="M4 17h6"/><path d="M14 17h6"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="17" r="2"/></svg></span>
+          <span class="dm-txt"><span class="dm-name">Customised Pipeline</span><span class="dm-meta">Built for your workflow</span></span>
+          <span class="dm-pv"><img data-src="/assets/navprev/custom-pipeline-development.webp" alt="" width="296" height="185" decoding="async"></span>
+        </a>
+      </div>
+    </div>
+    <a class="pv-link" href="/learning-vigyanllm">Learning<span class="pv-card"><img data-src="/assets/navprev/learning-vigyanllm.webp" alt="" width="296" height="185" decoding="async"></span></a>
+    <a class="pv-link" href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Partnership<span class="pv-card"><img data-src="/assets/navprev/partnership.webp" alt="" width="296" height="185" decoding="async"></span></a>
+    <a class="pv-link" href="/pricing">Pricing<span class="pv-card"><img data-src="/assets/navprev/pricing.webp" alt="" width="296" height="185" decoding="async"></span></a>
+    <a class="pv-link" href="/developer">Developer<span class="pv-card"><img data-src="/assets/navprev/developer.webp" alt="" width="296" height="185" decoding="async"></span></a>
+  </div>
+  <div class="nav-right">
+    <div class="nav-search-wrap">
+      <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
+      <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+      <div class="nav-search-results" id="navSearchResults"></div>
+    </div>
+    <div class="nav-btns" id="navBtns">
+      <button type="button" class="btn-nav-outline" onclick="openAuthModal()">Sign in</button>
+      <button type="button" class="btn-nav-fill" onclick="openAuthModal()">Get started</button>
+    </div>
+    <div class="nav-profile" id="navProfile" style="display:none">
+      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserMenu()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="nav-avatar-letter" id="navAvatarLetter"></span>
+      </div>
+      <div class="user-dropdown" id="userDropdown">
+        <div class="user-dropdown-header">
+          <div class="ud-name" id="udName"></div>
+          <div class="ud-email" id="udEmail"></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px">
+            <span class="ud-plan" id="udPlan"></span>
+            <span class="ud-expiry" id="udExpiry" style="font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div class="ud-usage" id="udUsage" style="margin-top:6px;display:none">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:2px">
+              <span id="udUsageLabel">Today's analyses</span>
+              <span id="udUsageCount"></span>
+            </div>
+            <div style="height:4px;background:var(--outline);border-radius:2px;overflow:hidden">
+              <div id="udUsageBar" style="height:100%;border-radius:2px;transition:width .3s"></div>
+            </div>
+          </div>
+        </div>
+        <a class="ud-item" href="/dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </a>
+        <a class="ud-item" href="/usage-billing">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          Usage &amp; Billing
+        </a>
+
+        <a class="ud-item ud-manage" href="/pricing" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          Manage Subscription
+        </a>
+        <a class="ud-item ud-upgrade" href="/pricing" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Upgrade to Pro
+        </a>
+        <div class="ud-item logout" role="button" tabindex="0" onclick="logout()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </div>
+      </div>
+    </div>
+  </div>
+    </div>
+  <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+    <span></span><span></span><span></span>
+  </button>
+<div class="mobile-menu" id="mobile-menu">
+  <div class="mm-user" id="mmUser" style="display:none;padding:12px 16px;background:rgba(255,255,255,.05);border-radius:12px;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div id="mmAvatar" style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#3B82F6,#1D4ED8);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:13px"></div>
+      <div>
+        <div id="mmName" style="font-weight:600;color:#fff;font-size:14px"></div>
+        <div id="mmPlan" style="font-size:11px;color:rgba(255,255,255,.5)"></div>
+      </div>
+    </div>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/solutions/primer-pcr-design">Primer &amp; PCR Design</a>
+    <a href="/primer" aria-label="Primer Design (menu)">Primer Design</a>
+    <a href="/pcr-analysis" aria-label="PCR Analysis (menu)">PCR Analysis</a>
+    <a href="/pcr-product-calculator" aria-label="PCR Product Calculator (menu)">PCR Product Calculator</a>
+    <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
+    <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
+    <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics</a>
+    <a href="/primer-design" aria-label="Primer Design Guide (menu)">Primer Design Guide</a>
+    <a href="/validation" aria-label="Thermodynamic Validation (menu)">Thermodynamic Validation</a>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/solutions/sequence-analysis">Sequence Analysis</a>
+    <a href="/search" aria-label="Sequence Search (menu)">Sequence Search</a>
+    <a href="/blast" aria-label="BLAST (menu)">BLAST</a>
+    <a href="/msa" aria-label="MSA (menu)">MSA</a>
+    <a href="/dna-to-rna" aria-label="DNA to RNA Converter (menu)">DNA &#8594; RNA</a>
+    <a href="/reverse-complement" aria-label="Reverse Complement (menu)">Reverse Complement</a>
+    <a href="/dna-to-protein" aria-label="DNA to Protein (menu)">DNA &#8594; Protein</a>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/solutions/genome-engineering">Genome Engineering</a>
+    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis</a>
+    <a href="/restriction-enzyme-finder" aria-label="Restriction Enzyme Finder (menu)">Restriction Enzyme Finder</a>
+    <a href="/cloning-simulator" aria-label="Cloning Simulator (menu)">Cloning Simulator</a>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/solutions/structural-biology">Structural Biology</a>
+    <a href="/protein-docking" aria-label="Protein Docking (menu)">Protein Docking</a>
+    <a href="/docking" aria-label="Molecular Docking (menu)">Molecular Docking</a>
+    <a href="/protein-quality" aria-label="Protein Quality (menu)">Protein Quality</a>
+    <a href="/interactions" aria-label="Interactions (menu)">Interactions</a>
+    <a href="/binding-site" aria-label="Binding Site (menu)">Binding Site</a>
+    <a href="/regenerate" aria-label="Regenerate (menu)">Regenerate</a>
+    <a href="/dna-3d" aria-label="3D DNA Viewer (menu)">3D DNA Viewer</a>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/pharma-calculators">Pharma &amp; Lab</a>
+    <a href="/antibiotic-stock-calculator" aria-label="Antibiotic Stock Calculator (menu)">Antibiotic Stock Calculator</a>
+  </div>
+  <div class="mm-group">
+    <a class="mm-hdr" href="/custom-pipeline-development">Services</a>
+    <a href="/custom-pipeline-development" aria-label="Customised Pipeline (menu)">Customised Pipeline</a>
+  </div>
+  <div class="mm-group">
+    <a href="/learning-vigyanllm" aria-label="Learning (menu)">Learning</a>
+    <a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer" aria-label="Academic Partnership (menu)">Academic Partnership</a>
+    <a href="/pricing" aria-label="Pricing (menu)">Pricing</a>
+    <a href="/developer" aria-label="Developer API (menu)">Developer</a>
+    <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
+  </div>
+  <a href="#" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})};return false" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
+  <a href="#" class="mm-cta" onclick="openAuthModal();return false">Sign in</a>
+</div>
+</nav>
+</header>
+<!-- w2s4 -->
+<section class="page-header" style="max-width:900px;margin:0 auto;padding:48px 24px 8px">
+  <h1>BLASTN vs BLASTP</h1>
+  <p class="lead">BLASTN and BLASTP are two BLAST programs for different alphabets. BLASTN searches a nucleotide query against nucleotide databases, useful for primer specificity and genome mapping. BLASTP searches a protein query against protein databases with a substitution matrix, and is more sensitive for distant homology. Choose by what your sequence actually is.</p>
+</section>
+<section style="max-width:900px;margin:0 auto;padding:0 24px 48px">
+  <h2>At a glance</h2>
+  <table>
+    <thead><tr><th>Aspect</th><th>Blastn</th><th>Blastp</th></tr></thead>
+    <tbody><tr><td><strong>Core job</strong></td><td>DNA vs DNA search</td><td>Protein vs protein search</td></tr><tr><td><strong>Alphabet</strong></td><td>Nucleotide (ACGT/N)</td><td>Amino acids</td></tr><tr><td><strong>Scoring</strong></td><td>Match/mismatch rewards</td><td>BLOSUM62 and similar matrices</td></tr><tr><td><strong>Best for</strong></td><td>Primer specificity, genome matching</td><td>Function annotation, distant homologs</td></tr><tr><td><strong>Sensitivity</strong></td><td>High for near-identical DNA</td><td>Higher for divergent sequences</td></tr><tr><td><strong>Output</strong></td><td>Tabular, XML, pairwise</td><td>Tabular, XML, pairwise</td></tr></tbody>
+  </table>
+  <h2>Verdict</h2>
+  <p>If your sequence is DNA and you care about exact or near-exact matches, run BLASTN. If you are looking for evolutionary relatives of a gene product, translate first and run BLASTP. Running the wrong alphabet wastes time and hides real homologs.</p>
+  <h2>FAQ</h2>
+  <details class="faq-item"><summary class="faq-question">What is BLASTP?</summary><p>BLASTP is the protein-protein BLAST program: it compares an amino-acid query against a protein database using a substitution matrix such as BLOSUM62.</p></details><details class="faq-item"><summary class="faq-question">BLASTP sequence alignment?</summary><p>BLASTP performs local sequence alignment of protein queries against protein databases, reporting E-values, identity and alignment length.</p></details><details class="faq-item"><summary class="faq-question">What is BLAST?</summary><p>BLAST is the Basic Local Alignment Search Tool, a family of programs that find similar sequence regions between a query and a database.</p></details>
+  <h2>Related tools</h2>
+  <ul><li><a href="/blast">BLAST Search</a></li><li><a href="/msa">Multiple Sequence Alignment</a></li><li><a href="/primer">Primer Design</a></li><li><a href="/docking">Molecular Docking</a></li><li><a href="/dna-to-protein">DNA to Protein</a></li></ul>
+  <h2>More comparisons</h2>
+  <ul><li><a href="/vs/clustal-omega-vs-mafft">Clustal Omega Vs Mafft</a></li><li><a href="/vs/mafft-vs-muscle">Mafft Vs Muscle</a></li><li><a href="/vs/primer3-vs-ncbi-primer-blast">Primer3 Vs Ncbi Primer Blast</a></li></ul>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.vigyanllm.in"},{"@type":"ListItem","position":2,"name":"BLASTN vs BLASTP","item":"https://www.vigyanllm.in/vs/blastn-vs-blastp"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is BLASTP?","acceptedAnswer":{"@type":"Answer","text":"BLASTP is the protein-protein BLAST program: it compares an amino-acid query against a protein database using a substitution matrix such as BLOSUM62."}},{"@type":"Question","name":"BLASTP sequence alignment?","acceptedAnswer":{"@type":"Answer","text":"BLASTP performs local sequence alignment of protein queries against protein databases, reporting E-values, identity and alignment length."}},{"@type":"Question","name":"What is BLAST?","acceptedAnswer":{"@type":"Answer","text":"BLAST is the Basic Local Alignment Search Tool, a family of programs that find similar sequence regions between a query and a database."}}]}</script>
+</section>
+<div id="vl-footer"><!--vl-footer-bake-start-->
+
+
+</main>
+<footer>
+
+<div class="footer-grid">
+  <div class="footer-col">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:36px;width:auto;object-fit:contain" loading="lazy">
+      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:#fff">VigyanLLM</span>
+    </div>
+    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.60);line-height:1.6">Sovereign Healthcare &amp; Life Sciences AI.<br>Built in India. For the world.</p>
+    <a href="mailto:contact@vigyanllm.in" style="color:var(--saffron-light,#ff8a7a);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
+    <div class="footer-social">
+      <a href="https://github.com/vigyanllm" rel="me" aria-label="GitHub"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg></a>
+      <a href="https://www.linkedin.com/company/vigyanllm/" rel="me" aria-label="LinkedIn"><svg aria-hidden="true" fill="#0077B5" viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+      <a href="https://www.facebook.com/vigyanllm" rel="me" aria-label="Facebook"><svg aria-hidden="true" fill="#1877F2" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
+      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#FF0000" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
+    </div>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Products</p>
+    <a href="/primer">Primer Design</a>
+    <a href="/search">Sequence Search</a>
+    <a href="/blast">BLAST</a>
+    <a href="/msa">MSA</a>
+    <a href="/pcr-analysis">PCR Analysis</a>
+    <a href="/crispr-analysis">CRISPR</a>
+    <a href="/protein-docking">Docking</a>
+    <a href="/biostatistics-calculator">Biostatistics</a>
+    <a href="/antibiotic-stock-calculator">Antibiotic Stocks</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Platform</p>
+    <a href="/platform">Overview</a>
+    <a href="/architecture">Architecture</a>
+    <a href="/problem">Problem</a>
+    <a href="/solution">Solution</a>
+    <a href="/compare">Compare</a>
+    <a href="/roadmap">Roadmap</a>
+    <a href="/about/sovereign-ai">Sovereign AI</a>
+    <a href="/features/on-premises">On-Premises</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Resources</p>
+    <a href="/blog">Blog</a>
+    <a href="/faq">FAQ</a>
+    <a href="/about">About</a>
+    <a href="/demo">Demo</a>
+    <a href="/learning-vigyanllm">Learning</a>
+    <a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Academic Partnership</a>
+    <a href="/pricing">Pricing</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Contact</p>
+    <a href="/custom-pipeline-development">Custom Pipeline Development</a>
+    <a href="mailto:contact@vigyanllm.in">contact@vigyanllm.in</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+    <a href="/cookies">Cookies</a>
+    <a href="/refund">Refund</a>
+    <a href="/security">Security</a>
+    <a href="/cite-vigyanllm">Cite Us</a>
+    <a href="/support">Support</a>
+  </div>
+</div>
+<div class="footer-bottom"> <span>&copy; 2026 VigyanLLM Private Limited · Sovereign Research AI</span>
+  <div style="display:flex;align-items:center;gap:16px">
+    <span>www.vigyanllm.in</span>
+  </div>
+</div>
+
+</footer><!--vl-footer-bake-end--></div>
+<div class="mobile-sticky-cta">
+  <a href="/" class="cta-primary">Get Started</a>
+  <a href="/pricing" class="cta-secondary">View Pricing</a>
+</div>
+<script src="/includes.js"></script>
+<script>
+(function(){
+var h=document.getElementById('hamburger'),m=document.getElementById('mobile-menu');
+if(!h||!m)return;
+h.addEventListener('click',function(){h.classList.toggle('active');m.classList.toggle('open')});
+document.addEventListener('click',function(e){if(!h.contains(e.target)&&!m.contains(e.target)){h.classList.remove('active');m.classList.remove('open')}});
+})();
+</script>
+</body>
+</html>

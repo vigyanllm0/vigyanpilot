@@ -177,6 +177,10 @@ def get_priority(filepath, rel):
     # Check by directory
     if rel.startswith("blog/"):
         return 0.75
+    if rel.startswith("vs/"):
+        return 0.75
+    if rel.startswith("india/"):
+        return 0.75
     if rel.startswith("glossary/"):
         return 0.65
     if rel.startswith("gene-prefers/"):

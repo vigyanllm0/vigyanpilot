@@ -35,7 +35,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-<title>Free Tm Calculator & Oligo Analyzer — Hairpins, Dimers, GC%</title>
+<title>Tm Calculator for Primers - Free Online Melting Temp</title>
   <link rel="stylesheet" href="/design-tokens.css">
   <link rel="stylesheet" href="/tools.css">
 <link rel="manifest" href="/manifest.json" />
@@ -52,7 +52,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <meta property="og:image:height" content="630">
 <meta name="keywords" content="VigyanLLM, nucleic acid amplification, polymerase chain reaction, artificial intelligence, large language model, melting temperature, intelligent system, gene amplification, multi-agent system, gibbs free energy, molecular copying, target enrichment, molecular biology, dna amplification, machine learning" />
 <meta name="author" content="VigyanLLM Private Limited" />
-<meta name="description" content="Free online Tm calculator and oligo analyzer: melting temperature, hairpin ΔG, dimer ΔG, GC% and molecular weight in seconds. No login required.">
+<meta name="description" content="Free online Tm calculator for primers and probes. Get melting temperature, GC content, hairpin and dimer free energy with your real salt and Mg2+ conditions.">
 <link rel="canonical" href="https://www.vigyanllm.in/tm-calculator">
 <link rel="alternate" hreflang="en" href="https://www.vigyanllm.in/tm-calculator" />
 <link rel="alternate" hreflang="x-default" href="https://www.vigyanllm.in/tm-calculator" />
@@ -145,7 +145,7 @@ img{max-width:100%}
   ]
 }
 </script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my Tm differ from IDT’s OligoAnalyzer?","acceptedAnswer":{"@type":"Answer","text":"Different tools use different formulas and base settings. IDT’s OligoAnalyzer reports a nearest-neighbour value for the salt you specify; the biggest discrepancy you will see is between a 2+4 (Wallace) result and a nearest-neighbour result on the same primer. Compare our nearest-neighbour output at 50 mM Na⁺ to OligoAnalyzer’s NN value and the two land a matter of a degree apart."}},{"@type":"Question","name":"What salt concentration should I use?","acceptedAnswer":{"@type":"Answer","text":"50 mM Na⁺ is a common default for published protocols, and 1.5–2.0 mM MgCl2 reflects most commercial Taq buffers. If your master mix is different, enter those exact values — salt shifts Tm by a few degrees, so entering your real buffer is what makes the number useful on the bench."}},{"@type":"Question","name":"Does MgCl2 really shift the Tm that much?","acceptedAnswer":{"@type":"Answer","text":"Yes. Divalent cations stabilise the duplex more strongly than monovalent ones, and 1.5–2.0 mM Mg²⁺ raises primer Tm by roughly 3–5 °C. On the 19-nt GAPDH forward oligo above, the NN+Mg²⁺ value is a couple of degrees higher than plain NN — enough to matter at the bench."}},{"@type":"Question","name":"What is the nearest-neighbour model?","acceptedAnswer":{"@type":"Answer","text":"It predicts Tm by summing per-base-pair stacking energies (ΔG, ΔH, ΔS) and initiation terms instead of counting GC alone. It is the validated standard for short DNA oligos. The full walkthrough of the math is on our melting thermodynamics page."}},{"@type":"Question","name":"Why is my Tm 72 °C for a 20-mer with 70% GC?","acceptedAnswer":{"@type":"Answer","text":"That is expected, not a bug. A GC-rich 20-mer genuinely melts in the low 70s because G–C pairs form three hydrogen bonds. High-GC oligos still tend to amplify poorly, so consider lowering GC content or adding a denaturant like DMSO rather than distrusting the number."}},{"@type":"Question","name":"Should I use the annealing temperature or the Tm?","acceptedAnswer":{"@type":"Answer","text":"Use both, deliberately: set the annealing step below the Tm, typically 3–5 °C lower, so primers bind specifically rather than at near-complementary sites. Enter your real buffer conditions, read the Tm, then run the cycler at about Tm minus 3–5 °C."}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does my Tm differ from IDT’s OligoAnalyzer?","acceptedAnswer":{"@type":"Answer","text":"Different tools use different formulas and base settings. IDT’s OligoAnalyzer reports a nearest-neighbour value for the salt you specify; the biggest discrepancy you will see is between a 2+4 (Wallace) result and a nearest-neighbour result on the same primer. Compare our nearest-neighbour output at 50 mM Na⁺ to OligoAnalyzer’s NN value and the two land a matter of a degree apart."}},{"@type":"Question","name":"What salt concentration should I use?","acceptedAnswer":{"@type":"Answer","text":"50 mM Na⁺ is a common default for published protocols, and 1.5–2.0 mM MgCl2 reflects most commercial Taq buffers. If your master mix is different, enter those exact values — salt shifts Tm by a few degrees, so entering your real buffer is what makes the number useful on the bench."}},{"@type":"Question","name":"Does MgCl2 really shift the Tm that much?","acceptedAnswer":{"@type":"Answer","text":"Yes. Divalent cations stabilise the duplex more strongly than monovalent ones, and 1.5–2.0 mM Mg²⁺ raises primer Tm by roughly 3–5 °C. On the 19-nt GAPDH forward oligo above, the NN+Mg²⁺ value is a couple of degrees higher than plain NN — enough to matter at the bench."}},{"@type":"Question","name":"What is the nearest-neighbour model?","acceptedAnswer":{"@type":"Answer","text":"It predicts Tm by summing per-base-pair stacking energies (ΔG, ΔH, ΔS) and initiation terms instead of counting GC alone. It is the validated standard for short DNA oligos. The full walkthrough of the math is on our melting thermodynamics page."}},{"@type":"Question","name":"Why is my Tm 72 °C for a 20-mer with 70% GC?","acceptedAnswer":{"@type":"Answer","text":"That is expected, not a bug. A GC-rich 20-mer genuinely melts in the low 70s because G–C pairs form three hydrogen bonds. High-GC oligos still tend to amplify poorly, so consider lowering GC content or adding a denaturant like DMSO rather than distrusting the number."}},{"@type":"Question","name":"Should I use the annealing temperature or the Tm?","acceptedAnswer":{"@type":"Answer","text":"Use both, deliberately: set the annealing step below the Tm, typically 3–5 °C lower, so primers bind specifically rather than at near-complementary sites. Enter your real buffer conditions, read the Tm, then run the cycler at about Tm minus 3–5 °C."}},{"@type":"Question","name":"What tools are popular for calculating melting temperature?","acceptedAnswer":{"@type":"Answer","text":"IDT OligoAnalyzer, Primer3, Thermo Fisher's Tm calculator and VigyanLLM's Tm calculator are common; all use nearest-neighbour models with different salt defaults."}},{"@type":"Question","name":"How do I calculate primer Tm?","acceptedAnswer":{"@type":"Answer","text":"Enter the primer sequence and your salt and Mg2+ concentrations. The calculator sums nearest-neighbour stacking terms to return the melting temperature."}},{"@type":"Question","name":"What is annealing temperature?","acceptedAnswer":{"@type":"Answer","text":"Annealing temperature is the step where primers bind the template, usually set 3 to 5 degrees Celsius below the lower primer Tm."}}]}</script>
 
 <script src="/cookie-banner.js" defer></script>
 
@@ -165,6 +165,7 @@ img{max-width:100%}
   }
 }
 </script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"VigyanLLM Tm Calculator","applicationCategory":"Scientific Computing","operatingSystem":"Web","url":"https://www.vigyanllm.in/tm-calculator","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body><main>
 
@@ -226,7 +227,7 @@ img{max-width:100%}
           </a>
           <div class="dm-tools">
             <div class="dm-tools-head"><b>Genome Engineering</b><a href="/solutions/genome-engineering">View all</a></div>
-            <a class="dm-tool" href="/crispr-analysis">CRISPR Analysis<span class="dm-badge">Soon</span><span class="dm-pv"><img data-src="/assets/navprev/crispr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
+            <a class="dm-tool" href="/crispr-analysis">CRISPR Analysis<span class="dm-pv"><img data-src="/assets/navprev/crispr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/restriction-enzyme-finder">Restriction Enzyme Finder<span class="dm-pv"><img data-src="/assets/navprev/restriction-enzyme-finder.webp" alt="" width="296" height="185" decoding="async"></span></a>
             <a class="dm-tool" href="/cloning-simulator">Cloning Simulator<span class="dm-pv"><img data-src="/assets/navprev/cloning-simulator.webp" alt="" width="296" height="185" decoding="async"></span></a>
           </div>
@@ -372,7 +373,7 @@ img{max-width:100%}
   </div>
   <div class="mm-group">
     <a class="mm-hdr" href="/solutions/genome-engineering">Genome Engineering</a>
-    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis <span style="font-size:var(--font-xs,12px);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:99px;line-height:1.3">Soon</span></a>
+    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis</a>
     <a href="/restriction-enzyme-finder" aria-label="Restriction Enzyme Finder (menu)">Restriction Enzyme Finder</a>
     <a href="/cloning-simulator" aria-label="Cloning Simulator (menu)">Cloning Simulator</a>
   </div>
@@ -494,6 +495,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <section class="hero"><div class="container">
 <h1>Melting Temperature Calculator — Primer Tm Free (2026)</h1>
+      <p class="w2s2-answer">A Tm calculator predicts the melting temperature of a primer or probe using nearest-neighbour thermodynamics. This one applies the SantaLucia model to your salt and Mg2+ conditions, then also reports GC content, hairpin and dimer free energies. Use it to set an annealing temperature before every PCR.</p>
 <!-- ══ GEO Quick-Answer block ══ -->
 <section style="max-width:900px;margin:0 auto 16px;padding:0 24px">
   <div style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);border-radius:12px;padding:24px 28px;border:1px solid #334155;">
@@ -764,6 +766,29 @@ async function handleAuth(e){e.preventDefault();var err=document.getElementById(
 <div id="vl-footer"><!--vl-footer-bake-start-->
 
 
+
+    <section class="section w2s2-faq">
+      <h2>Quick answers from search data</h2>
+      <div class="faq-item" style="margin-bottom:24px">
+        <h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:8px">What tools are popular for calculating melting temperature?</h3>
+        <p style="color:#475569">IDT OligoAnalyzer, Primer3, Thermo Fisher&#x27;s Tm calculator and VigyanLLM&#x27;s Tm calculator are common; all use nearest-neighbour models with different salt defaults.</p>
+      </div>
+      <div class="faq-item" style="margin-bottom:24px">
+        <h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:8px">How do I calculate primer Tm?</h3>
+        <p style="color:#475569">Enter the primer sequence and your salt and Mg2+ concentrations. The calculator sums nearest-neighbour stacking terms to return the melting temperature.</p>
+      </div>
+      <div class="faq-item" style="margin-bottom:24px">
+        <h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:8px">What is annealing temperature?</h3>
+        <p style="color:#475569">Annealing temperature is the step where primers bind the template, usually set 3 to 5 degrees Celsius below the lower primer Tm.</p>
+      </div>
+    </section>
+
+
+    <section class="w2s2-related">
+      <h2>Related tools</h2>
+      <ul class="w2s2-related-tools"><li><a href="https://www.vigyanllm.in/primer">Primer Design</a></li><li><a href="https://www.vigyanllm.in/gc-calculator">GC Calculator</a></li><li><a href="https://www.vigyanllm.in/reverse-complement">Reverse Complement</a></li><li><a href="https://www.vigyanllm.in/pcr-product-calculator">PCR Product Calculator</a></li><li><a href="https://www.vigyanllm.in/dna-to-rna">DNA to RNA</a></li><li><a href="https://www.vigyanllm.in/pcr-analysis">In Silico PCR</a></li></ul>
+    </section>
+
 </main>
 <footer>
 
@@ -789,7 +814,7 @@ async function handleAuth(e){e.preventDefault();var err=document.getElementById(
     <a href="/blast">BLAST</a>
     <a href="/msa">MSA</a>
     <a href="/pcr-analysis">PCR Analysis</a>
-    <a href="/crispr-analysis">CRISPR <span style="font-size:var(--font-xs);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:var(--radius-pill);line-height:1.3">Coming Soon</span></a>
+    <a href="/crispr-analysis">CRISPR</a>
     <a href="/protein-docking">Docking</a>
     <a href="/biostatistics-calculator">Biostatistics</a>
     <a href="/antibiotic-stock-calculator">Antibiotic Stocks</a>

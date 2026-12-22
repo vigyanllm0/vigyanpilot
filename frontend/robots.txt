@@ -8,6 +8,8 @@ Allow: /
 # API routes — NEVER crawl these (Bucket 5: 46 404 URLs include /api/*)
 Disallow: /api/
 Disallow: /api.vigyanllm.in/
+Disallow: /auth/
+Disallow: /usage/
 # Account/admin surfaces
 Disallow: /dashboard
 Disallow: /usage-billing
@@ -21,9 +23,6 @@ Disallow: /partials/
 Disallow: /header
 Disallow: /footer
 # Redirected legacy URLs (these now 301 but block to be safe)
-Disallow: /features/
-Disallow: /about/
-Disallow: /hub/
 Disallow: /nav
 
 Crawl-delay: 2
