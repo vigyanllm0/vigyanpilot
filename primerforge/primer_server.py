@@ -814,10 +814,17 @@ def create_app() -> Flask:
         if isinstance(e, HTTPException):
             logger.warning("HTTP %s %s %s: %s", e.code, request.method, request.path, e.name)
             return jsonify({"error": e.name or "Error", "code": str(e.code)}), e.code
-        logger.error("Unhandled Exception: %s: %s", type(e).__name__, e, exc_info=True)
+        request_id = ""
+        try:
+            from primerforge.debugger import capture_unhandled_error
+            request_id = capture_unhandled_error(e, status_code=500)
+        except Exception as _dbg_exc:
+            logger.debug("Could not record error in debugger: %s", _dbg_exc)
+        logger.error("Unhandled Exception [%s]: %s: %s", request_id, type(e).__name__, e, exc_info=True)
         return jsonify({
             "error": "Internal server error",
-            "code": "500"
+            "code": "500",
+            "request_id": request_id,
         }), 500
 
     # ── Security Hardening ────────────────────────────────────────────────
@@ -843,7 +850,7 @@ def create_app() -> Flask:
     from primerforge.security import init_admin_rbac
     init_admin_rbac(app)
     init_threat_detection(app)
-    init_debugger(app)
+    init_debugger(app, persist_db=bool(os.environ.get("DATABASE_URL")))
     init_file_scanner(app)
 
     from primerforge.csrf import init_csrf
@@ -873,7 +880,7 @@ def create_app() -> Flask:
             require_auth,
         )
         from primerforge.pg_auth_routes import auth_bp
-        from primerforge.pg_payment_routes import payment_bp
+        from primerforge.pg_payment_routes import payment_bp, start_background_reconciler
         init_db()
         # The SQLite side stays in service even in PG mode — shared helpers
         # (auth.check_daily_usage → get_user_plan, cookie-consent inserts,
@@ -922,6 +929,10 @@ def create_app() -> Flask:
             """PostgreSQL: consume token + record cost (called after pipeline run)."""
             pass  # Token already consumed before run; cost recorded after
 
+        try:
+            start_background_reconciler()
+        except Exception as e:
+            logger.warning("Payment background reconciler failed to start: %s", e)
         logger.info("Database: PostgreSQL (production mode)")
     else:
         from primerforge.auth import (

@@ -398,9 +398,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="actions">
     <button type="button" class="btn active" id="tab-threats">🚨 Threats</button>
     <button type="button" class="btn" id="tab-users">👥 Users</button>
+    <button type="button" class="btn" id="tab-payments">💳 Payments</button>
     <button type="button" class="btn" id="tab-analytics">📊 Usage</button>
     <button type="button" class="btn" id="tab-scanner">🔍 Scanner</button>
     <button type="button" class="btn" id="tab-errors">🐛 Errors</button>
+    <button type="button" class="btn" id="tab-logs">📜 Logs</button>
     <button type="button" class="btn" id="tab-bans">🚫 IP Bans</button>
     <button type="button" class="btn" id="tab-blog">📝 Blog</button>
     <button type="button" class="btn" id="tab-promos">🎟️ Promos</button>
@@ -419,9 +421,61 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="section" id="sec-users" style="display:none">
     <div class="section-hdr">
       <div class="section-title">All Users</div>
-      <div style="font-size:.72rem;color:var(--muted)">Edit any user's plan &amp; expiry · remove temporary login locks from the Actions column</div>
+      <div style="font-size:.72rem;color:var(--muted)">Search · View details · Edit plan · adjust credits · manage access</div>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Status</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens</th><th>Paid (₹)</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="tbl-users"><tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">Loading users...</td></tr></tbody></table></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="user-search" placeholder="Search email / name / promo…" style="min-width:220px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="user-filter-plan" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All plans</option>
+        <option value="free">Free</option>
+        <option value="trial">Trial</option>
+        <option value="pro">Pro</option>
+        <option value="lab">Lab</option>
+        <option value="enterprise">Enterprise</option>
+      </select>
+      <select class="input" id="user-filter-status" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All status</option>
+        <option value="active">Active</option>
+        <option value="locked">Locked</option>
+        <option value="suspended">Suspended</option>
+        <option value="pending">Pending</option>
+      </select>
+      <span id="user-count-label" style="font-size:.75rem;color:var(--muted)"></span>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Status</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens / Dock</th><th>Paid</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="tbl-users"><tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">Loading users...</td></tr></tbody></table></div>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div class="section" id="sec-payments" style="display:none">
+    <div class="section-hdr">
+      <div class="section-title">💳 Payments &amp; Webhook Reconciliation</div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm" id="btn-reconcile-stuck" style="background:var(--orange);color:#fff">Reconcile Stuck</button>
+        <button type="button" class="btn btn-sm" id="btn-refresh-payments" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="stats" style="margin-bottom:1rem">
+      <div class="stat"><div class="stat-label">Captured Revenue</div><div class="stat-val green" id="pay-rev">—</div><div class="stat-sub" id="pay-captured-count">—</div></div>
+      <div class="stat"><div class="stat-label">Pending</div><div class="stat-val orange" id="pay-pending">—</div><div class="stat-sub" id="pay-stuck">—</div></div>
+      <div class="stat"><div class="stat-label">Failed</div><div class="stat-val red" id="pay-failed">—</div><div class="stat-sub">Card failed / abandoned</div></div>
+      <div class="stat"><div class="stat-label">Webhooks 24h</div><div class="stat-val" id="pay-webhooks">—</div><div class="stat-sub" id="pay-last-webhook">Last: —</div></div>
+      <div class="stat"><div class="stat-label">Invalid Signatures 24h</div><div class="stat-val red" id="pay-bad-sig">—</div><div class="stat-sub">Untrusted webhook attempts</div></div>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="pay-search" placeholder="Order / payment ID / email / product…" style="min-width:240px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="pay-status-filter" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All statuses</option>
+        <option value="stuck">Stuck pending</option>
+        <option value="initiated">Initiated</option>
+        <option value="authorized">Authorized</option>
+        <option value="captured">Captured</option>
+        <option value="failed">Failed</option>
+        <option value="refunded">Refunded</option>
+      </select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Order / Payment</th><th>User</th><th>Product</th><th>Amount</th><th>Status</th><th>Created</th><th>Age</th><th>Actions</th></tr></thead><tbody id="tbl-payments"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">Loading payments...</td></tr></tbody></table></div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Recent Razorpay Webhooks</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>Signature</th><th>Order</th><th>Notes</th><th>Payload</th><th>Action</th></tr></thead><tbody id="tbl-webhooks"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">Loading webhooks...</td></tr></tbody></table></div>
   </div>
 
   <!-- USAGE & BEHAVIOR ANALYTICS -->
@@ -497,8 +551,54 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <!-- ERRORS -->
   <div class="section" id="sec-errors" style="display:none">
-    <div class="section-hdr"><div class="section-title">Application Errors</div></div>
+    <div class="section-hdr">
+      <div class="section-title">Application Error Center</div>
+      <button type="button" class="btn btn-sm" id="btn-refresh-errors" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+    </div>
+    <div id="err-stats" style="font-size:.78rem;color:var(--muted);margin-bottom:.8rem"></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="err-search" placeholder="Search message / path / request ID / user…" style="min-width:260px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="err-resolved" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All errors</option>
+        <option value="false">Unresolved</option>
+        <option value="true">Resolved</option>
+      </select>
+      <select class="input" id="err-since" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All time</option>
+        <option value="1">Last 1h</option>
+        <option value="24">Last 24h</option>
+        <option value="168">Last 7d</option>
+      </select>
+    </div>
     <div id="error-list" style="font-size:.8rem">No errors</div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Slow Requests</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Request ID</th><th>Method / Path</th><th>Duration</th><th>User / IP</th></tr></thead><tbody id="tbl-slow"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1rem">No slow requests</td></tr></tbody></table></div>
+  </div>
+
+  <!-- SYSTEM LOGS -->
+  <div class="section" id="sec-logs" style="display:none">
+    <div class="section-hdr">
+      <div class="section-title">📜 System Events &amp; Admin Audit Log</div>
+      <button type="button" class="btn btn-sm" id="btn-refresh-logs" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="log-search" placeholder="Search message / context…" style="min-width:240px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="log-module" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All modules</option>
+        <option value="user_action">User / Admin actions</option>
+        <option value="payments">Payments</option>
+      </select>
+      <select class="input" id="log-severity" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All severities</option>
+        <option value="INFO">INFO</option>
+        <option value="WARNING">WARNING</option>
+        <option value="ERROR">ERROR</option>
+        <option value="CRITICAL">CRITICAL</option>
+      </select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Severity</th><th>Module</th><th>Message / Audit Detail</th><th>Context</th></tr></thead><tbody id="tbl-logs"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem">Loading logs...</td></tr></tbody></table></div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Pipeline / Docking / Screening Jobs</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Type</th><th>Job / Campaign</th><th>User</th><th>Status</th><th>Created</th><th>Error / Detail</th><th>Action</th></tr></thead><tbody id="tbl-jobs"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">Loading jobs...</td></tr></tbody></table></div>
   </div>
 
   <!-- BANS -->
@@ -788,6 +888,17 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
   </div>
 </div>
+<!-- USER DETAIL MODAL -->
+<div id="user-detail-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1150;align-items:center;justify-content:center">
+  <div id="user-detail-card" style="background:var(--surface);border:1px solid var(--outline);border-radius:14px;padding:1.5rem;width:min(920px,96vw);max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem">
+      <div id="ud-title" style="font-weight:800;font-size:1rem">User Detail</div>
+      <button type="button" class="btn btn-sm" onclick="closeUserDetail()" aria-label="Close" style="background:none;border:none;cursor:pointer;font-size:1rem">✕</button>
+    </div>
+    <div id="ud-body" style="font-size:.8rem;color:var(--text2)">Loading…</div>
+  </div>
+</div>
+
 <div id="admin-toast" style="display:none;position:fixed;right:18px;bottom:18px;z-index:1300;background:#0F172A;color:#fff;padding:.75rem 1rem;border-radius:10px;font-size:.8rem;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.25)"></div>
 
 <script src="admin-app.js"></script>

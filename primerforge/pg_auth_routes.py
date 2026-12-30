@@ -30,6 +30,7 @@ Admin endpoints:
   POST /api/admin/users/<id>/unlock-ip — clear IP restriction
 """
 
+import json
 import logging
 import os
 import time
@@ -48,6 +49,7 @@ from .pg_auth import (
     change_password,
     check_usage,
     create_refresh_token,
+    create_verification_token,
     get_user_plan,
     invalidate_token,
     log_action,
@@ -57,6 +59,8 @@ from .pg_auth import (
     register_user,
     require_admin,
     require_auth,
+    revoke_user_sessions,
+    send_verification_email,
 )
 
 logger = logging.getLogger("primerforge.auth_routes")
@@ -907,12 +911,18 @@ def google_auth():
 def list_users():
     """Admin: List all users with balance, plan, expiry and lock info."""
     rows = fetch_all(
-        """SELECT u.id, u.email, u.full_name, u.role, u.status, u.created_at, u.last_active_at,
+        """SELECT u.id, u.email, u.full_name, u.role, u.status, u.auth_provider,
+                  u.created_at, u.last_active_at,
                   u.plan, u.billing_cycle, u.plan_activated_at, u.plan_expires_at,
                   u.trial_ends_at, u.pro_expires_at, u.promo_code_used, u.is_academic,
                   u.failed_login_count, u.locked_until,
                   tb.balance, tb.total_purchased, tb.total_consumed,
-                  tb.lifetime_revenue_inr, tb.lifetime_cogs_inr
+                  tb.dock_credit_balance, tb.lifetime_revenue_inr, tb.lifetime_cogs_inr,
+                  COALESCE((SELECT SUM(p.amount) FROM payments p
+                             WHERE p.user_id = u.id AND p.status = 'captured'
+                               AND p.currency = 'USD'), 0) AS paid_usd_minor,
+                  (SELECT COUNT(*) FROM payments p
+                    WHERE p.user_id = u.id AND p.status = 'captured') AS payments_count
            FROM users u
            LEFT JOIN token_balances tb ON tb.user_id = u.id
            ORDER BY u.created_at DESC"""
@@ -1084,6 +1094,524 @@ def admin_update_user_subscription(user_id):
         "limits": limits,
     }), 200
 
+def _iso_val(value):
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>", methods=["GET"])
+@require_admin
+def admin_user_detail(user_id):
+    """Admin: full user detail for the User Control drawer."""
+    user = fetch_one(
+        """SELECT u.id, u.email, u.full_name, u.role, u.status, u.auth_provider,
+                  u.google_id, u.created_at, u.last_active_at, u.first_login_ip,
+                  u.plan, u.billing_cycle, u.plan_activated_at, u.plan_expires_at,
+                  u.trial_ends_at, u.pro_expires_at, u.promo_code_used,
+                  u.is_academic, u.failed_login_count, u.locked_until,
+                  u.razorpay_subscription_id, u.tokens_valid_after,
+                  tb.balance, tb.total_purchased, tb.total_consumed,
+                  tb.dock_credit_balance, tb.lifetime_revenue_inr,
+                  tb.lifetime_cogs_inr, tb.last_credited_at, tb.last_consumed_at
+           FROM users u
+           LEFT JOIN token_balances tb ON tb.user_id = u.id
+           WHERE u.id = %s""",
+        (user_id,),
+    )
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    u = dict(user)
+    now = time.time()
+    u.update(lock_state(u.get("locked_until"), u.get("failed_login_count") or 0,
+                        u.get("status") or "active", now))
+    eff_plan, expired = effective_plan_from_fields(
+        u.get("plan"), u.get("plan_expires_at"),
+        u.get("trial_ends_at"), u.get("pro_expires_at"), now,
+    )
+    u["effective_plan"] = eff_plan
+    u["plan_expired"] = expired
+    for k in ("created_at", "last_active_at", "last_credited_at", "last_consumed_at"):
+        u[k] = _iso_val(u.get(k))
+
+    subscription = None
+    try:
+        subscription = fetch_one(
+            """SELECT plan_id, plan_type, is_active, monthly_quota, dock_monthly_quota,
+                      quota_used, dock_quota_used, started_at, expires_at,
+                      last_renewed_at, max_seats, tier, auto_renew
+               FROM subscriptions WHERE user_id = %s""",
+            (user_id,),
+        )
+        if subscription:
+            subscription = dict(subscription)
+            for k in ("started_at", "expires_at", "last_renewed_at"):
+                subscription[k] = _iso_val(subscription.get(k))
+    except Exception:
+        subscription = None
+
+    payments = []
+    try:
+        pay_rows = fetch_all(
+            """SELECT id, gateway_order_id, gateway_payment_id, amount, currency, status,
+                      product_type, tokens_purchased, initiated_at, captured_at,
+                      failed_at, refunded_at
+               FROM payments WHERE user_id = %s ORDER BY initiated_at DESC LIMIT 50""",
+            (user_id,),
+        ) or []
+        for p in pay_rows:
+            p = dict(p)
+            try:
+                amt = int(float(p.get("amount") or 0))
+            except (TypeError, ValueError):
+                amt = 0
+            payments.append({
+                "id": p.get("id"),
+                "order_id": p.get("gateway_order_id") or "",
+                "payment_id": p.get("gateway_payment_id") or "",
+                "amount_minor": amt,
+                "currency": (p.get("currency") or "").strip(),
+                "status": p.get("status") or "",
+                "product_type": p.get("product_type") or "",
+                "tokens_purchased": p.get("tokens_purchased") or 0,
+                "initiated_at": _iso_val(p.get("initiated_at")),
+                "captured_at": _iso_val(p.get("captured_at")),
+                "failed_at": _iso_val(p.get("failed_at")),
+                "refunded_at": _iso_val(p.get("refunded_at")),
+            })
+    except Exception:
+        payments = []
+
+    academic = None
+    try:
+        academic = fetch_one(
+            """SELECT status, institution, department, tokens_granted, created_at
+               FROM academic_claims WHERE user_id = %s ORDER BY id DESC LIMIT 1""",
+            (user_id,),
+        )
+        if academic:
+            academic = dict(academic)
+            academic["created_at"] = _iso_val(academic.get("created_at"))
+    except Exception:
+        academic = None
+
+    verified_email = False
+    try:
+        ev = fetch_one(
+            "SELECT verified_at FROM email_verifications WHERE user_id = %s", (user_id,)
+        )
+        verified_email = bool(ev and ev.get("verified_at"))
+    except Exception:
+        verified_email = bool(u.get("status") == "active")
+
+    stats = {}
+    try:
+        row = fetch_one(
+            """SELECT COUNT(*) AS total,
+                      COUNT(*) FILTER (WHERE status = 'failed') AS failed,
+                      MAX(created_at) AS last_at
+               FROM pipeline_jobs WHERE user_id = %s""",
+            (user_id,),
+        ) or {}
+        stats["pipeline_jobs"] = int(row.get("total") or 0)
+        stats["pipeline_failed"] = int(row.get("failed") or 0)
+        stats["last_job_at"] = _iso_val(row.get("last_at")) or ""
+    except Exception:
+        pass
+    try:
+        row = fetch_one(
+            "SELECT COUNT(*) AS c FROM saved_results WHERE user_email = %s", (u.get("email"),)
+        ) or {}
+        stats["saved_results"] = int(row.get("c") or 0)
+    except Exception:
+        pass
+    try:
+        row = fetch_one(
+            "SELECT COUNT(*) AS c FROM payments WHERE user_id = %s AND status = 'captured'",
+            (user_id,),
+        ) or {}
+        stats["payments_captured"] = int(row.get("c") or 0)
+    except Exception:
+        pass
+
+    recent_events = []
+    try:
+        like_email = f"%{u.get('email')}%"
+        rows = fetch_all(
+            """SELECT id, severity, module, message, context, created_at
+               FROM system_events
+               WHERE context->>'user_id' = %s OR message ILIKE %s
+               ORDER BY id DESC LIMIT 25""",
+            (str(user_id), like_email),
+        ) or []
+        for r in rows:
+            r = dict(r)
+            r["created_at"] = _iso_val(r.get("created_at"))
+            ctx = r.get("context")
+            if isinstance(ctx, str):
+                try:
+                    ctx = json.loads(ctx)
+                except Exception:
+                    ctx = {}
+            r["context"] = ctx if isinstance(ctx, dict) else {}
+            recent_events.append(r)
+    except Exception:
+        recent_events = []
+
+    return jsonify({
+        "user": u,
+        "verified_email": verified_email,
+        "subscription": subscription,
+        "payments": payments,
+        "academic": academic,
+        "stats": stats,
+        "recent_events": recent_events,
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/credits", methods=["POST"])
+@require_admin
+def admin_adjust_user_credits(user_id):
+    """Admin: adjust analysis tokens / docking credits with an audit reason."""
+    data = request.get_json(silent=True) or {}
+    try:
+        analysis_delta = int(data.get("analysis_delta") or 0)
+        docking_delta = int(data.get("docking_delta") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Deltas must be integers."}), 400
+    reason = _safe_str(data.get("reason")).strip()[:500]
+    if not reason:
+        return jsonify({"error": "A reason is required for credit adjustments."}), 400
+    if analysis_delta == 0 and docking_delta == 0:
+        return jsonify({"error": "Enter an analysis and/or docking credit delta."}), 400
+    if abs(analysis_delta) > 1_000_000 or abs(docking_delta) > 1_000_000:
+        return jsonify({"error": "Delta too large."}), 400
+
+    user = fetch_one("SELECT id, email FROM users WHERE id = %s", (user_id,))
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """SELECT balance, total_purchased, total_consumed, dock_credit_balance
+               FROM token_balances WHERE user_id = %s FOR UPDATE""",
+            (user_id,),
+        )
+        tb = cur.fetchone()
+        if not tb:
+            cur.execute(
+                """INSERT INTO token_balances
+                       (user_id, balance, total_purchased, total_consumed, dock_credit_balance)
+                   VALUES (%s, 0, 0, 0, 0)
+                   ON CONFLICT (user_id) DO NOTHING""",
+                (user_id,),
+            )
+            cur.execute(
+                """SELECT balance, total_purchased, total_consumed, dock_credit_balance
+                   FROM token_balances WHERE user_id = %s FOR UPDATE""",
+                (user_id,),
+            )
+            tb = cur.fetchone() or {}
+        cur_balance = int(tb.get("balance") or 0)
+        cur_dock = int(tb.get("dock_credit_balance") or 0)
+        new_balance = cur_balance + analysis_delta
+        new_dock = cur_dock + docking_delta
+        if new_balance < 0 or new_dock < 0:
+            conn.rollback()
+            return jsonify({
+                "error": f"Insufficient balance: analysis={cur_balance}, docking={cur_dock}.",
+            }), 400
+        cur.execute(
+            """UPDATE token_balances
+               SET balance = %s,
+                   dock_credit_balance = %s,
+                   total_purchased = total_purchased + %s,
+                   last_credited_at = CASE WHEN %s > 0 THEN NOW() ELSE last_credited_at END
+               WHERE user_id = %s""",
+            (new_balance, new_dock, max(0, analysis_delta),
+             max(0, analysis_delta) + max(0, docking_delta), user_id),
+        )
+        conn.commit()
+    except Exception as exc:
+        conn.rollback()
+        logger.error("Admin credit adjust failed for user_id=%s: %s", user_id, exc)
+        return jsonify({"error": "Failed to update credits."}), 500
+    finally:
+        cur.close()
+
+    log_action(
+        g.user["email"], "admin_credit_adjust",
+        f"user={user['email']} (id {user_id}) analysis_delta={analysis_delta:+d} "
+        f"docking_delta={docking_delta:+d} reason={reason}",
+    )
+    return jsonify({
+        "success": True,
+        "user_id": user_id,
+        "email": user["email"],
+        "balance": new_balance,
+        "dock_credit_balance": new_dock,
+        "analysis_delta": analysis_delta,
+        "docking_delta": docking_delta,
+        "message": "Credits updated and audit log recorded.",
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/force-logout", methods=["POST"])
+@require_admin
+def admin_force_logout(user_id):
+    """Admin: invalidate all active sessions for a user across workers."""
+    user = fetch_one("SELECT id, email FROM users WHERE id = %s", (user_id,))
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    local_count = revoke_user_sessions(user_id)
+    log_action(
+        g.user["email"], "admin_force_logout",
+        f"Forced logout for user {user['email']} (id {user_id}); local_sessions={local_count}",
+    )
+    return jsonify({
+        "success": True,
+        "user_id": user_id,
+        "email": user["email"],
+        "message": f"All sessions for {user['email']} have been revoked. They must sign in again.",
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/resend-verification", methods=["POST"])
+@require_admin
+def admin_resend_verification(user_id):
+    """Admin: resend account verification email."""
+    user = fetch_one("SELECT id, email, status FROM users WHERE id = %s", (user_id,))
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if (user.get("status") or "") != "pending":
+        return jsonify({
+            "success": True,
+            "already_active": True,
+            "email_sent": False,
+            "message": f"{user['email']} is already {user.get('status')}; no verification email needed.",
+        }), 200
+    token = create_verification_token(user_id)
+    if not token:
+        return jsonify({"error": "Could not create verification token."}), 500
+    sent = send_verification_email(user["email"], token)
+    log_action(
+        g.user["email"], "admin_resend_verification",
+        f"Verification email resent to {user['email']} (id {user_id}), sent={sent}",
+    )
+    return jsonify({
+        "success": True,
+        "email_sent": bool(sent),
+        "message": f"Verification email {'sent' if sent else 'could not be sent'} to {user['email']}.",
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/send-password-reset", methods=["POST"])
+@require_admin
+def admin_send_password_reset(user_id):
+    """Admin: generate and email a password reset link to a user."""
+    import secrets as _secrets
+    user = fetch_one("SELECT id, email FROM users WHERE id = %s", (user_id,))
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    reset_token = _secrets.token_urlsafe(32)
+    try:
+        execute(
+            """INSERT INTO password_resets (user_id, token, expires_at)
+               VALUES (%s, %s, NOW() + INTERVAL '1 hour')
+               ON CONFLICT (user_id) DO UPDATE
+               SET token = EXCLUDED.token, expires_at = EXCLUDED.expires_at""",
+            (user_id, reset_token),
+        )
+    except Exception as exc:
+        logger.error("Admin reset token store failed for user_id=%s: %s", user_id, exc)
+        return jsonify({"error": "Could not create reset token."}), 500
+    sent = _send_reset_email(user["email"], reset_token)
+    log_action(
+        g.user["email"], "admin_send_password_reset",
+        f"Password reset link sent to {user['email']} (id {user_id}), sent={sent}",
+    )
+    return jsonify({
+        "success": True,
+        "email_sent": bool(sent),
+        "message": f"Password reset email {'sent' if sent else 'could not be sent'} to {user['email']}.",
+    }), 200
+
+
+@auth_bp.route("/api/admin/logs", methods=["GET"])
+@require_admin
+def admin_system_logs():
+    """Admin: persistent system events / audit log viewer."""
+    try:
+        limit = min(max(int(request.args.get("limit", 100)), 1), 500)
+    except (TypeError, ValueError):
+        limit = 100
+    module = (request.args.get("module") or "").strip()
+    severity = (request.args.get("severity") or "").strip().upper()
+    search = (request.args.get("search") or "").strip()
+    where, params = [], []
+    if module:
+        where.append("module = %s")
+        params.append(module)
+    if severity:
+        where.append("severity = %s")
+        params.append(severity)
+    if search:
+        like = f"%{search}%"
+        where.append("(message ILIKE %s OR module ILIKE %s OR COALESCE(context::text, '') ILIKE %s)")
+        params.extend([like, like, like])
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    params.append(limit)
+    rows = fetch_all(
+        f"""SELECT id, severity, module, message, context, created_at
+            FROM system_events
+            {where_sql}
+            ORDER BY id DESC LIMIT %s""",
+        tuple(params),
+    ) or []
+    logs = []
+    for r in rows:
+        r = dict(r)
+        ctx = r.get("context")
+        if isinstance(ctx, str):
+            try:
+                ctx = json.loads(ctx)
+            except Exception:
+                ctx = {}
+        logs.append({
+            "id": r.get("id"),
+            "severity": r.get("severity") or "INFO",
+            "module": r.get("module") or "",
+            "message": r.get("message") or "",
+            "context": ctx if isinstance(ctx, dict) else {},
+            "created_at": _iso_val(r.get("created_at")),
+        })
+    return jsonify({"logs": logs, "count": len(logs)}), 200
+
+
+@auth_bp.route("/api/admin/jobs", methods=["GET"])
+@require_admin
+def admin_jobs_overview():
+    """Admin: recent pipeline / docking / screening jobs with errors."""
+    out = {"pipeline_jobs": [], "docking_jobs": [], "screening_campaigns": []}
+    try:
+        rows = fetch_all(
+            """SELECT pj.id::text AS id, u.email AS user_email, pj.status,
+                      pj.current_step, pj.total_steps, pj.mode,
+                      pj.created_at, pj.completed_at, pj.error_log
+               FROM pipeline_jobs pj
+               LEFT JOIN users u ON u.id = pj.user_id
+               ORDER BY pj.created_at DESC LIMIT 50"""
+        ) or []
+        for r in rows:
+            r = dict(r)
+            r["created_at"] = _iso_val(r.get("created_at"))
+            r["completed_at"] = _iso_val(r.get("completed_at"))
+            err = r.get("error_log") or ""
+            r["error_log"] = err[:2000]
+            out["pipeline_jobs"].append(r)
+    except Exception:
+        pass
+    try:
+        import os as _os
+        from . import docking_queue as dq
+        def _tail_dir(directory, status, limit=20):
+            items = []
+            try:
+                if not _os.path.isdir(directory):
+                    return items
+                files = sorted(
+                    (f for f in _os.listdir(directory) if f.endswith(".json")),
+                    key=lambda f: _os.path.getmtime(_os.path.join(directory, f)),
+                    reverse=True,
+                )[:limit]
+                for fname in files:
+                    path = _os.path.join(directory, fname)
+                    try:
+                        with open(path) as fh:
+                            job = json.load(fh)
+                    except Exception:
+                        continue
+                    items.append({
+                        "type": "docking",
+                        "id": job.get("job_id") or fname[:-5],
+                        "status": job.get("status") or status,
+                        "user_email": job.get("user_email") or job.get("email") or "",
+                        "created_at": job.get("created_at") or job.get("updated_at") or "",
+                        "updated_at": job.get("updated_at") or "",
+                        "error": str(job.get("error") or "")[:1000],
+                    })
+            except Exception:
+                pass
+            return items
+        docking = []
+        docking.extend(_tail_dir(getattr(dq, "FAILED_DIR", ""), "failed", 15))
+        docking.extend(_tail_dir(getattr(dq, "RUNNING_DIR", ""), "running", 15))
+        for job in dq.list_pending_jobs()[:15]:
+            docking.append({
+                "type": "docking",
+                "id": job.get("job_id") or "",
+                "status": job.get("status") or "pending",
+                "user_email": job.get("user_email") or job.get("email") or "",
+                "created_at": job.get("created_at") or job.get("updated_at") or "",
+                "updated_at": job.get("updated_at") or "",
+                "error": str(job.get("error") or "")[:1000],
+            })
+        out["docking_jobs"] = docking[:50]
+    except Exception:
+        pass
+    try:
+        import os as _os
+        from .pipelines import virtual_screening as vs
+        campaigns = []
+        sdir = getattr(vs, "SCREEN_DIR", "")
+        if sdir and _os.path.isdir(sdir):
+            for entry in _os.listdir(sdir):
+                c = vs.get_campaign(entry)
+                if c:
+                    campaigns.append({
+                        "type": "screening",
+                        "id": c.get("campaign_id") or c.get("id") or entry,
+                        "status": c.get("status") or "",
+                        "user_email": c.get("user_email") or "",
+                        "created_at": c.get("created_at") or "",
+                        "updated_at": c.get("updated_at") or "",
+                        "error": str(c.get("error") or "")[:1000],
+                        "progress": c.get("progress") or {},
+                    })
+            campaigns.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
+        out["screening_campaigns"] = campaigns[:50]
+    except Exception:
+        pass
+    return jsonify(out), 200
+
+
+@auth_bp.route("/api/admin/jobs/docking/<job_id>/cancel", methods=["POST"])
+@require_admin
+def admin_cancel_docking_job(job_id):
+    """Admin: cancel a pending/running docking job."""
+    from . import docking_queue as dq
+    result = dq.cancel_job(job_id)
+    log_action(g.user["email"], "admin_cancel_docking", f"job_id={job_id} result={result}")
+    if result == "not_found":
+        return jsonify({"error": "Job not found", "result": result}), 404
+    return jsonify({"success": True, "result": result,
+                    "message": f"Docking job {job_id}: {result}"}), 200
+
+
+@auth_bp.route("/api/admin/jobs/screening/<campaign_id>/cancel", methods=["POST"])
+@require_admin
+def admin_cancel_screening_campaign(campaign_id):
+    """Admin: request cancellation for a screening campaign."""
+    from .pipelines import virtual_screening as vs
+    ok = vs.cancel_campaign(campaign_id)
+    log_action(g.user["email"], "admin_cancel_screening", f"campaign_id={campaign_id} ok={ok}")
+    if not ok:
+        return jsonify({"error": "Campaign not found"}), 404
+    return jsonify({"success": True, "message": f"Cancellation requested for campaign {campaign_id}."}), 200
+
+
 @auth_bp.route("/api/admin/mail-status", methods=["GET"])
 @require_admin
 def mail_status():
@@ -1106,6 +1634,8 @@ def block_user(user_id):
         "UPDATE users SET status = 'suspended', locked_until = NOW() + INTERVAL '100 years' WHERE id = %s",
         (user_id,),
     )
+    log_action(g.user["email"], "admin_block_user",
+               f"User {user['email']} (id {user_id}) suspended")
     logger.info("VigyanLLM: Admin blocked user %s (%s)", user_id, user["email"])
     return jsonify({"success": True, "message": f"User {user['email']} has been blocked.", "user_id": user_id, "status": "suspended"}), 200
 
@@ -1122,6 +1652,8 @@ def unblock_user(user_id):
         "UPDATE users SET status = 'active', locked_until = NULL, failed_login_count = 0 WHERE id = %s",
         (user_id,),
     )
+    log_action(g.user["email"], "admin_unblock_user",
+               f"User {user['email']} (id {user_id}) reactivated")
     logger.info("VigyanLLM: Admin unblocked user %s (%s)", user_id, user["email"])
     return jsonify({"success": True, "message": f"User {user['email']} has been unblocked.", "user_id": user_id, "status": "active"}), 200
 
@@ -1140,6 +1672,8 @@ def change_user_role(user_id):
         return jsonify({"error": "User not found"}), 404
 
     execute("UPDATE users SET role = %s WHERE id = %s", (new_role, user_id))
+    log_action(g.user["email"], "admin_change_role",
+               f"User {user['email']} (id {user_id}) role changed to {new_role}")
     logger.info("VigyanLLM: Admin changed user %s role to '%s'", user["email"], new_role)
     return jsonify({"success": True, "message": f"User {user['email']} role changed to {new_role}.", "user_id": user_id, "role": new_role}), 200
 

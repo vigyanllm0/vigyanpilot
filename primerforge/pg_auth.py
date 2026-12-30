@@ -181,7 +181,7 @@ def verify_refresh_token(token: str) -> dict | None:
             return None
         if data.get("exp", 0) < time.time():
             return None
-        return {"user_id": data["user_id"]}
+        return {"user_id": data["user_id"], "iat": data.get("iat", 0)}
     except Exception:
         return None
 
@@ -192,9 +192,17 @@ def refresh_access_token(refresh_token: str) -> dict | None:
     if not data:
         return None
     user_id = data["user_id"]
-    user = fetch_one("SELECT id, email, role FROM users WHERE id = %s AND status = 'active'", (user_id,))
+    user = fetch_one(
+        "SELECT id, email, role, tokens_valid_after FROM users WHERE id = %s AND status = 'active'",
+        (user_id,),
+    )
     if not user:
         return None
+    try:
+        if float(user.get("tokens_valid_after") or 0) > float(data.get("iat") or 0):
+            return None
+    except (TypeError, ValueError):
+        pass
     token = create_token(user["email"], user["role"], user_id)
     return {
         "token": token,
@@ -253,6 +261,18 @@ def verify_token(token: str) -> dict:
             _TOKEN_BLACKLIST.add(token)  # Cache in memory for future requests
             return None
 
+        # Per-user force-logout cutoff (admin action) — works across all workers.
+        uid = data.get("user_id")
+        if uid:
+            try:
+                cutoff_row = fetch_one(
+                    "SELECT tokens_valid_after FROM users WHERE id = %s", (uid,)
+                )
+                if cutoff_row and float(cutoff_row.get("tokens_valid_after") or 0) > float(data.get("iat") or 0):
+                    return None
+            except Exception:
+                pass
+
         return {"email": data["email"], "role": data["role"], "user_id": data.get("user_id")}
     except Exception:
         return None
@@ -285,6 +305,28 @@ def invalidate_token(token: str):
         # Prune expired tokens from blacklist periodically
         if len(_TOKEN_BLACKLIST) > 10000:
             _prune_blacklist()
+
+
+def revoke_user_sessions(user_id: int) -> int:
+    """Force-logout a user across all workers.
+
+    Sets users.tokens_valid_after = now (verify_token/refresh_access_token reject
+    tokens issued before the cutoff) and also blacklists every token known in
+    this process's session store. Returns count of locally-known tokens evicted.
+    """
+    now = time.time()
+    try:
+        execute("UPDATE users SET tokens_valid_after = %s WHERE id = %s", (now, user_id))
+    except Exception as e:
+        logger.warning("Failed to set session revocation cutoff for user_id=%s: %s", user_id, e)
+    count = 0
+    with _SESSION_LOCK:
+        sessions = _USER_SESSIONS.pop(user_id, [])
+        for tok in sessions:
+            _TOKEN_BLACKLIST.add(tok)
+            _persist_blacklist_token(tok)
+            count += 1
+    return count
 
 
 def _persist_blacklist_token(token: str):

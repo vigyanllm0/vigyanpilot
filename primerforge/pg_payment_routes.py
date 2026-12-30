@@ -26,7 +26,10 @@ import hmac
 import json
 import logging
 import os
+import threading
 import time
+from urllib import error as urlerror
+from urllib import request as urlrequest
 
 import razorpay
 from flask import Blueprint, Response, g, jsonify, request
@@ -231,6 +234,12 @@ def _confirm_payment_server_side(payment_id: str, order_id: str = None,
             return False
 
     return True
+
+
+def _iso_time(value):
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value or ""
 
 
 def _order_metadata(order_row) -> dict:
@@ -1031,12 +1040,17 @@ def razorpay_webhook():
     try:
         conn = get_db_standalone()
         cur = conn.cursor()
+        webhook_row_id = None
+        processing_note = "received"
         cur.execute(
             """INSERT INTO gateway_webhooks (raw_payload, event_type, validation_status, http_headers)
-               VALUES (%s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s) RETURNING id""",
             (json.dumps(event), event_type, validation_status,
              json.dumps(dict(request.headers)))
         )
+        wh_row = cur.fetchone()
+        if wh_row:
+            webhook_row_id = wh_row.get("id")
         conn.commit()
 
         # Process payment.captured via the SAME idempotent activation helper
@@ -1056,8 +1070,10 @@ def razorpay_webhook():
                 )
                 order_row = cur.fetchone()
                 if not order_row:
+                    processing_note = "order_not_found"
                     logger.warning("Webhook payment.captured: unknown order %s", order_id)
                 elif not _payment_entity_matches_order(payload, order_row):
+                    processing_note = "payment_order_mismatch"
                     logger.error(
                         "Webhook payment.captured rejected: payment %s does not match order %s",
                         payment_id, order_id,
@@ -1067,6 +1083,10 @@ def razorpay_webhook():
                         result = _activate_paid_order(cur, order_row, payment_id)
                         if result.get("activated"):
                             conn.commit()
+                            processing_note = (
+                                f"activated plan={result.get('plan')} "
+                                f"product={result.get('product_id')} credited={result.get('credited')}"
+                            )
                             logger.info(
                                 "Webhook: activated order %s payment %s product=%s "
                                 "plan=%s credited=%s",
@@ -1075,11 +1095,13 @@ def razorpay_webhook():
                             )
                         else:
                             conn.rollback()
+                            processing_note = "already_settled"
                             logger.info(
                                 "Webhook: order %s already settled — idempotent skip", order_id
                             )
                     except Exception as e:
                         conn.rollback()
+                        processing_note = f"activation_failed: {str(e)[:300]}"
                         logger.error("Webhook activation failed for order %s: %s", order_id, e)
 
         elif event_type == "order.paid":
@@ -1099,9 +1121,13 @@ def razorpay_webhook():
                 if order_row and (order_row.get("status") or "") != "captured":
                     try:
                         rec = _reconcile_order_row(conn, order_row)
+                        processing_note = f"order_paid_reconcile={rec.get('status')}"
                         logger.info("Webhook order.paid reconcile %s → %s", order_id, rec.get("status"))
                     except Exception as e:
+                        processing_note = f"order_paid_failed: {str(e)[:300]}"
                         logger.error("Webhook order.paid reconcile failed for %s: %s", order_id, e)
+                else:
+                    processing_note = "order_not_found" if not order_row else "already_settled"
 
         elif event_type == "payment.failed":
             payload = event.get("payload", {}).get("payment", {}).get("entity", {})
@@ -1115,6 +1141,7 @@ def razorpay_webhook():
                     (order_id,)
                 )
                 conn.commit()
+                processing_note = f"marked_failed rows={cur.rowcount}"
 
         # ── Subscription Events ───────────────────────────────────────────
         elif event_type == "subscription.charged":
@@ -1181,6 +1208,20 @@ def razorpay_webhook():
                 )
                 conn.commit()
                 logger.info("Webhook: %s — subscription %s deactivated", event_type, sub_id)
+
+        if webhook_row_id:
+            try:
+                cur.execute(
+                    "UPDATE gateway_webhooks SET processing_notes = %s WHERE id = %s",
+                    ((processing_note or "processed")[:1000], webhook_row_id),
+                )
+                conn.commit()
+            except Exception as e:
+                logger.debug("Failed to update webhook processing note: %s", e)
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
 
         cur.close()
         put_db_standalone(conn)
@@ -1292,6 +1333,7 @@ def admin_reconcile_payments():
     """
     data = request.get_json(silent=True) or {}
     order_id = str(data.get("order_id") or "").strip()
+    stuck_only = bool(data.get("stuck_only"))
 
     if order_id:
         rows = [fetch_one(
@@ -1303,6 +1345,17 @@ def admin_reconcile_payments():
         )]
         if not rows[0]:
             return jsonify({"error": "Order not found."}), 404
+    elif stuck_only:
+        rows = fetch_all(
+            """SELECT id, user_id, gateway_order_id, product_type,
+                      tokens_purchased, metadata, amount, currency,
+                      status, gateway_payment_id
+               FROM payments
+               WHERE status IN ('initiated', 'authorized', 'pending')
+                 AND currency = 'USD'
+                 AND initiated_at < NOW() - INTERVAL '10 minutes'
+               ORDER BY initiated_at ASC LIMIT 100"""
+        ) or []
     else:
         rows = fetch_all(
             """SELECT id, user_id, gateway_order_id, product_type,
@@ -1337,7 +1390,403 @@ def admin_reconcile_payments():
                 "activated": False,
                 "error": str(e)[:200],
             })
+    if results:
+        activated_count = sum(1 for r in results if r.get("activated"))
+        try:
+            log_action(
+                g.user["email"], "admin_payment_reconcile",
+                f"Reconciled {len(results)} order(s), activated={activated_count}, "
+                f"order_id={order_id or ('stuck_only' if stuck_only else 'sweep')}",
+            )
+        except Exception:
+            pass
     return jsonify({"reconciled": results, "count": len(results)}), 200
+
+
+@payment_bp.route("/api/admin/payments", methods=["GET"])
+@require_admin
+def admin_list_payments():
+    """Admin: payment list + reconciliation health summary."""
+    try:
+        limit = min(max(int(request.args.get("limit", 100)), 1), 500)
+        offset = max(int(request.args.get("offset", 0)), 0)
+    except (TypeError, ValueError):
+        limit, offset = 100, 0
+    status_filter = (request.args.get("status") or "").strip().lower()
+    search = (request.args.get("search") or "").strip()
+
+    where, params = [], []
+    if status_filter == "stuck":
+        where.append(
+            "p.status IN ('initiated', 'authorized', 'pending') "
+            "AND p.initiated_at < NOW() - INTERVAL '10 minutes'"
+        )
+    elif status_filter:
+        where.append("p.status = %s")
+        params.append(status_filter)
+    if search:
+        like = f"%{search}%"
+        where.append(
+            "(p.gateway_order_id ILIKE %s OR COALESCE(p.gateway_payment_id, '') ILIKE %s "
+            "OR u.email ILIKE %s OR COALESCE(u.full_name, '') ILIKE %s "
+            "OR COALESCE(p.product_type, '') ILIKE %s)"
+        )
+        params.extend([like, like, like, like, like])
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+
+    rows = fetch_all(
+        f"""SELECT p.id, p.user_id, u.email, u.full_name,
+                   p.gateway_order_id, p.gateway_payment_id, p.amount, p.currency,
+                   p.status, p.product_type, p.tokens_purchased, p.metadata,
+                   p.initiated_at, p.captured_at, p.failed_at,
+                   CASE WHEN p.status IN ('initiated', 'authorized', 'pending')
+                             AND p.initiated_at < NOW() - INTERVAL '10 minutes'
+                        THEN TRUE ELSE FALSE END AS is_stuck,
+                   EXTRACT(EPOCH FROM (NOW() - p.initiated_at)) / 60.0 AS age_minutes
+            FROM payments p
+            LEFT JOIN users u ON u.id = p.user_id
+            {where_sql}
+            ORDER BY p.initiated_at DESC
+            LIMIT %s OFFSET %s""",
+        tuple([*params, limit, offset]),
+    ) or []
+    total_row = fetch_one(
+        f"""SELECT COUNT(*) AS total
+            FROM payments p LEFT JOIN users u ON u.id = p.user_id
+            {where_sql}""",
+        tuple(params),
+    ) or {}
+
+    summary_row = fetch_one(
+        """SELECT
+               COUNT(*) AS total_payments,
+               COUNT(*) FILTER (WHERE status = 'captured') AS captured_count,
+               COUNT(*) FILTER (WHERE status = 'failed') AS failed_count,
+               COUNT(*) FILTER (WHERE status IN ('initiated', 'authorized', 'pending')) AS pending_count,
+               COUNT(*) FILTER (WHERE status IN ('initiated', 'authorized', 'pending')
+                                  AND initiated_at < NOW() - INTERVAL '10 minutes') AS stuck_count,
+               COALESCE(SUM(amount) FILTER (WHERE status = 'captured' AND currency = 'USD'), 0) AS captured_usd_minor,
+               MAX(captured_at) AS last_captured_at
+           FROM payments"""
+    ) or {}
+    webhook_summary = {}
+    try:
+        webhook_summary = fetch_one(
+            """SELECT MAX(processed_at) AS last_webhook_at,
+                      COUNT(*) FILTER (WHERE processed_at > NOW() - INTERVAL '24 hours') AS webhooks_24h,
+                      COUNT(*) FILTER (WHERE validation_status = 'untrusted'
+                                         AND processed_at > NOW() - INTERVAL '24 hours') AS invalid_signatures
+               FROM gateway_webhooks"""
+        ) or {}
+    except Exception:
+        webhook_summary = {}
+
+    payments = []
+    for r in rows:
+        amount = r.get("amount") or 0
+        try:
+            amount = int(float(amount))
+        except (TypeError, ValueError):
+            amount = 0
+        payments.append({
+            "id": r.get("id"),
+            "user_id": r.get("user_id"),
+            "user_email": r.get("email") or "",
+            "user_name": r.get("full_name") or "",
+            "order_id": r.get("gateway_order_id") or "",
+            "payment_id": r.get("gateway_payment_id") or "",
+            "amount_minor": amount,
+            "currency": (r.get("currency") or "").strip(),
+            "status": r.get("status") or "",
+            "product_type": r.get("product_type") or "",
+            "tokens_purchased": r.get("tokens_purchased") or 0,
+            "metadata": r.get("metadata") if isinstance(r.get("metadata"), dict) else {},
+            "initiated_at": _iso_time(r.get("initiated_at")),
+            "captured_at": _iso_time(r.get("captured_at")),
+            "failed_at": _iso_time(r.get("failed_at")),
+            "is_stuck": bool(r.get("is_stuck")),
+            "age_minutes": round(float(r.get("age_minutes") or 0), 1),
+        })
+
+    summary = {
+        "total_payments": int(summary_row.get("total_payments") or 0),
+        "captured_count": int(summary_row.get("captured_count") or 0),
+        "failed_count": int(summary_row.get("failed_count") or 0),
+        "pending_count": int(summary_row.get("pending_count") or 0),
+        "stuck_count": int(summary_row.get("stuck_count") or 0),
+        "captured_usd_minor": int(float(summary_row.get("captured_usd_minor") or 0)),
+        "last_captured_at": _iso_time(summary_row.get("last_captured_at")),
+        "last_webhook_at": _iso_time(webhook_summary.get("last_webhook_at")),
+        "webhooks_24h": int(webhook_summary.get("webhooks_24h") or 0),
+        "invalid_signatures": int(webhook_summary.get("invalid_signatures") or 0),
+    }
+    return jsonify({
+        "payments": payments,
+        "count": len(payments),
+        "total": int(total_row.get("total") or 0),
+        "limit": limit,
+        "offset": offset,
+        "summary": summary,
+    }), 200
+
+
+@payment_bp.route("/api/admin/webhooks", methods=["GET"])
+@require_admin
+def admin_list_webhooks():
+    """Admin: recent Razorpay webhook deliveries + processing notes."""
+    try:
+        limit = min(max(int(request.args.get("limit", 50)), 1), 200)
+    except (TypeError, ValueError):
+        limit = 50
+    event_filter = (request.args.get("event") or "").strip()
+    where, params = [], []
+    if event_filter:
+        where.append("event_type = %s")
+        params.append(event_filter)
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    params.append(limit)
+    rows = fetch_all(
+        f"""SELECT id, event_type, validation_status, processed_at,
+                   processing_notes, raw_payload
+            FROM gateway_webhooks
+            {where_sql}
+            ORDER BY id DESC LIMIT %s""",
+        tuple(params),
+    ) or []
+    webhooks = []
+    for r in rows:
+        payload = r.get("raw_payload")
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except Exception:
+                payload = {}
+        payload = payload if isinstance(payload, dict) else {}
+        p_entity = (((payload.get("payload") or {}).get("payment") or {}).get("entity") or {})
+        o_entity = (((payload.get("payload") or {}).get("order") or {}).get("entity") or {})
+        order_id = p_entity.get("order_id") or o_entity.get("id") or ""
+        payment_id = p_entity.get("id") or ""
+        preview = json.dumps(payload, default=str)[:500]
+        webhooks.append({
+            "id": r.get("id"),
+            "event_type": r.get("event_type") or "",
+            "validation_status": r.get("validation_status") or "",
+            "processed_at": _iso_time(r.get("processed_at")),
+            "processing_notes": r.get("processing_notes") or "",
+            "order_id": order_id,
+            "payment_id": payment_id,
+            "payload_preview": preview,
+        })
+    return jsonify({"webhooks": webhooks, "count": len(webhooks)}), 200
+
+
+@payment_bp.route("/api/admin/webhooks/<int:webhook_id>/reprocess", methods=["POST"])
+@require_admin
+def admin_reprocess_webhook(webhook_id):
+    """Admin: re-run reconciliation for a stored verified webhook event."""
+    row = fetch_one(
+        """SELECT id, event_type, validation_status, raw_payload
+           FROM gateway_webhooks WHERE id = %s""",
+        (webhook_id,),
+    )
+    if not row:
+        return jsonify({"error": "Webhook record not found."}), 404
+    if (row.get("validation_status") or "") != "verified":
+        return jsonify({"error": "Only signature-verified webhooks can be reprocessed."}), 400
+    payload = row.get("raw_payload")
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except Exception:
+            payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    p_entity = (((payload.get("payload") or {}).get("payment") or {}).get("entity") or {})
+    o_entity = (((payload.get("payload") or {}).get("order") or {}).get("entity") or {})
+    order_id = p_entity.get("order_id") or o_entity.get("id") or ""
+    payment_hint = p_entity.get("id") or ""
+    if not order_id:
+        return jsonify({"error": "Webhook payload has no order id."}), 400
+    order = fetch_one(
+        """SELECT id, user_id, gateway_order_id, product_type,
+                  tokens_purchased, metadata, amount, currency,
+                  status, gateway_payment_id
+           FROM payments WHERE gateway_order_id = %s""",
+        (order_id,),
+    )
+    if not order:
+        return jsonify({"error": "Order not found for this webhook."}), 404
+    conn = get_db()
+    try:
+        rec = _reconcile_order_row(conn, order, payment_hint)
+    except Exception as e:
+        logger.error("Admin webhook reprocess failed for %s: %s", order_id, e)
+        return jsonify({"error": "Reprocess failed."}), 500
+    try:
+        execute(
+            "UPDATE gateway_webhooks SET processing_notes = %s WHERE id = %s",
+            (f"reprocessed -> {rec.get('status')}"[:1000], webhook_id),
+        )
+    except Exception:
+        pass
+    try:
+        log_action(
+            g.user["email"], "admin_reprocess_webhook",
+            f"webhook_id={webhook_id} order_id={order_id} result={rec.get('status')}",
+        )
+    except Exception:
+        pass
+    return jsonify({
+        "success": rec.get("status") == "captured",
+        "order_id": order_id,
+        "result": {
+            "status": rec.get("status"),
+            "activated": bool(rec.get("activated")),
+            "plan": rec.get("plan"),
+            "error": rec.get("error"),
+        },
+    }), 200
+
+
+# ── Background stuck-payment reconciliation ──────────────────────────────
+_RECONCILER_LOCK = threading.Lock()
+_RECONCILER_STARTED = False
+_ALERTED_ORDERS: set = set()
+
+
+def _notify_slack(text: str) -> None:
+    """Best-effort Slack alert (no-op when SLACK_WEBHOOK_URL is unset)."""
+    url = (os.environ.get("SLACK_WEBHOOK_URL") or "").strip()
+    if not url:
+        return
+    try:
+        body = json.dumps({"text": text[:1800]}).encode("utf-8")
+        req = urlrequest.Request(
+            url, data=body, method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        urlrequest.urlopen(req, timeout=5).close()
+    except (urlerror.URLError, Exception) as e:
+        logger.debug("Slack notification skipped/failed: %s", e)
+
+
+def _reconcile_stuck_payments_once(max_age_minutes: int = 5, limit: int = 50) -> list:
+    """Reconcile pending Razorpay orders older than max_age_minutes.
+
+    Uses a PostgreSQL advisory lock so only one gunicorn worker runs a sweep.
+    Returns the per-order results. Safe to call from admin/tests when no rows.
+    """
+    results = []
+    conn = None
+    locked = False
+    try:
+        conn = get_db_standalone()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT pg_try_advisory_lock(hashtext('vigyan_payment_reconciler')) AS got"
+        )
+        lock_row = cur.fetchone() or {}
+        locked = bool(lock_row.get("got"))
+        cur.close()
+        conn.commit()
+        if not locked:
+            return results
+
+        cur = conn.cursor()
+        cur.execute(
+            """SELECT id, user_id, gateway_order_id, product_type,
+                      tokens_purchased, metadata, amount, currency,
+                      status, gateway_payment_id
+               FROM payments
+               WHERE status IN ('initiated', 'authorized', 'pending')
+                 AND currency = 'USD'
+                 AND initiated_at < NOW() - (%s * INTERVAL '1 minute')
+               ORDER BY initiated_at ASC LIMIT %s""",
+            (int(max_age_minutes), int(limit)),
+        )
+        rows = cur.fetchall() or []
+        cur.close()
+        conn.commit()
+
+        for row in rows:
+            order_id = row.get("gateway_order_id") or ""
+            try:
+                rec = _reconcile_order_row(conn, row)
+            except Exception as e:
+                rec = {"status": "error", "activated": False, "error": str(e)[:200]}
+                logger.warning("Auto-reconcile error for %s: %s", order_id, e)
+            results.append({
+                "order_id": order_id,
+                "user_id": row.get("user_id"),
+                "status": rec.get("status"),
+                "activated": bool(rec.get("activated")),
+                "plan": rec.get("plan"),
+            })
+            if rec.get("activated") and order_id not in _ALERTED_ORDERS:
+                _ALERTED_ORDERS.add(order_id)
+                _notify_slack(
+                    f"✅ VigyanLLM auto-reconciled payment {order_id} → "
+                    f"plan={rec.get('plan')} user_id={row.get('user_id')}"
+                )
+            elif rec.get("status") == "error" and order_id not in _ALERTED_ORDERS:
+                _ALERTED_ORDERS.add(order_id)
+                _notify_slack(
+                    f"⚠️ VigyanLLM reconcile failed for order {order_id}: {rec.get('error')}"
+                )
+    except Exception as e:
+        logger.warning("Auto-reconcile sweep failed: %s", e)
+    finally:
+        if conn is not None:
+            try:
+                if locked:
+                    cur = conn.cursor()
+                    cur.execute(
+                        "SELECT pg_advisory_unlock(hashtext('vigyan_payment_reconciler'))"
+                    )
+                    cur.close()
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            try:
+                put_db_standalone(conn)
+            except Exception:
+                pass
+    return results
+
+
+def _reconciler_loop():
+    interval = max(60, int(os.environ.get("PAYMENT_RECONCILE_INTERVAL_S", "300")))
+    time.sleep(min(interval, 30))
+    while True:
+        try:
+            _reconcile_stuck_payments_once()
+        except Exception as e:
+            logger.warning("Payment reconciler loop error: %s", e)
+        time.sleep(interval)
+
+
+def start_background_reconciler() -> bool:
+    """Start the daemon reconciliation worker (once per process)."""
+    global _RECONCILER_STARTED
+    if (os.environ.get("PAYMENT_RECONCILE_AUTO", "1") or "").strip().lower() in (
+        "0", "false", "no", "off",
+    ):
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    with _RECONCILER_LOCK:
+        if _RECONCILER_STARTED:
+            return False
+        _RECONCILER_STARTED = True
+    t = threading.Thread(target=_reconciler_loop, name="payment-reconciler", daemon=True)
+    t.start()
+    logger.info(
+        "Payment background reconciler started (interval=%ss)",
+        os.environ.get("PAYMENT_RECONCILE_INTERVAL_S", "300"),
+    )
+    return True
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -2419,14 +2868,14 @@ def admin_list_expenses():
             """SELECT id, category, description, amount_inr, promo_code,
                       user_email, subscription_id, metadata, created_by, created_at
                FROM expense_log WHERE category=%s ORDER BY created_at DESC LIMIT %s""",
-            category, limit
+            (category, limit)
         )
     else:
         rows = fetch_all(
             """SELECT id, category, description, amount_inr, promo_code,
                       user_email, subscription_id, metadata, created_by, created_at
                FROM expense_log ORDER BY created_at DESC LIMIT %s""",
-            limit
+            (limit,)
         )
 
     expenses = []
@@ -2494,6 +2943,13 @@ def admin_record_expense():
         (category, description, amount_inr, promo_code, user_email,
          subscription_id, metadata, user["email"])
     )
+    try:
+        log_action(
+            user["email"], "admin_record_expense",
+            f"category={category} amount_inr={amount_inr} description={description[:120]}",
+        )
+    except Exception:
+        pass
 
     return jsonify({"success": True, "message": "Expense recorded"}), 201
 
