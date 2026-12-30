@@ -28,7 +28,6 @@ import logging
 import os
 import threading
 import time
-from urllib import error as urlerror
 from urllib import request as urlrequest
 
 import razorpay
@@ -1653,6 +1652,18 @@ _RECONCILER_STARTED = False
 _ALERTED_ORDERS: set = set()
 
 
+def _log_system_event(severity: str, module: str, message: str, context: dict | None = None) -> None:
+    """Best-effort persistent audit/event row for background reconciler."""
+    try:
+        execute(
+            """INSERT INTO system_events (severity, module, message, context)
+               VALUES (%s, %s, %s, %s)""",
+            (severity, module, message[:1000], json.dumps(context or {})),
+        )
+    except Exception as e:
+        logger.debug("System event write suppressed: %s", e)
+
+
 def _notify_slack(text: str) -> None:
     """Best-effort Slack alert (no-op when SLACK_WEBHOOK_URL is unset)."""
     url = (os.environ.get("SLACK_WEBHOOK_URL") or "").strip()
@@ -1665,7 +1676,7 @@ def _notify_slack(text: str) -> None:
             headers={"Content-Type": "application/json"},
         )
         urlrequest.urlopen(req, timeout=5).close()
-    except (urlerror.URLError, Exception) as e:
+    except Exception as e:
         logger.debug("Slack notification skipped/failed: %s", e)
 
 
@@ -1723,15 +1734,20 @@ def _reconcile_stuck_payments_once(max_age_minutes: int = 5, limit: int = 50) ->
             })
             if rec.get("activated") and order_id not in _ALERTED_ORDERS:
                 _ALERTED_ORDERS.add(order_id)
-                _notify_slack(
+                msg = (
                     f"✅ VigyanLLM auto-reconciled payment {order_id} → "
                     f"plan={rec.get('plan')} user_id={row.get('user_id')}"
                 )
+                _log_system_event("INFO", "payments", msg,
+                                  {"order_id": order_id, "user_id": row.get("user_id"),
+                                   "plan": rec.get("plan")})
+                _notify_slack(msg)
             elif rec.get("status") == "error" and order_id not in _ALERTED_ORDERS:
                 _ALERTED_ORDERS.add(order_id)
-                _notify_slack(
-                    f"⚠️ VigyanLLM reconcile failed for order {order_id}: {rec.get('error')}"
-                )
+                msg = f"⚠️ VigyanLLM reconcile failed for order {order_id}: {rec.get('error')}"
+                _log_system_event("WARNING", "payments", msg,
+                                  {"order_id": order_id, "user_id": row.get("user_id")})
+                _notify_slack(msg)
     except Exception as e:
         logger.warning("Auto-reconcile sweep failed: %s", e)
     finally:

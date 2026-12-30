@@ -1378,6 +1378,46 @@ def admin_force_logout(user_id):
     }), 200
 
 
+@auth_bp.route("/api/admin/users/<int:user_id>/anonymize", methods=["POST"])
+@require_admin
+def admin_anonymize_user(user_id):
+    """Admin: anonymise/delete a user account (DPDP right-to-erasure support)."""
+    import secrets as _secrets
+    import bcrypt as _bcrypt
+    data = request.get_json(silent=True) or {}
+    confirm_email = _safe_str(data.get("confirm_email")).strip().lower()
+    reason = _safe_str(data.get("reason")).strip()[:500]
+    if not reason:
+        return jsonify({"error": "A reason is required to anonymise an account."}), 400
+    user = fetch_one("SELECT id, email, role FROM users WHERE id = %s", (user_id,))
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if (user.get("role") or "") == "admin":
+        return jsonify({"error": "Admin accounts cannot be anonymised."}), 403
+    if confirm_email != (user.get("email") or "").lower():
+        return jsonify({"error": "Type the user's exact email to confirm anonymisation."}), 400
+    anon_email = f"anon_{user_id}@deleted.vigyanllm.in"
+    anon_pw = _bcrypt.hashpw(_secrets.token_bytes(32), _bcrypt.gensalt(rounds=4)).decode()
+    revoke_user_sessions(user_id)
+    execute(
+        """UPDATE users
+           SET email = %s, password_hash = %s, full_name = 'Deleted User',
+               status = 'deleted', first_login_ip = NULL,
+               locked_until = NOW() + INTERVAL '100 years', updated_at = NOW()
+           WHERE id = %s""",
+        (anon_email, anon_pw, user_id),
+    )
+    log_action(
+        g.user["email"], "admin_anonymize_user",
+        f"Anonymised user id={user_id} old_email={user['email']} reason={reason}",
+    )
+    return jsonify({
+        "success": True,
+        "user_id": user_id,
+        "message": f"Account {user['email']} anonymised (now {anon_email}).",
+    }), 200
+
+
 @auth_bp.route("/api/admin/users/<int:user_id>/resend-verification", methods=["POST"])
 @require_admin
 def admin_resend_verification(user_id):

@@ -943,6 +943,7 @@ function renderUserDetail(d){
     <button type="button" class="btn btn-sm" onclick="udPost('force-logout','All sessions revoked')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Force Logout</button>
     <button type="button" class="btn btn-sm" onclick="udPost('resend-verification','Verification email request sent')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Resend Verification</button>
     <button type="button" class="btn btn-sm" onclick="udPost('send-password-reset','Password reset email request sent')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Send Password Reset</button>
+    <button type="button" class="btn btn-sm" onclick="udAnonymize()" style="background:var(--surface2);color:var(--red);border:1px solid var(--red)">Anonymize / Delete</button>
     <span style="display:inline-flex;align-items:center;gap:4px;margin-left:auto">
       <select class="input" id="ud-role" style="padding:.32rem .5rem;font-size:.72rem">
         <option value="user" ${String(u.role||'user')==='user'?'selected':''}>user</option>
@@ -1006,6 +1007,18 @@ window.udPost=async function(action,okMsg){
     await loadUsers();
     await openUserDetail(u.id);
   }else adminToast((res&&res.error)||'Action failed',false);
+};
+window.udAnonymize=async function(){
+  const d=window._udDetail;if(!d)return;const u=d.user||{};
+  if(!u.email){adminToast('Missing user email',false);return}
+  const typed=prompt("Anonymise/delete "+u.email+"?\nThis removes PII and revokes all sessions. Type the user's exact email to confirm:");
+  if(typed===null)return;
+  if(typed.trim().toLowerCase()!==String(u.email).toLowerCase()){adminToast('Email confirmation did not match — cancelled',false);return}
+  const reason=prompt('Reason for anonymisation (required, audit-logged):');
+  if(!reason||!reason.trim()){adminToast('Reason is required',false);return}
+  const res=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/anonymize','POST',{confirm_email:typed.trim(),reason:reason.trim()});
+  if(res&&res.success){adminToast(res.message||'Account anonymised');closeUserDetail();await loadUsers();refreshAll()}
+  else adminToast((res&&res.error)||'Anonymisation failed',false);
 };
 window.udChangeRole=async function(){
   const d=window._udDetail;if(!d)return;const u=d.user||{};

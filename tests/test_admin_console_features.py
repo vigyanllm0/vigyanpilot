@@ -133,6 +133,7 @@ def test_new_admin_routes_registered():
         "/api/admin/webhooks/<int:webhook_id>/reprocess",
         "/api/admin/users/<int:user_id>/credits",
         "/api/admin/users/<int:user_id>/force-logout",
+        "/api/admin/users/<int:user_id>/anonymize",
         "/api/admin/users/<int:user_id>/resend-verification",
         "/api/admin/users/<int:user_id>/send-password-reset",
     ]
