@@ -625,6 +625,7 @@ def usage_record():
 # ══════════════════════════════════════════════════════════════════════════
 
 @payment_bp.route('/api/payment/webhook', methods=['POST'])
+@payment_bp.route('/api/payments/webhook', methods=['POST'])
 def razorpay_webhook():
     """Razorpay server-to-server webhook for subscription events."""
     raw_body = request.get_data(as_text=True)
@@ -719,6 +720,19 @@ def razorpay_webhook():
         payload = event.get('payload', {}).get('payment', {}).get('entity', {})
         order_id = payload.get('order_id', '')
         logger.warning("Payment failed for order %s", order_id)
+        if order_id:
+            try:
+                import sqlite3
+                conn = sqlite3.connect(DB_PATH)
+                conn.execute(
+                    "UPDATE payments SET status='failed' WHERE upi_ref LIKE ? "
+                    "AND status NOT IN ('verified', 'failed')",
+                    (f"{order_id}%",),
+                )
+                conn.commit()
+                conn.close()
+            except Exception as e:
+                logger.warning("Failed to mark payment failed for %s: %s", order_id, e)
 
     elif event_type == 'subscription.activated':
         payload = event.get('payload', {}).get('subscription', {}).get('entity', {})
@@ -1673,7 +1687,9 @@ def billing_history():
     db = get_db()
     rows = db.execute(
         """SELECT product_type, status, amount, currency, created_at, verified_at
-           FROM payments WHERE user_email = ? AND status IN ('created', 'verified', 'captured', 'initiated')
+           FROM payments
+           WHERE user_email = ?
+             AND status IN ('created', 'verified', 'captured', 'initiated', 'failed')
            ORDER BY created_at DESC LIMIT 10""",
         (email,)
     ).fetchall()

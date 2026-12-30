@@ -161,14 +161,28 @@ def _confirm_payment_server_side(payment_id: str, order_id: str = None,
     if not rz_client:
         logger.error("Razorpay client not initialised — cannot confirm payment server-side")
         return False
-    try:
-        payment = rz_client.payment.fetch(payment_id)
-    except Exception as e:
-        logger.error("Razorpay API confirmation failed for payment %s: %s", payment_id, e)
-        # Fail-closed: do not credit tokens if we cannot confirm with Razorpay
-        return False
 
-    status = payment.get("status", "")
+    # Checkout fires the browser handler at the instant Razorpay authorises the
+    # payment; auto-capture can take a beat to flip the status to 'captured'.
+    # Poll briefly instead of failing a legitimate payment on that race. The
+    # webhook/reconciliation path is the durable fallback if it stays pending.
+    payment = None
+    status = ""
+    for attempt in range(3):
+        try:
+            payment = rz_client.payment.fetch(payment_id)
+        except Exception as e:
+            logger.error("Razorpay API confirmation failed for payment %s: %s", payment_id, e)
+            # Fail-closed: do not credit tokens if we cannot confirm with Razorpay
+            return False
+        status = payment.get("status", "")
+        if status == "captured":
+            break
+        if status in ("authorized", "created") and attempt < 2:
+            time.sleep(0.5)
+            continue
+        break
+
     if status != "captured":
         logger.warning(
             "PAY-01: Razorpay API returned status '%s' for payment %s (expected 'captured')",
@@ -219,97 +233,394 @@ def _confirm_payment_server_side(payment_id: str, order_id: str = None,
     return True
 
 
-def _credit_tokens_atomic(user_id: int, order_id: str, product_id: str,
-                           quantity: int = 1, payment_id: str = "") -> int:
-    """
-    Atomically credit designs after payment capture. Idempotent.
-    - Subscriptions: activate plan + set monthly quota
-    - Top-ups: add to balance
-    Returns designs credited (0 if already processed).
-    """
-    db = get_db()
-    cur = db.cursor()
+def _order_metadata(order_row) -> dict:
+    """Return a payment row's metadata as a dict (psycopg2 returns JSONB as dict)."""
+    meta = order_row.get("metadata") if order_row else None
+    if isinstance(meta, str):
+        try:
+            return json.loads(meta) or {}
+        except Exception:
+            return {}
+    return meta or {}
 
-    # Conditional update: only if status is still 'initiated' or 'authorized'
+
+def _plan_expiry_days(product_id: str) -> int:
+    """Billing period in days for a plan product (yearly was previously 30d)."""
+    plan = PLAN_REGISTRY.get(product_id)
+    if not plan:
+        return 30
+    period = (plan.period or plan.billing.value or "").strip().lower()
+    if period == "daily":
+        return 1
+    if period in ("yearly", "annual"):
+        return 365
+    return 30
+
+
+def _plan_billing_cycle(product_id: str) -> str:
+    plan = PLAN_REGISTRY.get(product_id)
+    if not plan:
+        return "monthly"
+    if plan.billing.value in ("monthly", "yearly"):
+        return plan.billing.value
+    return "monthly"
+
+
+def _record_promo_usage(cur, metadata: dict, user_id: int) -> None:
+    promo_code = str((metadata or {}).get("promo_code") or "").strip().upper()
+    if not promo_code:
+        return
     cur.execute(
-        """UPDATE payments SET status = 'captured', captured_at = NOW(),
-                gateway_payment_id = COALESCE(NULLIF(%s, ''), gateway_payment_id)
-           WHERE gateway_order_id = %s AND status IN ('initiated', 'authorized')
-           RETURNING id, product_type, tokens_purchased""",
-        (payment_id, order_id)
+        "UPDATE promo_codes SET used_count = used_count + 1 "
+        "WHERE code = %s AND (max_uses <= 0 OR used_count < max_uses)",
+        (promo_code,),
+    )
+    cur.execute(
+        "UPDATE users SET promo_code_used = %s "
+        "WHERE id = %s AND (promo_code_used IS NULL OR promo_code_used = '')",
+        (promo_code, user_id),
+    )
+
+
+def _activate_paid_order(cur, order_row, payment_id: str, now: float | None = None) -> dict:
+    """Idempotently activate a paid order on an open DB cursor (transaction).
+
+    The caller owns commit/rollback. Shared by browser verify, Razorpay
+    webhooks, and reconciliation so every successful payment takes the exact
+    same path:
+
+      * flips the payment row to 'captured' conditionally (concurrency-safe)
+      * plans: updates users.plan + users expiry fields AND upserts the active
+        subscriptions row (quotas/credits) with the correct billing period
+      * top-ups: credits the matching token/docking ledger
+
+    Returns a dict with ``activated`` (bool), ``credited``, ``plan``,
+    ``billing_cycle``, ``expires_at`` and ``product_id``.
+    """
+    order_id = order_row.get("gateway_order_id") or ""
+    user_id = order_row.get("user_id")
+    metadata = _order_metadata(order_row)
+    quantity = int(metadata.get("quantity", 1) or 1)
+
+    cur.execute(
+        """UPDATE payments SET status = 'captured', captured_at = COALESCE(captured_at, NOW()),
+                  gateway_payment_id = COALESCE(NULLIF(%s, ''), gateway_payment_id)
+           WHERE gateway_order_id = %s
+             AND status IN ('initiated', 'authorized', 'failed', 'pending')
+           RETURNING id, user_id, product_type, tokens_purchased, metadata, gateway_order_id""",
+        (payment_id, order_id),
     )
     row = cur.fetchone()
-
     if not row:
-        cur.close()
-        return 0  # Already processed (idempotent)
+        return {
+            "activated": False, "already_processed": True, "credited": 0,
+            "plan": None, "billing_cycle": None, "expires_at": 0,
+            "product_id": order_row.get("product_type") or "",
+        }
 
-    designs = get_designs_for_product(product_id, quantity)
-    dock_runs = get_dock_runs_for_product(product_id, quantity)
-    credited = designs
+    product_id = (row.get("product_type") or order_row.get("product_type") or "").strip()
+    if not product_id:
+        product_id = str(metadata.get("product_id") or "").strip()
+    user_id = row.get("user_id") or user_id
+    if not metadata:
+        metadata = _order_metadata(row)
 
-    if product_id in PRICE_REGISTRY:
-        # Subscription plan — activate and set monthly quotas
-        product = PRICE_REGISTRY[product_id]
-        expiry_days = 1 if product.period == "daily" else 30
+    plan_cfg = PLAN_REGISTRY.get(product_id)
+    result = {
+        "activated": True,
+        "already_processed": False,
+        "credited": 0,
+        "plan": None,
+        "billing_cycle": None,
+        "expires_at": 0,
+        "product_id": product_id,
+        "user_id": user_id,
+    }
+
+    if plan_cfg is not None:
+        now_epoch = float(now if now is not None else time.time())
+        expiry_days = _plan_expiry_days(product_id)
+        tier = plan_cfg.tier.value
+        billing_cycle = _plan_billing_cycle(product_id)
+        monthly_quota = int(plan_cfg.daily_analyses)
+        dock_quota = int(plan_cfg.docking_credits)
+        max_seats = int(plan_cfg.max_seats)
+
+        # Never shorten an existing active same-tier grant (e.g. a manual admin
+        # activation made while this payment was being reconciled).
         cur.execute(
-            """INSERT INTO subscriptions (user_id, is_active, plan_id, plan_type, monthly_quota,
-                   dock_monthly_quota, quota_used, dock_quota_used,
-                   started_at, expires_at, last_renewed_at, max_seats, quota_reset_at)
+            """SELECT plan, billing_cycle, plan_activated_at, plan_expires_at,
+                      trial_ends_at, pro_expires_at
+               FROM users WHERE id = %s""",
+            (user_id,),
+        )
+        existing = cur.fetchone() or {}
+        existing_plan = str(existing.get("plan") or "").strip().lower()
+        activated_at = now_epoch
+        expiry_at = now_epoch + expiry_days * 86400
+        if existing_plan == tier:
+            try:
+                existing_act = float(existing.get("plan_activated_at") or 0)
+                if existing_act > 0:
+                    activated_at = existing_act
+            except (TypeError, ValueError):
+                pass
+            existing_expiry = 0.0
+            for key in ("plan_expires_at", "pro_expires_at", "trial_ends_at"):
+                try:
+                    existing_expiry = max(existing_expiry, float(existing.get(key) or 0))
+                except (TypeError, ValueError):
+                    continue
+            expiry_at = max(expiry_at, existing_expiry)
+
+        cur.execute(
+            """UPDATE users SET plan = %s, billing_cycle = %s,
+                      plan_activated_at = %s, plan_expires_at = %s,
+                      trial_ends_at = 0, pro_expires_at = 0, updated_at = NOW()
+               WHERE id = %s""",
+            (tier, billing_cycle, activated_at, expiry_at, user_id),
+        )
+        cur.execute(
+            """INSERT INTO subscriptions
+                   (user_id, is_active, plan_id, plan_type, monthly_quota,
+                    dock_monthly_quota, quota_used, dock_quota_used,
+                    started_at, expires_at, last_renewed_at, max_seats, tier,
+                    quota_reset_at, auto_renew)
                VALUES (%s, TRUE, %s, %s, %s, %s, 0, 0,
-                       NOW(), NOW() + (%s * INTERVAL '1 day'), NOW(), %s, NOW() + (%s * INTERVAL '1 day'))
+                       to_timestamp(%s::double precision),
+                       to_timestamp(%s::double precision), NOW(), %s, %s,
+                       NOW() + INTERVAL '30 days', FALSE)
                ON CONFLICT (user_id) DO UPDATE SET
                  is_active = TRUE,
-                 plan_id = %s,
-                 plan_type = %s,
-                 monthly_quota = %s,
-                 dock_monthly_quota = %s,
+                 plan_id = EXCLUDED.plan_id,
+                 plan_type = EXCLUDED.plan_type,
+                 monthly_quota = EXCLUDED.monthly_quota,
+                 dock_monthly_quota = EXCLUDED.dock_monthly_quota,
                  quota_used = 0,
                  dock_quota_used = 0,
-                 expires_at = NOW() + (%s * INTERVAL '1 day'),
+                 started_at = COALESCE(subscriptions.started_at, EXCLUDED.started_at),
+                 expires_at = EXCLUDED.expires_at,
                  last_renewed_at = NOW(),
-                 max_seats = %s,
-                 quota_reset_at = NOW() + (%s * INTERVAL '1 day')""",
-            (user_id, product_id, product_id, designs, dock_runs, expiry_days, product.max_seats, expiry_days,
-             product_id, product_id, designs, dock_runs, expiry_days, product.max_seats, expiry_days)
+                 max_seats = EXCLUDED.max_seats,
+                 tier = EXCLUDED.tier,
+                 quota_reset_at = NOW() + INTERVAL '30 days',
+                 auto_renew = FALSE""",
+            (user_id, product_id, product_id, monthly_quota, dock_quota,
+             activated_at, expiry_at, max_seats, tier),
         )
-        # Also update users.plan for consistency
-        try:
-            base_plan = product_id.split("-")[0] if "-" in product_id else product_id
-            execute("UPDATE users SET plan = %s WHERE id = %s", (base_plan, user_id))
-        except Exception:
-            pass
-    else:
-        # Top-up — credit to the matching ledger:
-        #   dock_top_up → docking credits (dock_credit_balance, 80 per $1)
-        #   top_up      → analysis tokens (balance, 1 per $1)
-        # get_designs_for_product() returns 0 for top-up ids, so the docking
-        # grant (or the ordered quantity for analysis runs) is what the
-        # customer actually bought. Docking purchases are not added to
-        # total_purchased: that counter is analysis tokens, and mixing units
-        # would corrupt the "runs sold" reporting.
-        credited = designs or dock_runs or quantity
-        if dock_runs:
-            cur.execute(
-                """UPDATE token_balances
-                   SET dock_credit_balance = dock_credit_balance + %s,
-                       last_credited_at = NOW()
-                   WHERE user_id = %s""",
-                (credited, user_id)
-            )
-        else:
-            cur.execute(
-                """UPDATE token_balances
-                   SET balance = balance + %s,
-                       total_purchased = total_purchased + %s,
-                       last_credited_at = NOW()
-                   WHERE user_id = %s""",
-                (credited, credited, user_id)
-            )
+        _record_promo_usage(cur, metadata, user_id)
+        result.update({
+            "credited": monthly_quota,
+            "plan": tier,
+            "billing_cycle": billing_cycle,
+            "expires_at": expiry_at,
+        })
+        return result
 
-    db.commit()
-    cur.close()
-    return credited
+    # Top-up — credit to the matching ledger:
+    #   dock_top_up → docking credits (80 per $1)
+    #   top_up      → analysis tokens (1 per $1)
+    dock_credits = get_dock_runs_for_product(product_id, quantity)
+    if dock_credits:
+        credited = int(dock_credits)
+        cur.execute(
+            """UPDATE token_balances
+               SET dock_credit_balance = COALESCE(dock_credit_balance, 0) + %s,
+                   last_credited_at = NOW()
+               WHERE user_id = %s""",
+            (credited, user_id),
+        )
+        if getattr(cur, "rowcount", 1) == 0:
+            cur.execute(
+                """INSERT INTO token_balances (user_id, dock_credit_balance, last_credited_at)
+                   VALUES (%s, %s, NOW())""",
+                (user_id, credited),
+            )
+    else:
+        try:
+            credited = int(
+                row.get("tokens_purchased")
+                or metadata.get("quantity")
+                or order_row.get("tokens_purchased")
+                or 1
+            )
+        except (TypeError, ValueError):
+            credited = 1
+        cur.execute(
+            """UPDATE token_balances
+               SET balance = COALESCE(balance, 0) + %s,
+                   total_purchased = COALESCE(total_purchased, 0) + %s,
+                   last_credited_at = NOW()
+               WHERE user_id = %s""",
+            (credited, credited, user_id),
+        )
+        if getattr(cur, "rowcount", 1) == 0:
+            cur.execute(
+                """INSERT INTO token_balances (user_id, balance, total_purchased, last_credited_at)
+                   VALUES (%s, %s, %s, NOW())""",
+                (user_id, credited, credited),
+            )
+    _record_promo_usage(cur, metadata, user_id)
+    result["credited"] = credited
+    return result
+
+
+def _payment_entity_matches_order(payment: dict, order_row) -> bool:
+    """Validate a Razorpay payment entity against the stored order row."""
+    order_id = order_row.get("gateway_order_id") or ""
+    if order_id and (payment.get("order_id") or "") != order_id:
+        return False
+    currency = (order_row.get("currency") or "").strip()
+    if currency and payment.get("currency") and payment.get("currency") != currency:
+        return False
+    if currency == "USD":
+        try:
+            paid_amount = int(payment.get("amount") or 0)
+            want_amount = int(order_row.get("amount") or 0)
+        except (TypeError, ValueError):
+            return False
+        if want_amount > 0 and paid_amount != want_amount:
+            return False
+    return True
+
+
+def _razorpay_payments_for_order(order_id: str):
+    """Fetch every Razorpay payment attempt for an order, or None on API error."""
+    if not rz_client:
+        return None
+    try:
+        resp = rz_client.order.payments(order_id)
+        if isinstance(resp, dict):
+            items = resp.get("items")
+            if items is None:
+                items = resp.get("payments")
+            if items is None and resp.get("id"):
+                items = [resp]
+            return items if isinstance(items, list) else []
+        if isinstance(resp, list):
+            return resp
+        return []
+    except Exception as e:
+        logger.warning("Razorpay order.payments failed for %s: %s", order_id, e)
+    try:
+        resp = rz_client.payment.all({"order_id": order_id, "count": 20})
+        if isinstance(resp, dict):
+            items = resp.get("items")
+            if items is None:
+                items = resp.get("payments")
+            return items if isinstance(items, list) else []
+    except Exception as e:
+        logger.error("Razorpay payment lookup failed for order %s: %s", order_id, e)
+    return None
+
+
+def _reconcile_order_row(conn, order_row, payment_id_hint: str = "") -> dict:
+    """Reconcile one payment row against Razorpay (authoritative source).
+
+    Handles the three real-world outcomes:
+      * captured → activate idempotently via the same helper as verify/webhook
+      * failed (only non-captured attempts failed) → mark row 'failed'
+      * authorized/created/abandoned → leave pending for a later retry
+
+    Commits or rolls back the connection before returning.
+    """
+    order_id = order_row.get("gateway_order_id") or ""
+    if not order_id:
+        return {"status": "error", "activated": False, "error": "Missing order id"}
+    if (order_row.get("status") or "") == "captured":
+        return {"status": "captured", "activated": False, "already_processed": True}
+
+    payments = _razorpay_payments_for_order(order_id)
+    if payments is None:
+        return {"status": "error", "activated": False, "error": "Razorpay lookup failed"}
+
+    captured = None
+    failed_id = ""
+    has_pending = False
+    for p in payments:
+        if not isinstance(p, dict):
+            continue
+        pid = p.get("id") or ""
+        pstatus = (p.get("status") or "").lower()
+        if pstatus == "captured":
+            if payment_id_hint and pid == payment_id_hint:
+                captured = p
+                break
+            if captured is None:
+                captured = p
+        elif pstatus == "failed":
+            failed_id = failed_id or pid
+        elif pstatus in ("authorized", "created"):
+            has_pending = True
+
+    if captured is not None:
+        if not _payment_entity_matches_order(captured, order_row):
+            logger.error(
+                "Reconcile rejected mismatched payment %s for order %s",
+                captured.get("id"), order_id,
+            )
+            return {"status": "error", "activated": False, "error": "Payment does not match order"}
+        cur = conn.cursor()
+        try:
+            result = _activate_paid_order(cur, order_row, captured.get("id") or "")
+            if result.get("activated"):
+                conn.commit()
+            else:
+                conn.rollback()
+            return {"status": "captured", **result}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+
+    if has_pending:
+        return {"status": "pending", "activated": False}
+
+    if failed_id:
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                """UPDATE payments SET status = 'failed', failed_at = COALESCE(failed_at, NOW())
+                   WHERE gateway_order_id = %s AND status IN ('initiated', 'authorized', 'pending')""",
+                (order_id,),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+        return {"status": "failed", "activated": False}
+
+    return {"status": "pending", "activated": False}
+
+
+def _credit_tokens_atomic(user_id: int, order_id: str, product_id: str,
+                           quantity: int = 1, payment_id: str = "") -> int:
+    """Backward-compatible wrapper around _activate_paid_order (legacy tests)."""
+    db = get_db()
+    order = fetch_one(
+        """SELECT id, user_id, gateway_order_id, product_type, tokens_purchased,
+                  metadata, amount, currency, status, gateway_payment_id
+           FROM payments WHERE gateway_order_id = %s""",
+        (order_id,),
+    )
+    if not order:
+        return 0
+    cur = db.cursor()
+    try:
+        res = _activate_paid_order(cur, order, payment_id)
+        if res.get("activated"):
+            db.commit()
+        else:
+            db.rollback()
+        return res.get("credited", 0)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cur.close()
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -504,6 +815,8 @@ def create_order():
         "currency": CURRENCY,
         "key_id": RAZORPAY_KEY_ID,
         "product_id": product_id,
+        "plan_id": product_id if is_plan else "",
+        "billing": _plan_billing_cycle(product_id) if is_plan else "",
         "quantity": quantity,
         "tokens": units,
         "description": order_description,
@@ -584,50 +897,85 @@ def verify_payment():
             "code": "PAYMENT_UNCONFIRMED",
         }), 400
 
-    # Get quantity from metadata
-    metadata = json.loads(order.get("metadata") or "{}") if isinstance(order.get("metadata"), str) else (order.get("metadata") or {})
-    quantity = int(metadata.get("quantity", 1))
-
-    # Atomic idempotent credit
-    try:
-        tokens_credited = _credit_tokens_atomic(
-            order["user_id"], razorpay_order_id, order["product_type"],
-            quantity, razorpay_payment_id
-        )
-    except Exception as e:
-        logger.error("Token credit failed: %s", e)
-        return jsonify({"error": "Token credit failed. Contact support."}), 500
-
-    # Mark promo code as used (only after payment succeeds)
-    promo_code = metadata.get("promo_code", "")
-    if promo_code:
+    # Already captured (e.g. Razorpay webhook or reconcile won the race):
+    # return the idempotent success response without re-crediting anything.
+    if (order.get("status") or "") == "captured":
         try:
-            execute("UPDATE promo_codes SET used_count = used_count + 1 WHERE code = %s AND used_count < max_uses", (promo_code,))
-            execute("UPDATE users SET promo_code_used = %s WHERE id = %s AND (promo_code_used IS NULL OR promo_code_used = '')", (promo_code, order["user_id"]))
-        except Exception as e:
-            logger.warning("Failed to record promo usage: %s", e)
+            usage = check_usage(g.user["email"])
+        except Exception:
+            usage = {"can_run": True}
+        status_row = fetch_one(
+            "SELECT billing_cycle, plan_expires_at FROM users WHERE id = %s",
+            (order["user_id"],),
+        ) or {}
+        return jsonify({
+            "success": True,
+            "tokens_credited": 0,
+            "message": "Payment already processed.",
+            "plan": get_user_plan(g.user["email"]),
+            "billing": status_row.get("billing_cycle") or "monthly",
+            "expires_at": status_row.get("plan_expires_at") or 0,
+            "usage": usage,
+        }), 200
 
+    # Atomic idempotent activation — shared with webhook + reconciliation.
+    db = get_db()
+    cur = db.cursor()
     try:
-        log_action(g.user["email"], "payment_verified",
-                   f"order={razorpay_order_id} payment={razorpay_payment_id} tokens={tokens_credited}")
+        result = _activate_paid_order(cur, order, razorpay_payment_id)
+        if result.get("activated"):
+            db.commit()
+        else:
+            db.rollback()
     except Exception as e:
-        logger.debug("Suppressed exception: %s", e)
+        db.rollback()
+        logger.error("Payment activation failed for order %s: %s", razorpay_order_id, e)
+        return jsonify({"error": "Payment activation failed. Contact support."}), 500
+    finally:
+        cur.close()
 
-    # Return updated balance
+    tokens_credited = int(result.get("credited") or 0)
+    activated = bool(result.get("activated"))
+    if activated:
+        try:
+            log_action(g.user["email"], "payment_verified",
+                       f"order={razorpay_order_id} payment={razorpay_payment_id} "
+                       f"product={result.get('product_id')} credited={tokens_credited}")
+        except Exception as e:
+            logger.debug("Suppressed exception: %s", e)
+
+    # Return updated balance + plan context for success page / analytics.
     try:
         usage = check_usage(g.user["email"])
     except Exception:
         usage = {"can_run": True, "balance": tokens_credited}
+    plan_tier = result.get("plan") or get_user_plan(g.user["email"])
+    billing_cycle = result.get("billing_cycle")
+    if not activated:
+        # Race lost to webhook/reconcile — read the settled state from the DB.
+        try:
+            status_row = fetch_one(
+                "SELECT billing_cycle, plan_expires_at FROM users WHERE id = %s",
+                (order["user_id"],),
+            ) or {}
+            billing_cycle = status_row.get("billing_cycle") or billing_cycle
+            if not result.get("expires_at"):
+                result["expires_at"] = status_row.get("plan_expires_at") or 0
+        except Exception:
+            pass
     return jsonify({
         "success": True,
-        "tokens_credited": tokens_credited,
-        "message": f"{tokens_credited} token(s) credited." if tokens_credited > 0
-                   else "Payment already processed.",
+        "tokens_credited": tokens_credited if activated else 0,
+        "message": "Payment processed successfully." if activated else "Payment already processed.",
+        "plan": plan_tier,
+        "billing": billing_cycle or "monthly",
+        "expires_at": result.get("expires_at") or 0,
         "usage": usage,
     }), 200
 
 
 @payment_bp.route("/api/payments/webhook", methods=["POST"])
+@payment_bp.route("/api/payment/webhook", methods=["POST"])
 def razorpay_webhook():
     """
     Razorpay server-to-server webhook.
@@ -691,85 +1039,79 @@ def razorpay_webhook():
         )
         conn.commit()
 
-        # Process payment.captured
+        # Process payment.captured via the SAME idempotent activation helper
+        # used by browser verify + reconciliation (fixes legacy webhook that
+        # only handled base_subscription and never activated Pro/Lab plans).
         if event_type == "payment.captured":
             payload = event.get("payload", {}).get("payment", {}).get("entity", {})
             order_id = payload.get("order_id", "")
             payment_id = payload.get("id", "")
-            notes = payload.get("notes", {})
-            email = notes.get("email", "")
-            product_id = notes.get("product_id", "")
-            quantity = int(notes.get("quantity", "1"))
-
-            if order_id and email:
-                # Find user and order
+            if order_id and payment_id:
                 cur.execute(
-                    """SELECT p.id, p.user_id, p.product_type, p.tokens_purchased, p.status
-                       FROM payments p
-                       JOIN users u ON u.id = p.user_id
-                       WHERE p.gateway_order_id = %s AND u.email = %s""",
-                    (order_id, email)
+                    """SELECT id, user_id, gateway_order_id, product_type,
+                              tokens_purchased, metadata, amount, currency,
+                              status, gateway_payment_id
+                       FROM payments WHERE gateway_order_id = %s""",
+                    (order_id,),
                 )
                 order_row = cur.fetchone()
-
-                if order_row and order_row["status"] in ("initiated", "authorized"):
-                    user_id = order_row["user_id"]
-                    tokens = order_row["tokens_purchased"] or quantity
-
-                    # Conditional update (idempotent)
-                    cur.execute(
-                        """UPDATE payments SET status = 'captured', captured_at = NOW(),
-                                  gateway_payment_id = %s
-                           WHERE gateway_order_id = %s AND status IN ('initiated', 'authorized')""",
-                        (payment_id, order_id)
+                if not order_row:
+                    logger.warning("Webhook payment.captured: unknown order %s", order_id)
+                elif not _payment_entity_matches_order(payload, order_row):
+                    logger.error(
+                        "Webhook payment.captured rejected: payment %s does not match order %s",
+                        payment_id, order_id,
                     )
-
-                    if cur.rowcount > 0:
-                        # Credit tokens to the matching ledger. Docking
-                        # top-ups buy credits (80 per $1) that only docking
-                        # can spend; analysis top-ups keep crediting `balance`.
-                        dock_credits = get_dock_runs_for_product(product_id, quantity)
-                        if dock_credits:
-                            cur.execute(
-                                """UPDATE token_balances
-                                   SET dock_credit_balance = dock_credit_balance + %s,
-                                       last_credited_at = NOW()
-                                   WHERE user_id = %s""",
-                                (dock_credits, user_id)
-                            )
+                else:
+                    try:
+                        result = _activate_paid_order(cur, order_row, payment_id)
+                        if result.get("activated"):
+                            conn.commit()
                             logger.info(
-                                "Webhook: credited %s docking credits to user_id=%s for order %s",
-                                dock_credits, user_id, order_id)
+                                "Webhook: activated order %s payment %s product=%s "
+                                "plan=%s credited=%s",
+                                order_id, payment_id, result.get("product_id"),
+                                result.get("plan"), result.get("credited"),
+                            )
                         else:
-                            cur.execute(
-                                """UPDATE token_balances
-                                   SET balance = balance + %s,
-                                       total_purchased = total_purchased + %s,
-                                       last_credited_at = NOW()
-                                   WHERE user_id = %s""",
-                                (tokens, tokens, user_id)
+                            conn.rollback()
+                            logger.info(
+                                "Webhook: order %s already settled — idempotent skip", order_id
                             )
-                            logger.info("Webhook: credited %s tokens to user_id=%s for order %s", tokens, user_id, order_id)
+                    except Exception as e:
+                        conn.rollback()
+                        logger.error("Webhook activation failed for order %s: %s", order_id, e)
 
-                        # Handle subscription
-                        if product_id == "base_subscription":
-                            cur.execute(
-                                """INSERT INTO subscriptions (user_id, is_active, started_at, expires_at, last_renewed_at)
-                                   VALUES (%s, TRUE, NOW(), NOW() + INTERVAL '365 days', NOW())
-                                   ON CONFLICT (user_id) DO UPDATE SET
-                                     is_active = TRUE, expires_at = NOW() + INTERVAL '365 days', last_renewed_at = NOW()""",
-                                (user_id,)
-                            )
-
-                        conn.commit()
+        elif event_type == "order.paid":
+            # Fallback: order.paid may arrive even if payment.captured is
+            # delayed/missed. Reconcile against Razorpay order payments.
+            payload = event.get("payload", {}).get("order", {}).get("entity", {})
+            order_id = payload.get("id", "")
+            if order_id:
+                cur.execute(
+                    """SELECT id, user_id, gateway_order_id, product_type,
+                              tokens_purchased, metadata, amount, currency,
+                              status, gateway_payment_id
+                       FROM payments WHERE gateway_order_id = %s""",
+                    (order_id,),
+                )
+                order_row = cur.fetchone()
+                if order_row and (order_row.get("status") or "") != "captured":
+                    try:
+                        rec = _reconcile_order_row(conn, order_row)
+                        logger.info("Webhook order.paid reconcile %s → %s", order_id, rec.get("status"))
+                    except Exception as e:
+                        logger.error("Webhook order.paid reconcile failed for %s: %s", order_id, e)
 
         elif event_type == "payment.failed":
             payload = event.get("payload", {}).get("payment", {}).get("entity", {})
             order_id = payload.get("order_id", "")
             if order_id:
                 cur.execute(
-                    """UPDATE payments SET status = 'failed', failed_at = NOW()
-                       WHERE gateway_order_id = %s AND status IN ('initiated', 'authorized')""",
+                    """UPDATE payments SET status = 'failed',
+                              failed_at = COALESCE(failed_at, NOW())
+                       WHERE gateway_order_id = %s
+                         AND status IN ('initiated', 'authorized', 'pending')""",
                     (order_id,)
                 )
                 conn.commit()
@@ -803,7 +1145,7 @@ def razorpay_webhook():
                 user_row = cur.fetchone()
                 if user_row and plan_id in PRICE_REGISTRY:
                     product = PRICE_REGISTRY[plan_id]
-                    expiry_days = 1 if product.period == "daily" else 30
+                    expiry_days = _plan_expiry_days(plan_id)
                     cur.execute(
                         """INSERT INTO subscriptions (user_id, is_active, plan_id, plan_type,
                                monthly_quota, dock_monthly_quota, quota_used, dock_quota_used,
@@ -852,6 +1194,150 @@ def razorpay_webhook():
                 logger.debug("Suppressed exception: %s", e)
 
     return jsonify({"status": "ok"}), 200
+
+
+@payment_bp.route("/api/payments/reconcile", methods=["POST"])
+@require_auth
+def reconcile_payment():
+    """Authenticated fallback: check Razorpay for a captured payment on my order.
+
+    Used by the checkout UI when verify-payment could not confirm immediately
+    (capture race / network blip). Idempotent: an already-captured order just
+    returns its settled plan state.
+    """
+    data = request.get_json(silent=True) or {}
+    order_id = str(data.get("order_id") or "").strip()
+    payment_id_hint = str(data.get("payment_id") or "").strip()
+    if not order_id:
+        return jsonify({"error": "Missing order_id."}), 400
+
+    order = fetch_one(
+        """SELECT p.id, p.user_id, p.gateway_order_id, p.product_type,
+                  p.tokens_purchased, p.metadata, p.amount, p.currency,
+                  p.status, p.gateway_payment_id
+           FROM payments p
+           JOIN users u ON u.id = p.user_id
+           WHERE p.gateway_order_id = %s AND u.email = %s""",
+        (order_id, g.user["email"]),
+    )
+    if not order:
+        return jsonify({"error": "Order not found."}), 404
+
+    if (order.get("status") or "") == "captured":
+        status_info = fetch_one(
+            "SELECT billing_cycle, plan_expires_at FROM users WHERE id = %s",
+            (order["user_id"],),
+        ) or {}
+        return jsonify({
+            "success": True,
+            "status": "captured",
+            "activated": False,
+            "plan": get_user_plan(g.user["email"]),
+            "billing": status_info.get("billing_cycle") or "monthly",
+            "expires_at": status_info.get("plan_expires_at") or 0,
+            "message": "Payment already processed.",
+        }), 200
+
+    conn = get_db()
+    try:
+        rec = _reconcile_order_row(conn, order, payment_id_hint)
+    except Exception as e:
+        logger.error("Reconcile failed for order %s: %s", order_id, e)
+        return jsonify({
+            "success": False, "status": "error",
+            "message": "Could not check payment status. Please try again.",
+        }), 502
+
+    status = rec.get("status")
+    if status == "captured":
+        status_info = fetch_one(
+            "SELECT billing_cycle, plan_expires_at FROM users WHERE id = %s",
+            (order["user_id"],),
+        ) or {}
+        return jsonify({
+            "success": True,
+            "status": "captured",
+            "activated": bool(rec.get("activated")),
+            "plan": rec.get("plan") or get_user_plan(g.user["email"]),
+            "billing": rec.get("billing_cycle") or status_info.get("billing_cycle") or "monthly",
+            "expires_at": rec.get("expires_at") or status_info.get("plan_expires_at") or 0,
+            "message": "Payment confirmed and plan activated."
+                       if rec.get("activated") else "Payment already processed.",
+        }), 200
+    if status == "failed":
+        return jsonify({
+            "success": False, "status": "failed",
+            "message": "Payment was not completed. No amount has been captured.",
+        }), 200
+    if status == "pending":
+        return jsonify({
+            "success": False, "status": "pending", "retryable": True,
+            "message": "Payment is still being confirmed by the bank/gateway.",
+        }), 200
+    return jsonify({
+        "success": False, "status": "error",
+        "message": rec.get("error") or "Could not confirm payment yet.",
+    }), 502
+
+
+@payment_bp.route("/api/admin/payments/reconcile", methods=["POST"])
+@require_admin
+def admin_reconcile_payments():
+    """Admin: reconcile pending orders against Razorpay (authoritative).
+
+    Body: { order_id: 'order_...' } to reconcile one order, or {} / {all:true}
+    to sweep recent USD pending orders. Safe/idempotent — captured orders are
+    activated via the shared paid-order helper; failed-only orders are marked
+    failed; pending/abandoned orders are left untouched.
+    """
+    data = request.get_json(silent=True) or {}
+    order_id = str(data.get("order_id") or "").strip()
+
+    if order_id:
+        rows = [fetch_one(
+            """SELECT id, user_id, gateway_order_id, product_type,
+                      tokens_purchased, metadata, amount, currency,
+                      status, gateway_payment_id
+               FROM payments WHERE gateway_order_id = %s""",
+            (order_id,),
+        )]
+        if not rows[0]:
+            return jsonify({"error": "Order not found."}), 404
+    else:
+        rows = fetch_all(
+            """SELECT id, user_id, gateway_order_id, product_type,
+                      tokens_purchased, metadata, amount, currency,
+                      status, gateway_payment_id
+               FROM payments
+               WHERE status IN ('initiated', 'authorized', 'pending', 'failed')
+                 AND currency = 'USD'
+                 AND initiated_at > NOW() - INTERVAL '30 days'
+               ORDER BY initiated_at DESC LIMIT 100"""
+        ) or []
+
+    results = []
+    conn = get_db()
+    for row in rows:
+        try:
+            rec = _reconcile_order_row(conn, row)
+            results.append({
+                "order_id": row.get("gateway_order_id"),
+                "user_id": row.get("user_id"),
+                "status": rec.get("status"),
+                "activated": bool(rec.get("activated")),
+                "plan": rec.get("plan"),
+                "error": rec.get("error"),
+            })
+        except Exception as e:
+            logger.error("Admin reconcile failed for order %s: %s", row.get("gateway_order_id"), e)
+            results.append({
+                "order_id": row.get("gateway_order_id"),
+                "user_id": row.get("user_id"),
+                "status": "error",
+                "activated": False,
+                "error": str(e)[:200],
+            })
+    return jsonify({"reconciled": results, "count": len(results)}), 200
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -2102,8 +2588,11 @@ def billing_history():
     # Try full query (0105+ schema with product_type, captured_at)
     try:
         rows = fetch_all(
-            """SELECT product_type, status, amount, currency, initiated_at, captured_at
-               FROM payments WHERE user_id = %s AND status IN ('captured', 'initiated')
+            """SELECT product_type, status, amount, currency, initiated_at, captured_at,
+                      gateway_order_id
+               FROM payments
+               WHERE user_id = %s
+                 AND status IN ('captured', 'initiated', 'authorized', 'failed', 'pending')
                ORDER BY initiated_at DESC LIMIT 10""",
             (uid,)
         ) or []
@@ -2152,6 +2641,7 @@ def billing_history():
             "currency": cur,
             "created_at": created,
             "captured_at": captured,
+            "order_id": r.get("gateway_order_id") or "",
         })
 
     return jsonify(history), 200

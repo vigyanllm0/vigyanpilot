@@ -566,6 +566,72 @@ async function proceedCheckout() {
   }
 }
 
+function redirectPaymentSuccess(order, response, data) {
+  var plan = (data && data.plan) || order.plan_id || order.product_id || 'pro';
+  var billing = (data && (data.billing || data.billing_cycle)) || order.billing || 'monthly';
+  try {
+    sessionStorage.setItem('pf_last_payment', JSON.stringify({
+      order_id: response.razorpay_order_id,
+      payment_id: response.razorpay_payment_id,
+      plan: plan, billing: billing, amount: order.amount / 100
+    }));
+  } catch (e) {}
+  if (window.VLAnalytics && response.razorpay_payment_id) {
+    try { VLAnalytics.trackPurchase(response.razorpay_payment_id, order.amount / 100, plan); } catch (e) {}
+  }
+  window.location.href = '/payment-success.html?order_id=' + encodeURIComponent(response.razorpay_order_id)
+    + '&payment_id=' + encodeURIComponent(response.razorpay_payment_id)
+    + '&plan=' + encodeURIComponent(plan)
+    + '&amount=' + encodeURIComponent(order.amount / 100)
+    + '&billing=' + encodeURIComponent(billing);
+}
+
+async function finishUnconfirmedPayment(order, response, vd) {
+  var last = null;
+  for (var i = 0; i < 4; i++) {
+    if (i > 0) await new Promise(function (r) { setTimeout(r, 1000); });
+    try {
+      var rr = await fetch(API + '/payments/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({
+          order_id: response.razorpay_order_id,
+          payment_id: response.razorpay_payment_id
+        })
+      });
+      var rc = await rr.json();
+      if (rr.ok && rc.success) {
+        redirectPaymentSuccess(order, response, rc);
+        return;
+      }
+      last = rc;
+      if (rc && (rc.status === 'failed' || rc.status === 'error')) break;
+    } catch (e) {
+      last = { status: 'error', message: 'Network error while confirming payment.' };
+    }
+  }
+  var pending = !last || last.status === 'pending' || last.status === 'error';
+  var reason = (last && last.message) || (vd && vd.error) || 'Payment verification failed';
+  try {
+    sessionStorage.setItem('pf_last_payment', JSON.stringify({
+      order_id: response.razorpay_order_id,
+      payment_id: response.razorpay_payment_id,
+      plan: order.plan_id || order.product_id || 'pro',
+      billing: order.billing || 'monthly',
+      amount: order.amount / 100
+    }));
+    sessionStorage.setItem('pf_payment_error', JSON.stringify({
+      reason: reason,
+      order_id: response.razorpay_order_id,
+      payment_id: response.razorpay_payment_id
+    }));
+  } catch (e) {}
+  window.location.href = '/payment-failed.html?reason=' + encodeURIComponent(reason)
+    + '&order_id=' + encodeURIComponent(response.razorpay_order_id)
+    + '&payment_id=' + encodeURIComponent(response.razorpay_payment_id)
+    + (pending ? '&pending=1' : '');
+}
+
 async function openRazorpayCheckout(order) {
   try { await loadRazorpaySdk(); showLoading(false); }
   catch (e) { showLoading(false); alert('Payment system unavailable.'); return; }
@@ -587,16 +653,15 @@ async function openRazorpayCheckout(order) {
         });
         var vd = await vr.json();
         if (vr.ok && vd.success) {
-          // Conversion instrumentation — fires only on server-verified payment
-          // (the verify route checks the Razorpay signature; a hand-crafted
-          // success URL never reaches this branch). Consent-safe: VLAnalytics
-          // pushes to dataLayer/gtag, both inert without analytics consent.
-          if (window.VLAnalytics) VLAnalytics.trackPurchase(response.razorpay_payment_id, order.amount / 100, vd.plan || order.plan_id);
-          window.location.href = '/payment-success.html?order_id=' + response.razorpay_order_id + '&payment_id=' + response.razorpay_payment_id + '&plan=' + encodeURIComponent(vd.plan || order.plan_id) + '&amount=' + (order.amount / 100) + '&billing=' + encodeURIComponent(order.billing || 'monthly');
+          // Conversion instrumentation fires in redirectPaymentSuccess only
+          // after the server confirms the payment/reconcile.
+          redirectPaymentSuccess(order, response, vd);
         } else {
-          window.location.href = '/payment-failed.html?reason=' + encodeURIComponent(vd.error || 'Verification failed');
+          await finishUnconfirmedPayment(order, response, vd);
         }
-      } catch (e) { window.location.href = '/payment-failed.html?reason=' + encodeURIComponent('Network error'); }
+      } catch (e) {
+        await finishUnconfirmedPayment(order, response, { error: 'Network error' });
+      }
     },
     modal: { ondismiss: function() { showLoading(false); } }
   };

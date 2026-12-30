@@ -1316,8 +1316,9 @@ def export_user_data():
             (user_id,),
         )
         payments = fetch_all(
-            """SELECT gateway_order_id, amount, currency, status, product_type, tokens_purchased, created_at
-               FROM payments WHERE user_id = %s ORDER BY created_at DESC""",
+            """SELECT gateway_order_id, amount, currency, status, product_type,
+                      tokens_purchased, initiated_at AS created_at
+               FROM payments WHERE user_id = %s ORDER BY initiated_at DESC""",
             (user_id,),
         )
     except Exception as e:

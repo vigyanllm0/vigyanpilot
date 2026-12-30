@@ -291,6 +291,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </div>
   <div>
     <a href="/pricing" class="btn">Try Again</a>
+    <button type="button" id="btn-check-status" class="btn" style="display:none;margin-left:8px;cursor:pointer">Check Payment Status</button>
     <a href="mailto:contact@vigyanllm.in" class="btn btn-outline">Contact Support</a>
   </div>
   <p class="note">If an amount was deducted, it will be refunded within 5-7 business days. Contact us at contact@vigyanllm.in with your order ID for assistance.</p>
@@ -298,8 +299,65 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script>
   const params = new URLSearchParams(window.location.search);
   const stored = JSON.parse(sessionStorage.getItem('pf_payment_error') || '{}');
+  const lastPayment = JSON.parse(sessionStorage.getItem('pf_last_payment') || '{}');
   const msg = params.get('reason') || stored.reason || 'Payment was cancelled or declined.';
+  const orderId = params.get('order_id') || stored.order_id || lastPayment.order_id || '';
+  const paymentId = params.get('payment_id') || stored.payment_id || lastPayment.payment_id || '';
+  const isPending = params.get('pending') === '1';
   document.getElementById('error-msg').textContent = msg;
+  if (isPending) {
+    document.querySelector('.card h1').textContent = 'Confirming Payment';
+    document.querySelector('.card .sub').textContent = 'Your payment was received. We are confirming it with the payment gateway — this usually takes a few seconds.';
+    document.querySelector('.card .icon').textContent = '⏳';
+  }
+  if (orderId) {
+    const checkBtn = document.getElementById('btn-check-status');
+    const errorMsg = document.getElementById('error-msg');
+    checkBtn.style.display = 'inline-block';
+    async function checkPaymentStatus(auto) {
+      checkBtn.disabled = true;
+      const oldLabel = checkBtn.textContent;
+      checkBtn.textContent = 'Checking…';
+      try {
+        const api = window.VIGYAN_BACKEND_URL || '/api';
+        const r = await fetch(api + '/payments/reconcile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+          body: JSON.stringify({ order_id: orderId, payment_id: paymentId })
+        });
+        const d = await r.json().catch(function () { return {}; });
+        if (r.status === 401) {
+          errorMsg.textContent = 'Please sign in again to check your payment status.';
+        } else if (r.ok && d.success) {
+          const plan = d.plan || lastPayment.plan || 'pro';
+          const billing = d.billing || lastPayment.billing || 'monthly';
+          sessionStorage.setItem('pf_last_payment', JSON.stringify({
+            order_id: orderId, payment_id: paymentId, plan: plan,
+            billing: billing, amount: lastPayment.amount || 0
+          }));
+          window.location.href = '/payment-success.html?order_id=' + encodeURIComponent(orderId)
+            + '&payment_id=' + encodeURIComponent(paymentId)
+            + '&plan=' + encodeURIComponent(plan)
+            + '&billing=' + encodeURIComponent(billing)
+            + (lastPayment.amount ? '&amount=' + encodeURIComponent(lastPayment.amount) : '');
+          return;
+        } else if (d.status === 'pending') {
+          errorMsg.textContent = d.message || 'Payment is still being confirmed. Please try again in a few seconds.';
+        } else if (d.status === 'failed') {
+          errorMsg.textContent = d.message || 'Payment was not completed. No amount has been captured.';
+          checkBtn.style.display = 'none';
+        } else {
+          errorMsg.textContent = d.message || d.error || 'Could not confirm payment yet. Please try again.';
+        }
+      } catch (e) {
+        errorMsg.textContent = 'Network error while checking payment status. Please try again.';
+      }
+      checkBtn.disabled = false;
+      checkBtn.textContent = oldLabel;
+    }
+    checkBtn.addEventListener('click', function () { checkPaymentStatus(false); });
+    if (isPending) setTimeout(function () { checkPaymentStatus(true); }, 2500);
+  }
 </script>
 <!-- Auth Modal -->
 <div class="auth-overlay" id="auth-overlay" onclick="if(event.target===this)closeAuthModal()">
