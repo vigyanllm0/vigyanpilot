@@ -417,8 +417,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <!-- USERS -->
   <div class="section" id="sec-users" style="display:none">
-    <div class="section-hdr"><div class="section-title">All Users</div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens</th><th>Paid (₹)</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th></tr></thead><tbody id="tbl-users"></tbody></table></div>
+    <div class="section-hdr">
+      <div class="section-title">All Users</div>
+      <div style="font-size:.72rem;color:var(--muted)">Edit any user's plan &amp; expiry · remove temporary login locks from the Actions column</div>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Status</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens</th><th>Paid (₹)</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="tbl-users"><tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">Loading users...</td></tr></tbody></table></div>
   </div>
 
   <!-- USAGE & BEHAVIOR ANALYTICS -->
@@ -741,6 +744,51 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 </div>
 </div>
+
+<!-- SUBSCRIPTION EDIT MODAL (global, usable from Users tab) -->
+<div id="sub-edit-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1100;align-items:center;justify-content:center">
+  <div id="sub-edit-card" style="background:var(--surface);border:1px solid var(--outline);border-radius:14px;padding:1.5rem;width:min(560px,94vw);max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem">
+      <div style="font-weight:800;font-size:1rem">Change Subscription</div>
+      <button type="button" class="btn btn-sm" onclick="closeSubEdit()" aria-label="Close" style="background:none;border:none;cursor:pointer;font-size:1rem">✕</button>
+    </div>
+    <div id="sub-email" class="mono" style="font-size:.78rem;color:var(--muted);margin-bottom:.9rem"></div>
+    <div id="sub-current" style="background:var(--surface-alt);border:1px solid var(--outline);border-radius:8px;padding:.65rem .8rem;font-size:.75rem;color:var(--text2);margin-bottom:1rem"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem">
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Plan
+        <select class="input" id="sub-plan" style="width:100%;margin-top:4px;padding:.55rem .6rem" onchange="subPlanChanged()">
+          <option value="free">Free</option>
+          <option value="trial">Trial (academic / 30-day style)</option>
+          <option value="pro">Pro</option>
+          <option value="lab">Lab</option>
+          <option value="enterprise">Enterprise</option>
+        </select>
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Billing cycle
+        <select class="input" id="sub-cycle" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+          <option value="monthly">Monthly</option>
+          <option value="yearly">Yearly</option>
+          <option value="custom">Custom</option>
+          <option value="one_time">One-time</option>
+        </select>
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Expiry date
+        <input class="input" id="sub-expires" type="date" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2);display:flex;align-items:center;gap:8px;margin-top:18px;cursor:pointer">
+        <input type="checkbox" id="sub-never" onchange="subNeverChanged()" style="width:16px;height:16px"> No expiry (lifetime / until changed)
+      </label>
+    </div>
+    <div id="sub-plan-summary" style="background:#F0F7FF;border:1px solid #BFDBFE;border-radius:8px;padding:.7rem .8rem;font-size:.73rem;color:#1E3A5F;margin-top:.9rem;line-height:1.55"></div>
+    <div style="font-size:.68rem;color:var(--muted);margin-top:.55rem">Changes activate immediately on the user's account: plan badge, daily limits, batch/export/probe access, tool trials, feature gates and docking credits sync automatically.</div>
+    <div id="sub-err" style="display:none;color:var(--red);font-size:.78rem;margin-top:.7rem"></div>
+    <div style="display:flex;gap:.6rem;margin-top:1rem">
+      <button type="button" class="btn" id="sub-save" onclick="saveSubEdit()" style="flex:1;background:var(--primary);color:#fff;font-weight:700">Save Subscription</button>
+      <button type="button" class="btn" onclick="closeSubEdit()" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Cancel</button>
+    </div>
+  </div>
+</div>
+<div id="admin-toast" style="display:none;position:fixed;right:18px;bottom:18px;z-index:1300;background:#0F172A;color:#fff;padding:.75rem 1rem;border-radius:10px;font-size:.8rem;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.25)"></div>
 
 <script src="admin-app.js"></script>
 <!-- Auth Modal -->

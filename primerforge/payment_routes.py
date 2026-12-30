@@ -510,23 +510,42 @@ def payment_status():
             pass
 
     from .auth import check_daily_usage, check_monthly_api_usage
+    # check_daily_usage resolves expiry via get_user_plan() and may downgrade
+    # stale plans; read the effective plan afterwards so the UI badge matches
+    # what the backend actually enforces.
     daily = check_daily_usage(email)
     monthly_api = check_monthly_api_usage(email)
+    # Normalise to the frontend's {used, limit, remaining, tool_*} contract
+    # while keeping the original check_daily_usage fields for compatibility.
+    daily_out = dict(daily)
+    daily_out.update({
+        "used": daily.get("daily_used", 0),
+        "limit": daily.get("daily_limit", 0),
+        "remaining": daily.get("daily_remaining", 0),
+        "tool_used": daily.get("daily_used", 0),
+        "tool_limit": daily.get("daily_limit", 0),
+    })
+    effective_plan = daily.get("plan") or get_user_plan(email)
+    plan_expires_at = row["plan_expires_at"] or 0
+    if effective_plan == "free":
+        plan_expires_at = 0
 
     role = g.user.get("role", "user") if hasattr(g, 'user') else "user"
 
-    return jsonify({
-        "plan": row["plan"] or "free",
+    resp = jsonify({
+        "plan": effective_plan,
         "billing_cycle": row["billing_cycle"] or "monthly",
         "plan_activated_at": row["plan_activated_at"] or 0,
-        "plan_expires_at": row["plan_expires_at"] or 0,
+        "plan_expires_at": plan_expires_at,
         "is_academic": is_academic,
         "academic_discount": row["academic_discount"] or 0,
         "role": role,
-        "daily": daily,
+        "daily": daily_out,
         "api": monthly_api,
         "razorpay_key_id": RAZORPAY_KEY_ID,
-    }), 200
+    })
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200
 
 
 # ══════════════════════════════════════════════════════════════════════════

@@ -553,10 +553,18 @@ def submit_pipeline():
             from ..price_registry import get_tier_limits
             sub_row = fetch_one(
                 """SELECT s.plan_id FROM subscriptions s
-                   WHERE s.user_id = %s AND s.is_active = TRUE""",
+                   WHERE s.user_id = %s AND s.is_active = TRUE
+                     AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
                 (user_id,)
             )
-            plan_key = (sub_row["plan_id"] or "free").split("-")[0] if sub_row else "free"
+            if sub_row and sub_row.get("plan_id"):
+                plan_key = (sub_row["plan_id"] or "free").split("-")[0]
+            else:
+                try:
+                    from ..pg_auth import get_user_plan
+                    plan_key = get_user_plan(g.user.get("email", ""))
+                except Exception:
+                    plan_key = "free"
             daily_limit = get_tier_limits(plan_key)["daily_analyses"]
 
             today_count = fetch_one(

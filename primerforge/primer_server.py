@@ -2177,10 +2177,15 @@ def create_app() -> Flask:
                         return {}
                     uid = uid_row["id"]
                     sub_row = pg_fetch_one(
-                        "SELECT plan_id FROM subscriptions WHERE user_id = %s AND is_active = TRUE",
+                        "SELECT plan_id FROM subscriptions WHERE user_id = %s AND is_active = TRUE "
+                        "AND (expires_at IS NULL OR expires_at > NOW())",
                         (uid,)
                     )
-                    plan_key = (sub_row["plan_id"] or "free").split("-")[0] if sub_row else "free"
+                    if sub_row and sub_row.get("plan_id"):
+                        plan_key = (sub_row["plan_id"] or "free").split("-")[0]
+                    else:
+                        from .pg_auth import get_user_plan as _pg_effective_plan
+                        plan_key = _pg_effective_plan(user.get("email", ""))
                     limit = get_tier_limits(plan_key)["daily_analyses"]
                     today_count = pg_fetch_one(
                         """SELECT COUNT(*) AS cnt FROM agent_work_logs

@@ -16,6 +16,13 @@ import time
 import bcrypt
 from flask import Blueprint, g, jsonify, request
 
+from .admin_subscription import (
+    effective_plan_from_fields,
+    lock_state,
+    parse_subscription_update,
+    plan_limits_for,
+    subscription_meta,
+)
 from .auth import (
     ADMIN_EMAIL,
     FREE_RUNS,
@@ -23,6 +30,7 @@ from .auth import (
     check_usage,
     create_token,
     get_db,
+    get_user_plan,
     log_action,
     optional_auth,
     require_admin,
@@ -363,26 +371,159 @@ def google_auth():
 @auth_bp.route('/api/admin/users', methods=['GET'])
 @require_admin
 def admin_users():
+    """Admin: list users with plan, expiry, temporary-lock and token info."""
     db = get_db()
+    now = time.time()
     try:
         rows = db.execute(
             """SELECT u.id, u.email, u.name, u.role, u.run_count, u.paid_runs,
-                      u.created_at, u.last_login, u.plan, u.plan_activated_at,
-                      u.promo_code_used, u.is_academic,
+                      u.dock_run_count, u.dock_paid_runs,
+                      u.created_at, u.last_login, u.plan, u.billing_cycle,
+                      u.plan_activated_at, u.plan_expires_at, u.trial_ends_at,
+                      u.pro_expires_at, u.promo_code_used, u.is_academic,
+                      u.academic_discount, u.locked_until, u.failed_attempts,
                       COALESCE(tb.balance, 0) AS balance,
                       COALESCE(tb.total_purchased, 0) AS total_purchased,
-                      COALESCE(tb.total_consumed, 0) AS total_consumed
+                      COALESCE(tb.total_consumed, 0) AS total_consumed,
+                      COALESCE(tb.lifetime_revenue_inr, 0) AS lifetime_revenue_inr,
+                      COALESCE(tb.lifetime_cogs_inr, 0) AS lifetime_cogs_inr
                FROM users u
                LEFT JOIN token_balances tb ON tb.user_id = u.id
                ORDER BY u.created_at DESC"""
         ).fetchall()
     except Exception:
         rows = db.execute(
-            "SELECT id, email, name, role, run_count, paid_runs, created_at, last_login "
-            "FROM users ORDER BY created_at DESC"
+            """SELECT id, email, name, role, run_count, paid_runs,
+                      dock_run_count, dock_paid_runs, created_at, last_login,
+                      plan, billing_cycle, plan_activated_at, plan_expires_at,
+                      trial_ends_at, pro_expires_at, promo_code_used,
+                      is_academic, academic_discount, locked_until, failed_attempts
+               FROM users ORDER BY created_at DESC"""
         ).fetchall()
-    users = [dict(r) for r in rows]
+    users = []
+    for r in rows:
+        u = dict(r)
+        u.setdefault("full_name", u.get("name") or "")
+        u.setdefault("status", "active")
+        failed = u.get("failed_attempts", u.get("failed_login_count", 0))
+        u["failed_login_count"] = int(failed or 0)
+        u.update(lock_state(u.get("locked_until"), failed, "active", now))
+        if "balance" not in u:
+            u["balance"] = int(u.get("paid_runs") or 0)
+            u["total_purchased"] = int(u.get("paid_runs") or 0)
+            u["total_consumed"] = int(u.get("run_count") or 0)
+            u.setdefault("lifetime_revenue_inr", 0)
+            u.setdefault("lifetime_cogs_inr", 0)
+        eff_plan, expired = effective_plan_from_fields(
+            u.get("plan"), u.get("plan_expires_at"),
+            u.get("trial_ends_at"), u.get("pro_expires_at"), now,
+        )
+        u["effective_plan"] = eff_plan
+        u["plan_expired"] = expired
+        users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route('/api/admin/subscription/plans', methods=['GET'])
+@require_admin
+def admin_subscription_plans():
+    """Admin: plan metadata/limits/features for the subscription editor."""
+    return jsonify(subscription_meta()), 200
+
+
+@auth_bp.route('/api/admin/users/<int:user_id>/unlock', methods=['POST'])
+@require_admin
+def admin_unlock_user(user_id):
+    """Admin: clear a temporary login lock (failed attempts + locked_until)."""
+    db = get_db()
+    row = db.execute(
+        "SELECT id, email, role, locked_until, failed_attempts FROM users WHERE id=?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return jsonify({"error": "User not found"}), 404
+    db.execute(
+        "UPDATE users SET locked_until=0, failed_attempts=0 WHERE id=?",
+        (user_id,),
+    )
+    db.commit()
+    log_action(row["email"], "admin_unlock_user",
+               f"Temporary login lock cleared by {g.user['email']}")
+    state = lock_state(0, 0, "active")
+    return jsonify({
+        "success": True,
+        "message": f"Temporary login lock removed for {row['email']}. They can sign in immediately.",
+        "user_id": user_id,
+        "email": row["email"],
+        **state,
+    }), 200
+
+
+@auth_bp.route('/api/admin/users/<int:user_id>/subscription', methods=['POST'])
+@require_admin
+def admin_update_user_subscription(user_id):
+    """Admin: manually set a user's subscription plan and expiry.
+
+    Updates the user's plan fields immediately so the plan badge, daily limits,
+    feature gates, trial entitlement and exports reflect the change on the
+    user's next request (auto-sync).
+    """
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    row = db.execute(
+        """SELECT id, email, role, plan, billing_cycle, plan_activated_at,
+                  plan_expires_at, trial_ends_at, pro_expires_at
+           FROM users WHERE id=?""",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return jsonify({"error": "User not found"}), 404
+    existing = dict(row)
+    try:
+        sub = parse_subscription_update(data, existing)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    db.execute(
+        """UPDATE users SET plan=?, billing_cycle=?, plan_activated_at=?,
+               plan_expires_at=?, trial_ends_at=?, pro_expires_at=?
+           WHERE id=?""",
+        (sub["plan"], sub["billing_cycle"], sub["plan_activated_at"],
+         sub["plan_expires_at"], sub["trial_ends_at"], sub["pro_expires_at"],
+         user_id),
+    )
+    db.commit()
+
+    effective = get_user_plan(row["email"])
+    limits = plan_limits_for(effective, sub["billing_cycle"])
+    log_action(
+        row["email"], "admin_subscription_update",
+        f"plan={sub['plan']} billing={sub['billing_cycle']} "
+        f"expires_at={int(sub['plan_expires_at'])} by {g.user['email']}",
+    )
+    return jsonify({
+        "success": True,
+        "message": (
+            f"{row['email']} updated to {sub['plan'].title()} "
+            f"({sub['billing_cycle']})"
+            + (" — no expiry" if not sub["plan_expires_at"] else
+               f" — expires {time.strftime('%Y-%m-%d', time.gmtime(sub['plan_expires_at']))}")
+            + ". Changes are active immediately."
+        ),
+        "user_id": user_id,
+        "email": row["email"],
+        "subscription": {
+            "plan": sub["plan"],
+            "billing_cycle": sub["billing_cycle"],
+            "plan_activated_at": sub["plan_activated_at"],
+            "plan_expires_at": sub["plan_expires_at"],
+            "expires_at": sub["expires_at"],
+            "trial_ends_at": sub["trial_ends_at"],
+            "pro_expires_at": sub["pro_expires_at"],
+            "effective_plan": effective,
+        },
+        "limits": limits,
+    }), 200
 
 
 @auth_bp.route('/api/admin/mail-status', methods=['GET'])

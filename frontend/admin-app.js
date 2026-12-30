@@ -4,6 +4,20 @@ function $(id){return document.getElementById(id)}
 function authH(){return {'Content-Type':'application/json'}}
 async function api(p,m='GET',b=null){const o={method:m,headers:authH(),credentials:'include'};if(b)o.body=JSON.stringify(b);const r=await fetch(ADMIN_BASE+p,o);if(r.status===401){doLogout();return null}const txt=await r.text();try{return JSON.parse(txt)}catch(e){console.error('API non-JSON response from',p,txt.slice(0,200));return null}}
 
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toMs(v){
+  if(v==null||v===''||v===0)return 0;
+  if(typeof v==='number'){return v<1e11?v*1000:v}
+  const s=String(v).trim(); if(/^\d+(\.\d+)?$/.test(s)){const n=Number(s);return n<1e11?n*1000:n}
+  const t=Date.parse(s); return isNaN(t)?0:t
+}
+function fmtDate(v){const ms=toMs(v);return ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—'}
+function fmtShortDate(v){const ms=toMs(v);return ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'}
+function fmtRemaining(sec){sec=Math.max(0,parseInt(sec||0,10));if(sec>=86400)return Math.floor(sec/86400)+'d '+Math.floor((sec%86400)/3600)+'h';if(sec>=3600)return Math.floor(sec/3600)+'h '+Math.floor((sec%3600)/60)+'m';if(sec>=60)return Math.floor(sec/60)+'m';return sec+'s'}
+function adminToast(msg,ok=true){const el=$('admin-toast');if(!el)return;el.textContent=msg;el.style.display='block';el.style.background=ok?'#065F46':'#991B1B';clearTimeout(window._adminToastTimer);window._adminToastTimer=setTimeout(()=>{el.style.display='none'},4500)}
+function planLabel(p){return ({free:'Free',trial:'Trial',pro:'Pro',lab:'Lab',enterprise:'Enterprise'})[String(p||'free').toLowerCase()]||String(p||'free')}
+
+
 // Auth
 async function doLogin(){
   try{
@@ -118,16 +132,172 @@ async function refreshAll(){
 
 async function loadUsers(){
   const d=await api('/api/admin/users');if(!d)return;
-  $('tbl-users').innerHTML=(d.users||[]).map(u=>{
-    const rev=parseFloat(u.lifetime_revenue_inr||0);const cog=parseFloat(u.lifetime_cogs_inr||0);const mg=rev-cog;
-    const plan=u.plan||'free';
-    const planClass=plan==='pro'||plan==='trial'?'pill-green':plan==='lab'?'pill-purple':'pill-blue';
-    const activated=u.plan_activated_at?new Date(u.plan_activated_at*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—';
-    const promo=u.promo_code_used||'—';
+  const users=d.users||[];
+  window.ADMIN_USERS={};users.forEach(u=>{window.ADMIN_USERS[String(u.id)]=u});
+  const rows=users.map(u=>{
+    const rev=parseFloat(u.lifetime_revenue_inr||0),cog=parseFloat(u.lifetime_cogs_inr||0),mg=rev-cog;
+    const rawPlan=String(u.plan||'free').toLowerCase();
+    const effPlan=String(u.effective_plan||rawPlan).toLowerCase();
+    const planClass=effPlan==='pro'||effPlan==='trial'?'pill-green':effPlan==='lab'?'pill-purple':effPlan==='enterprise'?'pill-orange':'pill-blue';
+    const expired=!!u.plan_expired;
+    const planPill=`<span class="pill ${expired?'pill-orange':planClass}">${esc(planLabel(effPlan))}${expired?' · expired':''}</span>`;
+    const expRaw=u.plan_expires_at||u.trial_ends_at||u.pro_expires_at||0;
+    const expMs=toMs(expRaw);
+    const expLine=(effPlan!=='free'&&expMs)?`<div style="font-size:.65rem;color:${expMs<Date.now()?'var(--red)':'var(--muted)'};margin-top:2px">${expMs<Date.now()?'expired':'until'} ${fmtShortDate(expRaw)}</div>`:(rawPlan!=='free'&&expired?`<div style="font-size:.65rem;color:var(--red);margin-top:2px">was ${esc(rawPlan)}</div>`:'');
+    const activated=u.plan_activated_at?fmtShortDate(u.plan_activated_at):'—';
+    const promo=esc(u.promo_code_used||'—');
     const academic=u.is_academic?'✓':'';
-    return`<tr><td>${u.email}</td><td><span class="pill ${u.role==='admin'?'pill-blue':'pill-green'}">${u.role}</span></td><td><span class="pill ${planClass}">${plan}</span></td><td style="font-size:.7rem">${activated}</td><td class="mono" style="font-size:.7rem">${promo}</td><td>${academic}</td><td class="mono">${u.balance??0}</td><td class="mono" style="color:var(--green)">₹${Math.round(rev)}</td><td class="mono" style="color:var(--orange)">₹${Math.round(cog)}</td><td class="mono" style="color:${mg>=0?'var(--green)':'var(--red)'}">₹${Math.round(mg)}</td><td style="font-size:.7rem">${u.created_at?new Date(u.created_at).toLocaleDateString():''}</td></tr>`;
+    const status=String(u.login_status||'').toLowerCase();
+    const locked=!!u.is_locked||status==='locked';
+    const suspended=String(u.status||'').toLowerCase()==='suspended'||status==='suspended';
+    const pending=String(u.status||'').toLowerCase()==='pending'||status==='pending';
+    let statusHtml='<span class="pill pill-green">Active</span>';
+    if(locked){statusHtml=`<span class="pill pill-red" title="${esc((u.failed_login_count||0)+' failed attempt(s)')}">🔒 Locked</span><div style="font-size:.65rem;color:var(--muted);margin-top:2px">${esc(fmtRemaining(u.lock_remaining_seconds))} left</div>`}
+    else if(suspended){statusHtml='<span class="pill pill-red">Suspended</span>'}
+    else if(pending){statusHtml='<span class="pill pill-orange">Pending</span>'}
+    const actions=`<div style="display:flex;gap:4px;flex-wrap:wrap"><button type="button" class="btn btn-sm" onclick="openSubEdit(${u.id})" style="background:var(--primary);color:#fff;font-size:.65rem;padding:.25rem .55rem">Edit Plan</button>${locked?`<button type="button" class="btn btn-sm" onclick="unlockUser(${u.id})" style="background:var(--green);color:#fff;font-size:.65rem;padding:.25rem .55rem">Unlock</button>`:''}</div>`;
+    return`<tr><td><div style="font-weight:500">${esc(u.email)}</div>${u.full_name?`<div style="font-size:.68rem;color:var(--muted)">${esc(u.full_name)}</div>`:''}</td><td><span class="pill ${u.role==='admin'?'pill-blue':'pill-green'}">${esc(u.role||'user')}</span></td><td>${planPill}${expLine}</td><td>${statusHtml}</td><td style="font-size:.7rem">${activated}</td><td class="mono" style="font-size:.7rem">${promo}</td><td>${academic}</td><td class="mono">${u.balance??0}</td><td class="mono" style="color:var(--green)">₹${Math.round(rev)}</td><td class="mono" style="color:var(--orange)">₹${Math.round(cog)}</td><td class="mono" style="color:${mg>=0?'var(--green)':'var(--red)'}">₹${Math.round(mg)}</td><td style="font-size:.7rem">${fmtDate(u.created_at)}</td><td>${actions}</td></tr>`;
   }).join('');
+  $('tbl-users').innerHTML=rows||'<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">No users found</td></tr>';
 }
+
+// ── SUBSCRIPTION EDITOR ──
+async function ensureSubMeta(){
+  if(window.SUB_META)return window.SUB_META;
+  const d=await api('/api/admin/subscription/plans');
+  if(d&&d.plans){window.SUB_META=d}
+  return window.SUB_META||{plans:[],default_expiry_days:{}};
+}
+function subMetaFor(plan){
+  const meta=window.SUB_META||{plans:[]};
+  return (meta.plans||[]).find(p=>p.tier===String(plan||'').toLowerCase())||null;
+}
+function renderSubSummary(){
+  const plan=$('sub-plan')?.value||'free';
+  const cycle=$('sub-cycle')?.value||'monthly';
+  const meta=window.SUB_META||{plans:[]};
+  const p=subMetaFor(plan);
+  const box=$('sub-plan-summary'); if(!box)return;
+  if(!p){box.textContent='Loading plan limits…';return}
+  const f=p.features||{};
+  const feats=[];
+  if(f.export_pdf)feats.push('PDF export'); if(f.export_ppt)feats.push('PPT export');
+  if(f.saved_results)feats.push('Saved results'); if(f.msa_large)feats.push('Large MSA');
+  if(f.crispr_offtarget)feats.push('CRISPR off-target'); if(f.collaboration)feats.push('Team collaboration');
+  if(f.admin_panel)feats.push('Lab admin panel'); if(f.sso)feats.push('SSO'); if(f.on_premise)feats.push('On-premise');
+  const cycleNote=plan==='pro'||plan==='lab'?` (${cycle}${cycle==='yearly'?' → yearly plan id':''})`:'';
+  box.innerHTML=`<strong>${esc(p.label)}${esc(cycleNote)}</strong> — ${esc(p.description||'')}<br>`+
+    `Daily analyses: <strong>${p.daily_analyses>=999999?'Unlimited':p.daily_analyses}</strong> · Batch max: <strong>${p.batch_max_seq>=999999?'Unlimited':p.batch_max_seq}</strong> · Daily exports: <strong>${p.daily_exports>=999999?'Unlimited':p.daily_exports}</strong><br>`+
+    `Docking credits: <strong>${p.docking_credits>=999999?'Unlimited':p.docking_credits}</strong> · API calls/mo: <strong>${p.api_calls_per_month>=999999?'Unlimited':p.api_calls_per_month}</strong> · Seats: <strong>${p.max_seats>=999999?'Unlimited':p.max_seats}</strong>`+
+    (feats.length?`<br>Features: ${esc(feats.join(', '))}`:'');
+}
+function subPlanChanged(){
+  const plan=$('sub-plan')?.value||'free';
+  const prev=window._subPrevPlan||plan;
+  const cycleSel=$('sub-cycle');
+  if(cycleSel){
+    if(plan==='enterprise')cycleSel.value='custom';
+    else if(plan==='free')cycleSel.value='monthly';
+    else if(plan==='trial'&&!['monthly','yearly'].includes(cycleSel.value))cycleSel.value='monthly';
+    else if(cycleSel.value==='custom'||cycleSel.value==='one_time')cycleSel.value='monthly';
+  }
+  if(plan==='free'||plan==='enterprise'){
+    if($('sub-never'))$('sub-never').checked=true;
+    if($('sub-expires'))$('sub-expires').value='';
+    if($('sub-expires'))$('sub-expires').disabled=true;
+  }else{
+    if($('sub-expires'))$('sub-expires').disabled=false;
+    const meta=window.SUB_META||{}; const days=(meta.default_expiry_days||{})[plan];
+    // Moving from Free/Enterprise to a paid tier defaults to a finite expiry
+    // (admin can still tick No expiry explicitly).
+    if((prev==='free'||prev==='enterprise')&&$('sub-never')&&$('sub-never').checked){
+      $('sub-never').checked=false;
+    }
+    if(!$('sub-never')?.checked && !$('sub-expires')?.value && days){
+      const d=new Date(Date.now()+days*86400000);
+      if($('sub-expires'))$('sub-expires').value=d.toISOString().slice(0,10);
+    }
+  }
+  window._subPrevPlan=plan;
+  if($('sub-expires'))$('sub-expires').disabled=!!$('sub-never')?.checked||plan==='free'||plan==='enterprise';
+  renderSubSummary();
+}
+function subNeverChanged(){
+  const never=$('sub-never')?.checked;
+  if(never&&$('sub-expires'))$('sub-expires').value='';
+  if($('sub-expires'))$('sub-expires').disabled=!!never||($('sub-plan')?.value==='free');
+  renderSubSummary();
+}
+window.openSubEdit=async function(id){
+  await ensureSubMeta();
+  const u=(window.ADMIN_USERS||{})[String(id)];
+  if(!u){adminToast('User not found — refresh the users list',false);return}
+  window._subEditUser=u;
+  const rawPlan=String(u.plan||'free').toLowerCase();
+  const plan=['free','trial','pro','lab','enterprise'].includes(rawPlan)?rawPlan:'free';
+  $('sub-email').textContent=u.email+(u.full_name?' · '+u.full_name:'');
+  const eff=u.effective_plan||rawPlan; const exp=u.plan_expires_at||u.trial_ends_at||u.pro_expires_at||0;
+  $('sub-current').innerHTML=`Current: <strong>${esc(planLabel(rawPlan))}</strong>`+
+    (u.billing_cycle?` (${esc(u.billing_cycle)})`:'')+
+    (exp?` · expiry ${esc(fmtDate(exp))}`:' · no expiry')+
+    (u.plan_expired?` · <span style="color:var(--red)">expired → effective ${esc(planLabel(eff))}</span>`:'')+
+    (u.is_locked?` · <span style="color:var(--red)">login locked (${esc(fmtRemaining(u.lock_remaining_seconds))} left)</span>`:'');
+  $('sub-plan').value=plan; window._subPrevPlan=plan;
+  const cycle=String(u.billing_cycle||'').toLowerCase();
+  $('sub-cycle').value=['monthly','yearly','custom','one_time'].includes(cycle)?cycle:(plan==='enterprise'?'custom':'monthly');
+  const expMs=toMs(exp);
+  const future=expMs&&expMs>Date.now();
+  $('sub-never').checked=!future||plan==='free';
+  $('sub-expires').disabled=$('sub-never').checked;
+  if(future&&plan!=='free'){
+    const d=new Date(expMs); $('sub-expires').value=d.toISOString().slice(0,10);
+  }else{
+    $('sub-expires').value='';
+    if(plan!=='free'&&!$('sub-never').checked){$('sub-never').checked=true;$('sub-expires').disabled=true}
+  }
+  $('sub-err').style.display='none';
+  renderSubSummary();
+  $('sub-edit-overlay').style.display='flex';
+};
+window.closeSubEdit=function(){$('sub-edit-overlay').style.display='none';window._subEditUser=null};
+window.saveSubEdit=async function(){
+  const u=window._subEditUser; if(!u)return;
+  const plan=$('sub-plan').value;
+  const cycle=$('sub-cycle').value;
+  const never=$('sub-never').checked||plan==='free';
+  const dateVal=$('sub-expires').value;
+  const err=$('sub-err'); err.style.display='none';
+  let expiresAt=0;
+  if(!never){
+    if(!dateVal){err.textContent='Choose an expiry date or tick “No expiry”.';err.style.display='block';return}
+    const parsed=Date.parse(dateVal+'T23:59:59');
+    if(isNaN(parsed)||parsed<=Date.now()){err.textContent='Expiry date must be in the future.';err.style.display='block';return}
+    expiresAt=Math.floor(parsed/1000);
+  }
+  const body={plan,billing_cycle:cycle,never_expires:!!never};
+  if(!never)body.expires_at=expiresAt; else body.expires_at=0;
+  const btn=$('sub-save'); btn.disabled=true; btn.textContent='Saving…';
+  const d=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/subscription','POST',body);
+  btn.disabled=false; btn.textContent='Save Subscription';
+  if(!d||d.error||!d.success){
+    err.textContent=(d&&(d.error||d.message))||'Failed to update subscription';err.style.display='block';return;
+  }
+  closeSubEdit();
+  adminToast(d.message||'Subscription updated');
+  await loadUsers(); refreshAll();
+};
+window.unlockUser=async function(id){
+  const u=(window.ADMIN_USERS||{})[String(id)];
+  const label=u?u.email:'this user';
+  if(!confirm('Remove temporary login lock for '+label+'? They will be able to sign in immediately.'))return;
+  const d=await api('/api/admin/users/'+encodeURIComponent(id)+'/unlock','POST',{});
+  if(d&&d.success){
+    adminToast(d.message||'Temporary login lock removed');
+    await loadUsers(); refreshAll();
+  }else{
+    adminToast((d&&d.error)||'Failed to unlock user',false);
+  }
+};
 
 async function loadErrors(){
   const d=await api('/api/admin/debug/errors');if(!d)return;
@@ -557,6 +727,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-refresh')?.addEventListener('click', refreshAll);
   $('btn-gen-promo')?.addEventListener('click', generatePromos);
   $('btn-record-exp')?.addEventListener('click', recordExpense);
+  $('sub-edit-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeSubEdit()});
+  document.addEventListener('keydown', e=>{if(e.key==='Escape'){const o=$('sub-edit-overlay');if(o&&o.style.display!=='none')closeSubEdit()}});
   
   // Scanner
   $('btn-scan')?.addEventListener('click', runScan);
@@ -574,6 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(d&&d.email){
       $('loginWrap').style.display='none';
       $('shell').style.display='block';
+      ensureSubMeta();
       refreshAll();
       setInterval(refreshAll,30000);
     } else {

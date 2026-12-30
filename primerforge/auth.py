@@ -842,24 +842,37 @@ def get_user_plan(email: str) -> str:
     pro_expires_at = row["pro_expires_at"] or 0
     now = time.time()
 
-    # Handle trial tier — active until trial_ends_at
+    # Handle trial tier — active until trial_ends_at; expired trials revert to
+    # free (also covers admin-granted trials, which have no Razorpay webhook).
     if plan == "trial":
         if trial_ends_at > 0 and now < trial_ends_at:
             return "trial"  # trial still active
-        elif trial_ends_at > 0 and now >= trial_ends_at:
-            # Trial expired — waiting for Razorpay webhook to confirm subscription activation
-            # Keep as 'trial' until webhook confirms payment
-            return "trial"
+        if trial_ends_at > 0 and now >= trial_ends_at:
+            db.execute(
+                "UPDATE users SET plan='free', trial_ends_at=0, plan_expires_at=0 WHERE email=?",
+                (email,),
+            )
+            db.commit()
+            return "free"
+        # Legacy trial rows with no end timestamp cannot stay entitled forever.
         return "free"
 
     # Handle academic Pro — auto-downgrade when pro_expires_at passes
     if plan == "pro" and pro_expires_at > 0 and now >= pro_expires_at:
-        db.execute("UPDATE users SET plan='free', pro_expires_at=0 WHERE email=?", (email,))
+        db.execute(
+            "UPDATE users SET plan='free', pro_expires_at=0, plan_expires_at=0 WHERE email=?",
+            (email,),
+        )
         db.commit()
         return "free"
 
-    # Handle paid plans — check expiry
-    if plan != "free" and expires_at > 0 and expires_at < now:
+    # Handle paid plans — check plan_expires_at (admin/manual grants & payments)
+    if plan != "free" and expires_at > 0 and expires_at <= now:
+        db.execute(
+            "UPDATE users SET plan='free', plan_expires_at=0, pro_expires_at=0, trial_ends_at=0 WHERE email=?",
+            (email,),
+        )
+        db.commit()
         return "free"
     return plan
 

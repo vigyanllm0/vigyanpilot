@@ -958,6 +958,47 @@ def _reset_failed_login(user_id: int):
 
 # ── Usage & Token Balance ─────────────────────────────────────────────────
 
+def get_user_plan(email: str) -> str:
+    """Effective plan tier for a user (PostgreSQL).
+
+    Honours admin-set *plan_expires_at*, promo *trial_ends_at* / academic
+    *pro_expires_at*, and auto-downgrades expired grants to ``free`` so every
+    consumer (daily quota, feature gates, payment status) agrees.
+    """
+    if not isinstance(email, str) or not email:
+        return "free"
+    try:
+        row = fetch_one(
+            "SELECT id, plan, plan_expires_at, trial_ends_at, pro_expires_at "
+            "FROM users WHERE email = %s",
+            (email,),
+        )
+    except Exception:
+        return "free"
+    if not row:
+        return "free"
+    from .admin_subscription import effective_plan_from_fields
+    tier, expired = effective_plan_from_fields(
+        row.get("plan"), row.get("plan_expires_at"),
+        row.get("trial_ends_at"), row.get("pro_expires_at"),
+    )
+    if expired and row.get("id"):
+        try:
+            execute(
+                """UPDATE users SET plan = 'free', plan_expires_at = 0,
+                       trial_ends_at = 0, pro_expires_at = 0 WHERE id = %s""",
+                (row["id"],),
+            )
+            execute(
+                """UPDATE subscriptions SET is_active = FALSE, expires_at = NOW()
+                   WHERE user_id = %s AND is_active = TRUE""",
+                (row["id"],),
+            )
+        except Exception:
+            pass
+    return tier
+
+
 def check_usage(email: str) -> dict:
     """Check if user can run pipeline. Checks: subscription quota OR top-up balance."""
     if not isinstance(email, str):

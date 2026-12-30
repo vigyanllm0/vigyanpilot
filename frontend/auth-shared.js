@@ -1,4 +1,109 @@
-var API = window.VIGYAN_BACKEND_URL || '/api';
+function vlApiBase(){
+  var b = window.VIGYAN_BACKEND_URL || '/api';
+  b = String(b).replace(/\/+$/, '');
+  if (!/\/api$/.test(b)) b += '/api';
+  return b || '/api';
+}
+var API = vlApiBase();
+var isRegister = false;
+
+// Auto-syncing plan UI: refresh on load, focus/visibility and every 15s so an
+// admin manual plan change propagates to the user without a page reload.
+function vlRefreshPlanUI(user){
+  if(!user) return;
+  var api = vlApiBase();
+  fetch(api + '/payments/status', {credentials: 'same-origin', cache: 'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(st){
+        if (!st || !st.plan) return;
+        try{window.dispatchEvent(new CustomEvent('vl-plan-updated',{detail:st}))}catch(e){}
+        var plan = st.plan;
+        var labels = {free:'Free',trial:'Trial',pro:'Pro',lab:'Lab',enterprise:'Enterprise'};
+        var colors = {free:['#F1F5F9','#64748B'],trial:['#DBEAFE','#1565C0'],pro:['#DBEAFE','#1D4ED8'],lab:['#EDE9FE','#6D28D9'],enterprise:['#FEF3C7','#92400E']};
+        var gradients = {
+          free: 'linear-gradient(135deg, #94A3B8, #64748B)',
+          trial: 'linear-gradient(135deg, #3B82F6, #1D4ED8)',
+          pro: 'linear-gradient(135deg, #2563EB, #1E40AF)',
+          lab: 'linear-gradient(135deg, #7C3AED, #6D28D9)',
+          enterprise: 'linear-gradient(135deg, #F59E0B, #D97706)'
+        };
+        var c = colors[plan] || colors.free;
+        var grad = gradients[plan] || gradients.free;
+
+        // Plan badge
+        var badge = document.getElementById('udPlan');
+        if (badge) {
+          badge.textContent = labels[plan] || 'Free';
+          badge.style.background = c[0];
+          badge.style.color = c[1];
+        }
+        // Mobile plan
+        var mmPlan = document.getElementById('mmPlan');
+        if (mmPlan) mmPlan.textContent = labels[plan] || 'Free';
+
+        // Avatar gradient
+        var avatar = document.getElementById('navAvatar');
+        if (avatar && plan !== 'free') {
+          avatar.style.background = grad;
+          avatar.style.border = 'none';
+          avatar.classList.add('glow');
+        }
+
+        // Conditional dropdown items
+        var billingItem = document.querySelector('.ud-billing');
+        var manageItem = document.querySelector('.ud-manage');
+        var upgradeItem = document.querySelector('.ud-upgrade');
+        if (plan === 'free') {
+          if (billingItem) billingItem.style.display = 'none';
+          if (manageItem) manageItem.style.display = 'none';
+          if (upgradeItem) upgradeItem.style.display = '';
+        } else {
+          if (billingItem) billingItem.style.display = 'none';
+          if (manageItem) manageItem.style.display = '';
+          if (upgradeItem) upgradeItem.style.display = 'none';
+        }
+
+        // Expiry
+        var expiryEl = document.getElementById('udExpiry');
+        if (expiryEl && !(st.plan_expires_at && st.plan_expires_at > 0)) {
+          expiryEl.textContent = ''; expiryEl.style.color = '';
+        }
+        if (expiryEl && st.plan_expires_at && st.plan_expires_at > 0) {
+          var d = new Date(st.plan_expires_at * 1000);
+          var now = new Date();
+          var daysLeft = Math.ceil((d - now) / 86400000);
+          if (daysLeft > 0) {
+            expiryEl.textContent = daysLeft + ' days left';
+            if (daysLeft <= 7) expiryEl.style.color = '#DC2626';
+            else if (daysLeft <= 30) expiryEl.style.color = '#F59E0B';
+            else expiryEl.style.color = '';
+          } else {
+            expiryEl.textContent = 'Expired';
+            expiryEl.style.color = '#DC2626';
+          }
+        }
+
+        // Usage bar
+        var usageEl = document.getElementById('udUsage');
+        var usageBar = document.getElementById('udUsageBar');
+        var usageCount = document.getElementById('udUsageCount');
+        var usageLabel = document.getElementById('udUsageLabel');
+        if (usageEl && st.daily) {
+          usageEl.style.display = '';
+          var used = st.daily.used || 0;
+          var limit = st.daily.limit || 5;
+          var pct = Math.min(100, Math.round((used / limit) * 100));
+          usageCount.textContent = used + '/' + limit;
+          usageLabel.textContent = 'Today\'s analyses';
+          usageBar.style.width = pct + '%';
+          if (pct >= 90) usageBar.style.background = '#DC2626';
+          else if (pct >= 70) usageBar.style.background = '#F59E0B';
+          else usageBar.style.background = '#22C55E';
+        }
+      })
+      .catch(function(){});
+}
+
 var isRegister = false;
 
 function updateAuthUI(){
@@ -358,95 +463,19 @@ function openAuthModal(){isRegister=false;showAuth()}
       if (user.role === 'admin') { el.style.display = ''; }
     });
   }
-  // Fetch plan for badge + avatar + usage + expiry
+  // Fetch plan for badge + avatar + usage + expiry (auto-syncing)
+  window._vlCurrentUser = user;
   if (user) {
-    var api = window.VIGYAN_BACKEND_URL || '/api';
-    fetch(api + '/payments/status', {credentials: 'same-origin'})
-    .then(function(r){ return r.json(); })
-    .then(function(st){
-      if (!st || !st.plan) return;
-      var plan = st.plan;
-      var labels = {free:'Free',trial:'Trial',pro:'Pro',lab:'Lab',enterprise:'Enterprise'};
-      var colors = {free:['#F1F5F9','#64748B'],trial:['#DBEAFE','#1565C0'],pro:['#DBEAFE','#1D4ED8'],lab:['#EDE9FE','#6D28D9'],enterprise:['#FEF3C7','#92400E']};
-      var gradients = {
-        free: 'linear-gradient(135deg, #94A3B8, #64748B)',
-        trial: 'linear-gradient(135deg, #3B82F6, #1D4ED8)',
-        pro: 'linear-gradient(135deg, #2563EB, #1E40AF)',
-        lab: 'linear-gradient(135deg, #7C3AED, #6D28D9)',
-        enterprise: 'linear-gradient(135deg, #F59E0B, #D97706)'
-      };
-      var c = colors[plan] || colors.free;
-      var grad = gradients[plan] || gradients.free;
-
-      // Plan badge
-      var badge = document.getElementById('udPlan');
-      if (badge) {
-        badge.textContent = labels[plan] || 'Free';
-        badge.style.background = c[0];
-        badge.style.color = c[1];
-      }
-      // Mobile plan
-      var mmPlan = document.getElementById('mmPlan');
-      if (mmPlan) mmPlan.textContent = labels[plan] || 'Free';
-
-      // Avatar gradient
-      var avatar = document.getElementById('navAvatar');
-      if (avatar && plan !== 'free') {
-        avatar.style.background = grad;
-        avatar.style.border = 'none';
-        avatar.classList.add('glow');
-      }
-
-      // Conditional dropdown items
-      var billingItem = document.querySelector('.ud-billing');
-      var manageItem = document.querySelector('.ud-manage');
-      var upgradeItem = document.querySelector('.ud-upgrade');
-      if (plan === 'free') {
-        if (billingItem) billingItem.style.display = 'none';
-        if (manageItem) manageItem.style.display = 'none';
-        if (upgradeItem) upgradeItem.style.display = '';
-      } else {
-        if (billingItem) billingItem.style.display = 'none';
-        if (manageItem) manageItem.style.display = '';
-        if (upgradeItem) upgradeItem.style.display = 'none';
-      }
-
-      // Expiry
-      var expiryEl = document.getElementById('udExpiry');
-      if (expiryEl && st.plan_expires_at && st.plan_expires_at > 0) {
-        var d = new Date(st.plan_expires_at * 1000);
-        var now = new Date();
-        var daysLeft = Math.ceil((d - now) / 86400000);
-        if (daysLeft > 0) {
-          expiryEl.textContent = daysLeft + ' days left';
-          if (daysLeft <= 7) expiryEl.style.color = '#DC2626';
-          else if (daysLeft <= 30) expiryEl.style.color = '#F59E0B';
-          else expiryEl.style.color = '';
-        } else {
-          expiryEl.textContent = 'Expired';
-          expiryEl.style.color = '#DC2626';
-        }
-      }
-
-      // Usage bar
-      var usageEl = document.getElementById('udUsage');
-      var usageBar = document.getElementById('udUsageBar');
-      var usageCount = document.getElementById('udUsageCount');
-      var usageLabel = document.getElementById('udUsageLabel');
-      if (usageEl && st.daily) {
-        usageEl.style.display = '';
-        var used = st.daily.used || 0;
-        var limit = st.daily.limit || 5;
-        var pct = Math.min(100, Math.round((used / limit) * 100));
-        usageCount.textContent = used + '/' + limit;
-        usageLabel.textContent = 'Today\'s analyses';
-        usageBar.style.width = pct + '%';
-        if (pct >= 90) usageBar.style.background = '#DC2626';
-        else if (pct >= 70) usageBar.style.background = '#F59E0B';
-        else usageBar.style.background = '#22C55E';
-      }
-    })
-    .catch(function(){});
+    vlRefreshPlanUI(user);
+    if (!window._vlPlanSyncTimer) {
+      window._vlPlanSyncTimer = setInterval(function(){
+        var cu = window._vlCurrentUser;
+        if (cu && (sessionStorage.getItem('pf_user') || localStorage.getItem('pf_user'))) vlRefreshPlanUI(cu);
+      }, 15000);
+      document.addEventListener('visibilitychange', function(){
+        if (!document.hidden) { var cu = window._vlCurrentUser; if (cu) vlRefreshPlanUI(cu); }
+      });
+    }
   }
   // Close dropdown on outside click
   document.addEventListener('click', function(e) {

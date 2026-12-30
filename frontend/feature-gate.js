@@ -1,6 +1,14 @@
-var FG_API = window.VIGYAN_BACKEND_URL || '/api';
+var FG_API = (function(){
+  var b = String(window.VIGYAN_BACKEND_URL || '/api').replace(/\/+$/, '');
+  if (!/\/api$/.test(b)) b += '/api';
+  return b || '/api';
+})();
 var FG_CACHE = null;
 var FG_CACHE_TIME = 0;
+// Admin plan changes propagate automatically: auth-shared dispatches
+// vl-plan-updated and visibility/focus clears the short status cache.
+window.addEventListener('vl-plan-updated', function () { FG_CACHE = null; FG_CACHE_TIME = 0; });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) FG_CACHE_TIME = 0; });
 
 var FEATURE_TIER = {
   batch: { tier: 'trial', label: 'Trial', desc: 'Batch processing requires an active trial or Pro subscription. Start your free trial to analyze multiple sequences at once.' },
@@ -23,7 +31,7 @@ function fgToken() { return ''; }
 
 async function fgFetchStatus() {
   var now = Date.now();
-  if (FG_CACHE && (now - FG_CACHE_TIME) < 60000) return FG_CACHE;
+  if (FG_CACHE && (now - FG_CACHE_TIME) < 10000) return FG_CACHE;
   // No signed-in session -> nothing to fetch. Return null (auth gate) exactly
   // as a 401 did, without logging a failed request for anonymous visitors.
   if (!(sessionStorage.getItem('pf_user') || localStorage.getItem('pf_user'))) return null;

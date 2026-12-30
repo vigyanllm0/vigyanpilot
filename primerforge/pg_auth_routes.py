@@ -32,14 +32,23 @@ Admin endpoints:
 
 import logging
 import os
+import time
 
 from flask import Blueprint, g, jsonify, request
 
-from .database import execute, fetch_all, fetch_one
+from .admin_subscription import (
+    effective_plan_from_fields,
+    lock_state,
+    parse_subscription_update,
+    plan_limits_for,
+    subscription_meta,
+)
+from .database import execute, fetch_all, fetch_one, get_db
 from .pg_auth import (
     change_password,
     check_usage,
     create_refresh_token,
+    get_user_plan,
     invalidate_token,
     log_action,
     login_user,
@@ -896,17 +905,184 @@ def google_auth():
 @auth_bp.route("/api/admin/users", methods=["GET"])
 @require_admin
 def list_users():
-    """Admin: List all users with balance info."""
-    users = fetch_all(
+    """Admin: List all users with balance, plan, expiry and lock info."""
+    rows = fetch_all(
         """SELECT u.id, u.email, u.full_name, u.role, u.status, u.created_at, u.last_active_at,
-                  u.plan, u.plan_activated_at, u.promo_code_used, u.is_academic,
+                  u.plan, u.billing_cycle, u.plan_activated_at, u.plan_expires_at,
+                  u.trial_ends_at, u.pro_expires_at, u.promo_code_used, u.is_academic,
+                  u.failed_login_count, u.locked_until,
                   tb.balance, tb.total_purchased, tb.total_consumed,
                   tb.lifetime_revenue_inr, tb.lifetime_cogs_inr
            FROM users u
            LEFT JOIN token_balances tb ON tb.user_id = u.id
            ORDER BY u.created_at DESC"""
     )
+    now = time.time()
+    users = []
+    for r in rows:
+        u = dict(r)
+        u.setdefault("full_name", "")
+        failed = u.get("failed_login_count", 0)
+        u.update(lock_state(u.get("locked_until"), failed, u.get("status") or "active", now))
+        eff_plan, expired = effective_plan_from_fields(
+            u.get("plan"), u.get("plan_expires_at"),
+            u.get("trial_ends_at"), u.get("pro_expires_at"), now,
+        )
+        u["effective_plan"] = eff_plan
+        u["plan_expired"] = expired
+        users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route("/api/admin/subscription/plans", methods=["GET"])
+@require_admin
+def admin_subscription_plans():
+    """Admin: plan metadata/limits/features for the subscription editor."""
+    return jsonify(subscription_meta()), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/unlock", methods=["POST"])
+@require_admin
+def unlock_user_login(user_id):
+    """Admin: clear a temporary login lock without changing account status."""
+    user = fetch_one(
+        "SELECT id, email, role, status, locked_until, failed_login_count FROM users WHERE id = %s",
+        (user_id,),
+    )
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    execute(
+        "UPDATE users SET locked_until = NULL, failed_login_count = 0, updated_at = NOW() WHERE id = %s",
+        (user_id,),
+    )
+    log_action(g.user["email"], "admin_unlock_user",
+               f"Temporary login lock cleared for user {user['email']} (id {user_id})")
+    state = lock_state(None, 0, user.get("status") or "active")
+    return jsonify({
+        "success": True,
+        "message": (
+            f"Temporary login lock removed for {user['email']}. "
+            + ("Account is suspended — use Reactivate to restore access." if (user.get("status") or "").lower() == "suspended"
+               else "They can sign in immediately.")
+        ),
+        "user_id": user_id,
+        "email": user["email"],
+        **state,
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/subscription", methods=["POST"])
+@require_admin
+def admin_update_user_subscription(user_id):
+    """Admin: manually set a user's subscription plan and expiry (PostgreSQL).
+
+    Atomically updates `users` plan fields and mirrors the grant into the
+    `subscriptions` table (plan_id, quotas, expiry) so pipeline daily limits,
+    docking credits and feature gates activate immediately.
+    """
+    data = request.get_json(silent=True) or {}
+    user = fetch_one(
+        """SELECT id, email, role, plan, billing_cycle, plan_activated_at,
+                  plan_expires_at, trial_ends_at, pro_expires_at
+           FROM users WHERE id = %s""",
+        (user_id,),
+    )
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    try:
+        sub = parse_subscription_update(data, dict(user))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    limits = plan_limits_for(sub["plan"], sub["billing_cycle"])
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """UPDATE users SET plan = %s, billing_cycle = %s,
+                   plan_activated_at = %s, plan_expires_at = %s,
+                   trial_ends_at = %s, pro_expires_at = %s, updated_at = NOW()
+               WHERE id = %s""",
+            (sub["plan"], sub["billing_cycle"], sub["plan_activated_at"],
+             sub["plan_expires_at"], sub["trial_ends_at"], sub["pro_expires_at"],
+             user_id),
+        )
+        if sub["plan"] == "free":
+            cur.execute(
+                """UPDATE subscriptions SET is_active = FALSE, plan_id = 'free',
+                       plan_type = 'free', tier = 'free', monthly_quota = 0,
+                       dock_monthly_quota = 0, quota_used = 0, dock_quota_used = 0,
+                       expires_at = NOW(), auto_renew = FALSE
+                   WHERE user_id = %s""",
+                (user_id,),
+            )
+        else:
+            expiry = sub["plan_expires_at"] or None
+            cur.execute(
+                """INSERT INTO subscriptions
+                       (user_id, is_active, plan_id, plan_type, monthly_quota,
+                        dock_monthly_quota, quota_used, dock_quota_used,
+                        started_at, expires_at, last_renewed_at, max_seats,
+                        tier, quota_reset_at, auto_renew)
+                   VALUES (%s, TRUE, %s, %s, %s, %s, 0, 0,
+                           NOW(), to_timestamp(%s::double precision), NOW(), %s,
+                           %s, NOW() + INTERVAL '30 days', FALSE)
+                   ON CONFLICT (user_id) DO UPDATE SET
+                       is_active = TRUE,
+                       plan_id = EXCLUDED.plan_id,
+                       plan_type = EXCLUDED.plan_type,
+                       monthly_quota = EXCLUDED.monthly_quota,
+                       dock_monthly_quota = EXCLUDED.dock_monthly_quota,
+                       quota_used = 0,
+                       dock_quota_used = 0,
+                       started_at = NOW(),
+                       expires_at = EXCLUDED.expires_at,
+                       last_renewed_at = NOW(),
+                       max_seats = EXCLUDED.max_seats,
+                       tier = EXCLUDED.tier,
+                       quota_reset_at = NOW() + INTERVAL '30 days',
+                       auto_renew = FALSE""",
+                (user_id, limits["plan_id"], limits["plan_id"],
+                 limits["daily_analyses"], limits["docking_credits"],
+                 expiry, limits["max_seats"], sub["plan"]),
+            )
+        conn.commit()
+    except Exception as exc:
+        conn.rollback()
+        logger.error("Admin subscription update failed for user_id=%s: %s", user_id, exc)
+        return jsonify({"error": "Failed to update subscription. No changes were applied."}), 500
+    finally:
+        cur.close()
+
+    effective = get_user_plan(user["email"])
+    log_action(
+        g.user["email"], "admin_subscription_update",
+        f"plan={sub['plan']} billing={sub['billing_cycle']} "
+        f"expires_at={int(sub['plan_expires_at'])} for {user['email']} (id {user_id})",
+    )
+    return jsonify({
+        "success": True,
+        "message": (
+            f"{user['email']} updated to {sub['plan'].title()} "
+            f"({sub['billing_cycle']})"
+            + (" — no expiry" if not sub["plan_expires_at"] else
+               f" — expires {time.strftime('%Y-%m-%d', time.gmtime(sub['plan_expires_at']))}")
+            + ". Changes are active immediately."
+        ),
+        "user_id": user_id,
+        "email": user["email"],
+        "subscription": {
+            "plan": sub["plan"],
+            "billing_cycle": sub["billing_cycle"],
+            "plan_activated_at": sub["plan_activated_at"],
+            "plan_expires_at": sub["plan_expires_at"],
+            "expires_at": sub["expires_at"],
+            "trial_ends_at": sub["trial_ends_at"],
+            "pro_expires_at": sub["pro_expires_at"],
+            "effective_plan": effective,
+        },
+        "limits": limits,
+    }), 200
 
 @auth_bp.route("/api/admin/mail-status", methods=["GET"])
 @require_admin

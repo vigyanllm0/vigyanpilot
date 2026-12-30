@@ -40,7 +40,7 @@ from .database import (
     get_db_standalone,
     put_db_standalone,
 )
-from .pg_auth import check_docking_usage, check_usage, log_action, require_admin, require_auth
+from .pg_auth import check_docking_usage, check_usage, get_user_plan, log_action, require_admin, require_auth
 from .price_registry import (
     ACADEMIC_DISCOUNT_PCT,
     CURRENCY,
@@ -962,13 +962,14 @@ def payment_status():
     import re
     email = g.user["email"]
 
-    # Get subscription info
+    # Get subscription info (ignore expired subscription rows)
     sub = fetch_one(
         """SELECT s.is_active, s.plan_id, s.monthly_quota, s.quota_used,
                   s.quota_reset_at, s.expires_at
            FROM subscriptions s
            JOIN users u ON u.id = s.user_id
-           WHERE u.email = %s AND s.is_active = true""",
+           WHERE u.email = %s AND s.is_active = true
+             AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
         (email,)
     )
 
@@ -1005,21 +1006,30 @@ def payment_status():
     uid_row = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
     user_id = uid_row["id"] if uid_row else None
 
-    # Read plan from users table (primary source — promo/trial writes here)
+    # Read plan from users table (primary source — promo/trial/admin writes here).
+    # get_user_plan() resolves expiry and auto-downgrades expired grants.
     user_plan_row = fetch_one(
-        "SELECT plan, billing_cycle, plan_activated_at, "
+        "SELECT plan, billing_cycle, plan_activated_at, plan_expires_at, "
         "trial_ends_at, pro_expires_at FROM users WHERE email=%s",
         (email,))
-    plan = (user_plan_row or {}).get("plan") or "free"
+    plan = get_user_plan(email)
     billing_cycle = (user_plan_row or {}).get("billing_cycle") or "monthly"
     plan_activated_at = (user_plan_row or {}).get("plan_activated_at") or 0
 
     # Determine plan expiry based on plan type
     plan_expires_at = 0
-    if plan in ("trial",) and (user_plan_row or {}).get("trial_ends_at"):
-        plan_expires_at = int(user_plan_row["trial_ends_at"])
-    elif plan in ("pro",) and (user_plan_row or {}).get("pro_expires_at"):
-        plan_expires_at = int(user_plan_row["pro_expires_at"])
+    up = user_plan_row or {}
+    if plan == "trial":
+        raw_exp = up.get("trial_ends_at") or up.get("plan_expires_at")
+    elif plan == "pro":
+        raw_exp = up.get("pro_expires_at") or up.get("plan_expires_at")
+    else:
+        raw_exp = up.get("plan_expires_at")
+    if raw_exp:
+        try:
+            plan_expires_at = int(raw_exp)
+        except Exception:
+            plan_expires_at = 0
 
     # Override with subscription data if active paid subscription exists
     if sub and sub.get("is_active") and sub.get("plan_id"):
@@ -1065,7 +1075,7 @@ def payment_status():
 
     role = g.user.get("role", "user") if hasattr(g, 'user') else "user"
 
-    return jsonify({
+    resp = jsonify({
         "plan": plan,
         "billing_cycle": billing_cycle,
         "plan_activated_at": plan_activated_at,
@@ -1083,7 +1093,9 @@ def payment_status():
         },
         "api": {"can_call": True, "used": 0, "limit": 0},
         "razorpay_key_id": RAZORPAY_KEY_ID,
-    }), 200
+    })
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1099,22 +1111,20 @@ def usage_check():
     uid_row = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
     user_id = uid_row["id"] if uid_row else None
 
-    # Get subscription info
+    # Get subscription info (ignore expired rows)
     sub = fetch_one(
         """SELECT s.is_active, s.plan_id, s.monthly_quota, s.quota_used
            FROM subscriptions s JOIN users u ON u.id = s.user_id
-           WHERE u.email = %s AND s.is_active = true""",
+           WHERE u.email = %s AND s.is_active = true
+             AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
         (email,)
     )
 
-    # Determine plan tier (subscription first, then users table for trial/promo)
-    plan_key = "free"
+    # Determine plan tier (effective plan honours expiry + admin updates)
     if sub and sub.get("is_active"):
         plan_key = (sub["plan_id"] or "free").split("-")[0]
     else:
-        user_row = fetch_one("SELECT plan FROM users WHERE email=%s", (email,))
-        if user_row and user_row.get("plan") and user_row["plan"] != "free":
-            plan_key = user_row["plan"]
+        plan_key = get_user_plan(email)
 
     if sub and sub.get("is_active"):
         from .price_registry import get_tier_limits
