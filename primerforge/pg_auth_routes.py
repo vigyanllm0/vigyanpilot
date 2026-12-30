@@ -940,6 +940,12 @@ def list_users():
         )
         u["effective_plan"] = eff_plan
         u["plan_expired"] = expired
+        try:
+            u["paid_usd_minor"] = int(float(u.get("paid_usd_minor") or 0))
+            u["payments_count"] = int(u.get("payments_count") or 0)
+            u["dock_credit_balance"] = int(u.get("dock_credit_balance") or 0)
+        except (TypeError, ValueError):
+            pass
         users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
 

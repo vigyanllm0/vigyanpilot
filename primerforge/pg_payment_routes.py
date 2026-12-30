@@ -1353,6 +1353,7 @@ def admin_reconcile_payments():
                WHERE status IN ('initiated', 'authorized', 'pending')
                  AND currency = 'USD'
                  AND initiated_at < NOW() - INTERVAL '10 minutes'
+                 AND initiated_at > NOW() - INTERVAL '30 days'
                ORDER BY initiated_at ASC LIMIT 100"""
         ) or []
     else:
@@ -1418,7 +1419,8 @@ def admin_list_payments():
     if status_filter == "stuck":
         where.append(
             "p.status IN ('initiated', 'authorized', 'pending') "
-            "AND p.initiated_at < NOW() - INTERVAL '10 minutes'"
+            "AND p.initiated_at < NOW() - INTERVAL '10 minutes' "
+            "AND p.initiated_at > NOW() - INTERVAL '30 days'"
         )
     elif status_filter:
         where.append("p.status = %s")
@@ -1440,6 +1442,7 @@ def admin_list_payments():
                    p.initiated_at, p.captured_at, p.failed_at,
                    CASE WHEN p.status IN ('initiated', 'authorized', 'pending')
                              AND p.initiated_at < NOW() - INTERVAL '10 minutes'
+                             AND p.initiated_at > NOW() - INTERVAL '30 days'
                         THEN TRUE ELSE FALSE END AS is_stuck,
                    EXTRACT(EPOCH FROM (NOW() - p.initiated_at)) / 60.0 AS age_minutes
             FROM payments p
@@ -1461,9 +1464,11 @@ def admin_list_payments():
                COUNT(*) AS total_payments,
                COUNT(*) FILTER (WHERE status = 'captured') AS captured_count,
                COUNT(*) FILTER (WHERE status = 'failed') AS failed_count,
-               COUNT(*) FILTER (WHERE status IN ('initiated', 'authorized', 'pending')) AS pending_count,
                COUNT(*) FILTER (WHERE status IN ('initiated', 'authorized', 'pending')
-                                  AND initiated_at < NOW() - INTERVAL '10 minutes') AS stuck_count,
+                                  AND initiated_at > NOW() - INTERVAL '30 days') AS pending_count,
+               COUNT(*) FILTER (WHERE status IN ('initiated', 'authorized', 'pending')
+                                  AND initiated_at < NOW() - INTERVAL '10 minutes'
+                                  AND initiated_at > NOW() - INTERVAL '30 days') AS stuck_count,
                COALESCE(SUM(amount) FILTER (WHERE status = 'captured' AND currency = 'USD'), 0) AS captured_usd_minor,
                MAX(captured_at) AS last_captured_at
            FROM payments"""
@@ -1711,6 +1716,7 @@ def _reconcile_stuck_payments_once(max_age_minutes: int = 5, limit: int = 50) ->
                WHERE status IN ('initiated', 'authorized', 'pending')
                  AND currency = 'USD'
                  AND initiated_at < NOW() - (%s * INTERVAL '1 minute')
+                 AND initiated_at > NOW() - INTERVAL '30 days'
                ORDER BY initiated_at ASC LIMIT %s""",
             (int(max_age_minutes), int(limit)),
         )
