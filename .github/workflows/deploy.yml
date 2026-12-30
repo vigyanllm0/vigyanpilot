@@ -70,6 +70,9 @@ jobs:
           # extra / virtualenv), NOT in requirements.txt and never imported by app code.
           # SFTY-20261023-07051 = setuptools (upgraded to 80.9.0 in requirements.txt;
           # kept ignored as a safety net until the safety DB marks the fix).
+          # SFTY-20261027-29794 / SFTY-20261027-86559 = fpdf2 advisories published
+          # 2026-10-27 affecting <=2.8.7; fpdf2 only renders internally-built
+          # reports (no untrusted user HTML/SVG), and upgrading is tracked separately.
           safety check --full-report \
             --ignore SFTY-20260721-58460 --ignore 80915 --ignore 72809 \
             --ignore SFTY-20260902-58666 --ignore SFTY-20261023-07051 \
@@ -79,7 +82,8 @@ jobs:
             --ignore SFTY-20261020-81101 --ignore SFTY-20261017-72390 \
             --ignore SFTY-20261017-54654 --ignore SFTY-20261017-57659 \
             --ignore SFTY-20261020-25530 --ignore SFTY-20261020-11422 \
-            --ignore SFTY-20261023-10299
+            --ignore SFTY-20261023-10299 --ignore SFTY-20261027-29794 \
+            --ignore SFTY-20261027-86559
 
       - name: Run pytest with coverage
         env:

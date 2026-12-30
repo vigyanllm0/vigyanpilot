@@ -23,6 +23,10 @@ def app(monkeypatch, tmp_path):
     import primerforge.auth as auth
     import primerforge.security as security
 
+    # auth globals are captured at import time — override them even if another
+    # test module imported auth before this fixture ran.
+    monkeypatch.setattr(auth, "ADMIN_EMAIL", "admin@subtest.local")
+    monkeypatch.setattr(auth, "ADMIN_PASSWORD", "Vault-Key!Pr1mer26")
     monkeypatch.setattr(auth, "DB_PATH", str(tmp_path / "admin.db"))
     monkeypatch.setattr(security, "init_admin_rbac", lambda application: None)
     from primerforge.primer_server import create_app
