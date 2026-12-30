@@ -1097,7 +1097,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const txt=r.text();
     return txt.then(t=>{try{return JSON.parse(t)}catch(e){return null}});
   }).then(d=>{
-    if(d&&d.email){
+    const meUser = d && (d.user || d);
+    const email = meUser && meUser.email;
+    const role = meUser && meUser.role;
+    if(email && role === 'admin'){
       $('loginWrap').style.display='none';
       $('shell').style.display='block';
       ensureSubMeta();
