@@ -82,6 +82,11 @@ vigyanpilot/
 *.egg-info/
 docking_queue/
 
-# CRISPR data payloads (genome bundles, indices, scoring tables)
-data/crispr/
+# CRISPR data payloads (genome bundles, indices) — scoring tables are committed
+# so Azimuth 2.0 scoring works on CI without the external genome bundle.
+data/crispr/*
+!data/crispr/scoring_tables/
+!data/crispr/scoring_tables/**
 data/cache/
+frontend/qpcr/debug.html  # dev-only, not shipped
+frontend/qpcr/test_engine.html  # dev-only test page

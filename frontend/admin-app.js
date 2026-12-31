@@ -17,6 +17,7 @@ function fmtRemaining(sec){sec=Math.max(0,parseInt(sec||0,10));if(sec>=86400)ret
 function adminToast(msg,ok=true){const el=$('admin-toast');if(!el)return;el.textContent=msg;el.style.display='block';el.style.background=ok?'#065F46':'#991B1B';clearTimeout(window._adminToastTimer);window._adminToastTimer=setTimeout(()=>{el.style.display='none'},4500)}
 function planLabel(p){return ({free:'Free',trial:'Trial',pro:'Pro',lab:'Lab',enterprise:'Enterprise'})[String(p||'free').toLowerCase()]||String(p||'free')}
 
+
 // Auth
 async function doLogin(){
   try{
@@ -40,13 +41,15 @@ window.showSection = function(name){
   var tabBtn=$('tab-'+name);
   if(tabBtn)tabBtn.classList.add('active');
   if(name==='users')loadUsers();
+  if(name==='payments')loadPayments();
+  if(name==='analytics')loadAnalytics();
   if(name==='errors')loadErrors();
+  if(name==='logs')loadLogs();
   if(name==='bans')loadBans();
   if(name==='blog')loadBlogPosts();
   if(name==='promos')loadPromos();
   if(name==='academic')loadAcademic();
   if(name==='accounts')loadExpenses();
-  if(name==='payments')loadPaymentsAdmin();
 }
 
 // Data loading
@@ -56,12 +59,8 @@ async function refreshAll(){
 
   // Stats
   const h=Math.floor((debug.uptime_seconds||0)/3600);const m=Math.floor(((debug.uptime_seconds||0)%3600)/60);
-  $('s-uptime').textContent=h>0?h+'h '+m+'m':(m>0?m+'m':Math.round(debug.uptime_seconds||0)+'s');
+  $('s-uptime').textContent=h>0?h+'h '+m+'m':m+'m';
   $('s-users').textContent=users.count||0;
-  const cut30=Date.now()-30*24*3600*1000;
-  const lastSeen=u=>{const v=u.last_active_at||u.last_login||0;const n=typeof v==='number'?v*1000:Date.parse(v)||0;return n};
-  const active=(users.users||[]).filter(u=>lastSeen(u)>cut30).length;
-  $('s-active').textContent=active;
   $('s-requests').textContent=(debug.total_requests||0).toLocaleString();
   $('s-bans').textContent=threats.active_bans||0;
   $('s-threats').textContent=threats.total_violations_tracked||0;
@@ -137,8 +136,28 @@ async function loadUsers(){
   const d=await api('/api/admin/users');if(!d)return;
   const users=d.users||[];
   window.ADMIN_USERS={};users.forEach(u=>{window.ADMIN_USERS[String(u.id)]=u});
-  const rows=users.map(u=>{
+  window.ADMIN_USERS_LIST=users;
+  renderUsersTable();
+}
+function renderUsersTable(){
+  const users=window.ADMIN_USERS_LIST||[];
+  const q=($('user-search')?.value||'').trim().toLowerCase();
+  const planFilter=$('user-filter-plan')?.value||'';
+  const statusFilter=$('user-filter-status')?.value||'';
+  const filtered=users.filter(u=>{
+    const eff=String(u.effective_plan||u.plan||'free').toLowerCase();
+    if(planFilter && eff!==planFilter)return false;
+    const st=String(u.login_status||u.status||'').toLowerCase();
+    if(statusFilter && st!==statusFilter)return false;
+    if(q){const hay=(String(u.email||'')+' '+String(u.full_name||'')+' '+String(u.promo_code_used||'')+' '+String(u.role||'')).toLowerCase();if(!hay.includes(q))return false}
+    return true;
+  });
+  if($('user-count-label'))$('user-count-label').textContent=filtered.length+' of '+users.length+' users';
+  const rows=filtered.map(u=>{
     const rev=parseFloat(u.lifetime_revenue_inr||0),cog=parseFloat(u.lifetime_cogs_inr||0),mg=rev-cog;
+    const paidUsd=Number(u.paid_usd_minor||0);
+    const paidTxt=paidUsd>0?'$'+(paidUsd/100).toFixed(2):(rev>0?'₹'+Math.round(rev):'—');
+    const profitTxt=paidUsd>0?'—':'₹'+Math.round(mg);
     const rawPlan=String(u.plan||'free').toLowerCase();
     const effPlan=String(u.effective_plan||rawPlan).toLowerCase();
     const planClass=effPlan==='pro'||effPlan==='trial'?'pill-green':effPlan==='lab'?'pill-purple':effPlan==='enterprise'?'pill-orange':'pill-blue';
@@ -158,11 +177,12 @@ async function loadUsers(){
     if(locked){statusHtml=`<span class="pill pill-red" title="${esc((u.failed_login_count||0)+' failed attempt(s)')}">🔒 Locked</span><div style="font-size:.65rem;color:var(--muted);margin-top:2px">${esc(fmtRemaining(u.lock_remaining_seconds))} left</div>`}
     else if(suspended){statusHtml='<span class="pill pill-red">Suspended</span>'}
     else if(pending){statusHtml='<span class="pill pill-orange">Pending</span>'}
-    const actions=`<div style="display:flex;gap:4px;flex-wrap:wrap"><button type="button" class="btn btn-sm" onclick="openSubEdit(${u.id})" style="background:var(--primary);color:#fff;font-size:.65rem;padding:.25rem .55rem">Edit Plan</button>${locked?`<button type="button" class="btn btn-sm" onclick="unlockUser(${u.id})" style="background:var(--green);color:#fff;font-size:.65rem;padding:.25rem .55rem">Unlock</button>`:''}</div>`;
-    return`<tr><td><div style="font-weight:500">${esc(u.email)}</div>${u.full_name?`<div style="font-size:.68rem;color:var(--muted)">${esc(u.full_name)}</div>`:''}</td><td><span class="pill ${u.role==='admin'?'pill-blue':'pill-green'}">${esc(u.role||'user')}</span></td><td>${planPill}${expLine}</td><td>${statusHtml}</td><td style="font-size:.7rem">${activated}</td><td class="mono" style="font-size:.7rem">${promo}</td><td>${academic}</td><td class="mono">${u.balance??0}</td><td class="mono" style="color:var(--green)">₹${Math.round(rev)}</td><td class="mono" style="color:var(--orange)">₹${Math.round(cog)}</td><td class="mono" style="color:${mg>=0?'var(--green)':'var(--red)'}">₹${Math.round(mg)}</td><td style="font-size:.7rem">${fmtDate(u.created_at)}</td><td>${actions}</td></tr>`;
+    const actions=`<div style="display:flex;gap:4px;flex-wrap:wrap"><button type="button" class="btn btn-sm" onclick="openUserDetail(${u.id})" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline);font-size:.65rem;padding:.25rem .55rem">View</button><button type="button" class="btn btn-sm" onclick="openSubEdit(${u.id})" style="background:var(--primary);color:#fff;font-size:.65rem;padding:.25rem .55rem">Edit Plan</button>${locked?`<button type="button" class="btn btn-sm" onclick="unlockUser(${u.id})" style="background:var(--green);color:#fff;font-size:.65rem;padding:.25rem .55rem">Unlock</button>`:''}</div>`;
+    return`<tr><td><div style="font-weight:500">${esc(u.email)}</div>${u.full_name?`<div style="font-size:.68rem;color:var(--muted)">${esc(u.full_name)}</div>`:''}</td><td><span class="pill ${u.role==='admin'?'pill-blue':'pill-green'}">${esc(u.role||'user')}</span></td><td>${planPill}${expLine}</td><td>${statusHtml}</td><td style="font-size:.7rem">${activated}</td><td class="mono" style="font-size:.7rem">${promo}</td><td>${academic}</td><td class="mono">${u.balance??0}<div style="font-size:.62rem;color:var(--muted)">dock ${u.dock_credit_balance??0}</div></td><td class="mono" style="color:var(--green)">${paidTxt}</td><td class="mono" style="color:var(--orange)">₹${Math.round(cog)}</td><td class="mono" style="color:${paidUsd>0||mg>=0?'var(--muted)':'var(--red)'}" title="${paidUsd>0?'USD revenue shown in Paid column; margin not mixed across currencies':''}">${profitTxt}</td><td style="font-size:.7rem">${fmtDate(u.created_at)}</td><td>${actions}</td></tr>`;
   }).join('');
   $('tbl-users').innerHTML=rows||'<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">No users found</td></tr>';
 }
+window.filterUsers=renderUsersTable;
 
 // ── SUBSCRIPTION EDITOR ──
 async function ensureSubMeta(){
@@ -303,9 +323,160 @@ window.unlockUser=async function(id){
 };
 
 async function loadErrors(){
-  const d=await api('/api/admin/debug/errors');if(!d)return;
-  $('error-list').innerHTML=(d.errors||[]).length>0?d.errors.slice(0,10).map(e=>`<div style="border:1px solid var(--border);border-radius:8px;padding:.75rem;margin-bottom:.5rem"><div style="display:flex;justify-content:space-between"><strong style="color:var(--red)">${esc(e.error_type)}</strong><span class="mono" style="font-size:.65rem;color:var(--muted)">${esc(e.timestamp?.split('T')[1]?.split('.')[0]||'')}</span></div><div style="font-size:.75rem;color:var(--muted);margin-top:4px">${esc((e.message||'').slice(0,100))} — ${esc(e.method)} ${esc(e.path)}</div></div>`).join(''):'<div style="color:var(--green);text-align:center;padding:2rem">✓ No errors</div>';
+  const q=($('err-search')?.value||'').trim();
+  const resolved=$('err-resolved')?.value||'';
+  const since=$('err-since')?.value||'';
+  const qs=new URLSearchParams({limit:'100'});
+  if(q)qs.set('search',q);
+  if(resolved)qs.set('resolved',resolved);
+  if(since)qs.set('since_hours',since);
+  const [d, slowD, stats]=await Promise.all([
+    api('/api/admin/debug/errors?'+qs.toString()),
+    api('/api/admin/debug/slow-requests?limit=30'),
+    api('/api/admin/debug/stats')
+  ]);
+  if(stats){
+    $('err-stats').textContent=`Persistent: ${stats.persistent?'yes':'no (memory fallback)'} · Total errors: ${stats.persistent_error_total??stats.errors_in_store??0} · Unresolved: ${stats.unresolved_errors??'—'} · Last 24h: ${stats.errors_24h??'—'} · Slow requests: ${stats.slow_requests_count??0}`;
+  }
+  if(d){
+    const errs=d.errors||[];
+    $('error-list').innerHTML=errs.length?errs.map(e=>{
+      const when=(e.timestamp||'').replace('T',' ').split('.')[0];
+      const resolved=!!e.resolved;
+      const tb=(e.traceback||'').replace(/</g,'&lt;');
+      return`<div style="border:1px solid var(--outline);border-radius:8px;padding:.75rem;margin-bottom:.55rem;background:${resolved?'var(--surface-alt)':'var(--surface)'}">
+        <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center">
+          <div><strong style="color:${resolved?'var(--muted)':'var(--red)'}">${esc(e.error_type)}</strong>
+            <span class="pill ${resolved?'pill-green':'pill-orange'}" style="margin-left:6px">${resolved?'resolved':'unresolved'}</span>
+            <span class="mono" style="font-size:.65rem;color:var(--muted);margin-left:6px">${esc(when)}</span></div>
+          <div style="display:flex;gap:4px">
+            ${e.request_id?`<button type="button" class="btn btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(e.request_id)}');adminToast('Request ID copied')" style="font-size:.62rem;padding:.2rem .45rem">Copy ID</button>`:''}
+            <button type="button" class="btn btn-sm" onclick="resolveError(${e.id},${resolved?'false':'true'})" style="font-size:.62rem;padding:.2rem .45rem;background:${resolved?'var(--surface2)':'var(--green)'};color:${resolved?'var(--text)':'#fff'}">${resolved?'Reopen':'Resolve'}</button>
+          </div>
+        </div>
+        <div style="font-size:.74rem;color:var(--text2);margin-top:4px">${esc((e.message||'').slice(0,300))}</div>
+        <div style="font-size:.68rem;color:var(--muted);margin-top:3px" class="mono">${esc(e.method||'')} ${esc(e.path||'')} · status ${e.status_code||500} · user ${esc(e.user||'—')} · ip ${esc(e.ip||'—')} · request ${esc(e.request_id||'—')}</div>
+        ${tb?`<details style="margin-top:6px"><summary style="font-size:.72rem;cursor:pointer;color:var(--primary)">Stack trace</summary><pre style="font-size:.66rem;background:var(--surface-alt);border:1px solid var(--outline);border-radius:6px;padding:.55rem;margin-top:5px;overflow:auto;white-space:pre-wrap;color:var(--text2)">${tb}</pre></details>`:''}
+      </div>`;
+    }).join(''):'<div style="color:var(--green);text-align:center;padding:2rem">✓ No errors match</div>';
+  }
+  if(slowD){
+    const slow=slowD.slow_requests||[];
+    $('tbl-slow').innerHTML=slow.length?slow.map(s=>`<tr><td style="font-size:.7rem" class="mono">${esc((s.timestamp||'').replace('T',' ').split('.')[0])}</td><td style="font-size:.65rem" class="mono">${esc(s.request_id||'—')}</td><td style="font-size:.7rem" class="mono">${esc(s.method||'')} ${esc(s.path||'')}</td><td class="mono" style="color:${Number(s.duration_ms)>3000?'var(--red)':'var(--orange)'};font-weight:600">${Number(s.duration_ms||0)}ms</td><td style="font-size:.68rem">${esc(s.user||'—')} · ${esc(s.ip||'—')}</td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1rem">No slow requests</td></tr>';
+  }
 }
+window.resolveError=async function(id,resolved){
+  const d=await api('/api/admin/debug/errors/'+encodeURIComponent(id)+'/resolve','POST',{resolved:resolved});
+  if(d&&d.success){adminToast(resolved?'Marked resolved':'Reopened');loadErrors()}
+  else adminToast((d&&d.error)||'Failed to update error',false);
+}
+
+async function loadLogs(){
+  const qs=new URLSearchParams({limit:'200'});
+  const q=($('log-search')?.value||'').trim();if(q)qs.set('search',q);
+  const mod=$('log-module')?.value||'';if(mod)qs.set('module',mod);
+  const sev=$('log-severity')?.value||'';if(sev)qs.set('severity',sev);
+  const [d, jobsD]=await Promise.all([
+    api('/api/admin/logs?'+qs.toString()),
+    api('/api/admin/jobs')
+  ]);
+  if(d){
+    const logs=d.logs||[];
+    $('tbl-logs').innerHTML=logs.length?logs.map(l=>{
+      const sev=String(l.severity||'INFO').toUpperCase();
+      const sevCls=sev==='ERROR'||sev==='CRITICAL'?'pill-red':sev==='WARNING'?'pill-orange':'pill-blue';
+      const ctx=l.context&&Object.keys(l.context).length?JSON.stringify(l.context):'—';
+      return`<tr><td class="mono" style="font-size:.68rem;white-space:nowrap">${esc((l.created_at||'').replace('T',' ').split('.')[0])}</td><td><span class="pill ${sevCls}">${esc(sev)}</span></td><td style="font-size:.72rem">${esc(l.module||'')}</td><td style="font-size:.74rem;max-width:520px">${esc(l.message||'')}</td><td class="mono" style="font-size:.65rem;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(ctx)}</td></tr>`;
+    }).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem">No log entries match</td></tr>';
+  }
+  if(jobsD){
+    const jobs=[];
+    (jobsD.pipeline_jobs||[]).forEach(j=>jobs.push({...j,type:'pipeline'}));
+    (jobsD.docking_jobs||[]).forEach(j=>jobs.push({...j,type:'docking'}));
+    (jobsD.screening_campaigns||[]).forEach(j=>jobs.push({...j,type:'screening'}));
+    $('tbl-jobs').innerHTML=jobs.length?jobs.map(j=>{
+      const st=String(j.status||'');
+      const stCls=['failed','error'].includes(st)?'pill-red':['running','pending','queued'].includes(st)?'pill-orange':st==='completed'?'pill-green':'pill-blue';
+      const created=j.created_at?String(j.created_at).replace('T',' ').split('.')[0]:'—';
+      const detail=j.error_log||j.error||(j.progress&&typeof j.progress==='object'?JSON.stringify(j.progress).slice(0,160):'')||'';
+      let action='';
+      if(j.type==='docking'&&(st==='pending'||st==='running'))action=`<button type="button" class="btn btn-sm" onclick="cancelAdminJob('docking','${esc(j.id)}')" style="background:var(--red);color:#fff;font-size:.62rem;padding:.2rem .45rem">Cancel</button>`;
+      if(j.type==='screening'&&(st==='pending'||st==='running'))action=`<button type="button" class="btn btn-sm" onclick="cancelAdminJob('screening','${esc(j.id)}')" style="background:var(--red);color:#fff;font-size:.62rem;padding:.2rem .45rem">Cancel</button>`;
+      return`<tr><td><span class="pill pill-blue">${esc(j.type)}</span></td><td class="mono" style="font-size:.66rem">${esc(j.id||'—')}</td><td style="font-size:.7rem">${esc(j.user_email||'—')}</td><td><span class="pill ${stCls}">${esc(st||'—')}</span></td><td style="font-size:.66rem">${esc(created)}</td><td style="font-size:.68rem;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(detail)}">${esc(detail||'—')}</td><td>${action}</td></tr>`;
+    }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">No jobs</td></tr>';
+  }
+}
+window.cancelAdminJob=async function(type,id){
+  if(!confirm('Cancel '+type+' '+id+'?'))return;
+  const d=await api('/api/admin/jobs/'+encodeURIComponent(type)+'/'+encodeURIComponent(id)+'/cancel','POST',{});
+  adminToast((d&&(d.message||d.error))||(d?'Requested':'Failed'),!!(d&&d.success));
+  loadLogs();
+};
+
+async function loadPayments(){
+  const qs=new URLSearchParams({limit:'200'});
+  const q=($('pay-search')?.value||'').trim();if(q)qs.set('search',q);
+  const st=$('pay-status-filter')?.value||'';if(st)qs.set('status',st);
+  const [d, w]=await Promise.all([
+    api('/api/admin/payments?'+qs.toString()),
+    api('/api/admin/webhooks?limit=50')
+  ]);
+  if(d){
+    const s=d.summary||{};
+    $('pay-rev').textContent='$'+((s.captured_usd_minor||0)/100).toFixed(2);
+    $('pay-captured-count').textContent=(s.captured_count||0)+' captured · '+(s.total_payments||0)+' total orders';
+    $('pay-pending').textContent=s.pending_count||0;
+    $('pay-stuck').textContent=(s.stuck_count||0)+' stuck > 10 min';
+    $('pay-failed').textContent=s.failed_count||0;
+    $('pay-webhooks').textContent=s.webhooks_24h??0;
+    $('pay-last-webhook').textContent='Last: '+((s.last_webhook_at||'—').replace('T',' ').split('.')[0]);
+    $('pay-bad-sig').textContent=s.invalid_signatures??0;
+    const pays=d.payments||[];
+    $('tbl-payments').innerHTML=pays.length?pays.map(p=>{
+      const amt=p.currency==='USD'?'$'+((p.amount_minor||0)/100).toFixed(2):((p.amount_minor||0)/100).toFixed(2)+' '+(p.currency||'');
+      const st=String(p.status||'');
+      const statusCls=st==='captured'?'pill-green':st==='failed'?'pill-red':p.is_stuck?'pill-red':'pill-orange';
+      const statusLabel=p.is_stuck?st+' · STUCK':st;
+      const created=(p.initiated_at||'').replace('T',' ').split('.')[0];
+      return`<tr><td><div class="mono" style="font-size:.68rem">${esc(p.order_id||'—')}</div><div class="mono" style="font-size:.62rem;color:var(--muted)">${esc(p.payment_id||'—')}</div></td><td><div style="font-size:.74rem">${esc(p.user_email||'—')}</div><div style="font-size:.62rem;color:var(--muted)">id ${p.user_id||'—'}</div></td><td style="font-size:.72rem">${esc(p.product_type||'—')}</td><td class="mono" style="font-weight:600">${esc(amt)}</td><td><span class="pill ${statusCls}">${esc(statusLabel)}</span></td><td style="font-size:.68rem">${esc(created)}</td><td style="font-size:.68rem">${Number(p.age_minutes||0)<1?'<1':Math.round(p.age_minutes)}m</td><td style="white-space:nowrap">${(st==='initiated'||st==='authorized'||st==='failed')?`<button type="button" class="btn btn-sm" onclick="reconcileOrder('${esc(p.order_id)}')" style="background:var(--orange);color:#fff;font-size:.62rem;padding:.2rem .45rem">Reconcile</button>`:''}</td></tr>`;
+    }).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">No payments match</td></tr>';
+  }
+  if(w){
+    const hooks=w.webhooks||[];
+    $('tbl-webhooks').innerHTML=hooks.length?hooks.map(h=>{
+      const verified=h.validation_status==='verified';
+      const notes=h.processing_notes||'';
+      const noteCls=/failed|mismatch|not_found|error/i.test(notes)?'color:var(--red)':/activated/.test(notes)?'color:var(--green)':'color:var(--muted)';
+      return`<tr><td class="mono" style="font-size:.66rem;white-space:nowrap">${esc((h.processed_at||'').replace('T',' ').split('.')[0])}</td><td style="font-size:.7rem">${esc(h.event_type||'')}</td><td><span class="pill ${verified?'pill-green':'pill-red'}">${esc(h.validation_status||'')}</span></td><td class="mono" style="font-size:.64rem">${esc(h.order_id||'—')}</td><td style="font-size:.68rem;${noteCls}">${esc(notes||'—')}</td><td><details><summary style="font-size:.65rem;cursor:pointer;color:var(--primary)">view</summary><pre style="font-size:.6rem;max-width:360px;white-space:pre-wrap;word-break:break-all;background:var(--surface-alt);padding:.4rem;border-radius:5px;margin-top:4px">${esc(h.payload_preview||'')}</pre></details></td><td>${verified&&h.order_id?`<button type="button" class="btn btn-sm" onclick="reprocessWebhook(${h.id})" style="font-size:.62rem;padding:.2rem .45rem;background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Reprocess</button>`:''}</td></tr>`;
+    }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">No webhook records</td></tr>';
+  }
+}
+window.reconcileOrder=async function(orderId){
+  if(!confirm('Reconcile order '+orderId+' against Razorpay now?'))return;
+  const d=await api('/api/admin/payments/reconcile','POST',{order_id:orderId});
+  if(d&&d.reconciled&&d.reconciled.length){
+    const r=d.reconciled[0];
+    adminToast(r.status==='captured'?(r.activated?'✓ Payment activated '+r.order_id:'Already captured '+r.order_id):'Result: '+r.status+(r.error?' — '+r.error:''),r.status==='captured');
+  }else adminToast((d&&d.error)||'Reconcile failed',false);
+  loadPayments();refreshAll();
+};
+window.reconcileStuck=async function(){
+  if(!confirm('Reconcile all stuck pending payments (older than 10 minutes) against Razorpay?'))return;
+  const d=await api('/api/admin/payments/reconcile','POST',{stuck_only:true});
+  if(d){
+    const rs=d.reconciled||[];
+    const act=rs.filter(x=>x.activated).length, errs=rs.filter(x=>x.status==='error').length;
+    adminToast('Checked '+rs.length+' stuck orders · activated '+act+(errs?' · errors '+errs:''),errs===0);
+  }else adminToast('Reconcile failed',false);
+  loadPayments();refreshAll();
+};
+window.reprocessWebhook=async function(id){
+  if(!confirm('Reprocess webhook #'+id+' against Razorpay order state?'))return;
+  const d=await api('/api/admin/webhooks/'+encodeURIComponent(id)+'/reprocess','POST',{});
+  if(d&&d.success)adminToast('✓ Webhook reprocessed — payment captured');
+  else adminToast((d&&(d.error||(d.result&&d.result.error)))||('Result: '+((d&&d.result&&d.result.status)||'unknown')),false);
+  loadPayments();refreshAll();
+};
 
 async function loadBans(){
   const d=await api('/api/admin/threats');if(!d)return;
@@ -480,51 +651,6 @@ async function reviewAcademic(id,status){
   if(d&&d.success){loadAcademic()}else{alert(d?.error||'Failed to review')}
 }
 
-// ── PAYMENTS & SUBSCRIPTIONS ──
-async function loadPaymentsAdmin(){
-  const [subs, pays] = await Promise.all([api('/api/admin/subscriptions'), api('/api/admin/payments')]);
-  const s = subs || {subscriptions:[], total:0, active:0, autopay_active:0};
-  const list = s.subscriptions || [];
-  $('pay-sub-total').textContent = s.total ?? list.length;
-  $('pay-sub-active').textContent = s.active ?? list.filter(x=>x.is_active).length;
-  $('pay-sub-autopay').textContent = s.autopay_active ?? list.filter(x=>x.auto_renew).length;
-  const pList = (pays && (pays.payments || pays)) || [];
-  $('pay-total').textContent = (pays && pays.total) ?? pList.length;
-  const subBody = $('tbl-subscriptions');
-  if(subBody){
-    if(!list.length){ subBody.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:1.5rem">No subscriptions yet</td></tr>'; }
-    else {
-      subBody.innerHTML = list.map(x=>{
-        const active = x.is_active === true || x.is_active === 1;
-        const auto = x.auto_renew === true || x.auto_renew === 1;
-        const st = x.autopay_status || (active ? 'active' : 'inactive');
-        const stCls = ['active','authenticated'].includes(st) ? 'pill-green' : ['halted','past_due'].includes(st) ? 'pill-red' : ['cancelling','pending'].includes(st) ? 'pill-orange' : 'pill-blue';
-        const plan = (x.plan_id || x.tier || '—').toString();
-        return `<tr><td style="font-size:.76rem">${esc(x.user_email||x.email||'—')}</td><td><span class="pill pill-blue">${esc(plan)}</span></td><td style="font-size:.72rem">${esc(x.billing_cycle||'monthly')}</td><td><span class="pill ${active?'pill-green':'pill-red'}">${active?'Active':'Inactive'}</span></td><td><span class="pill ${stCls}">${esc(st)}${auto?' · ON':''}</span></td><td style="font-size:.7rem">${esc(fmtDate(x.next_charge_at))}</td><td style="font-size:.7rem">${esc(fmtDate(x.expires_at))}</td><td style="font-size:.7rem">${esc(fmtDate(x.last_renewed_at))}</td><td class="mono" style="font-size:.65rem">${esc(x.razorpay_subscription_id||'—')}</td></tr>`;
-      }).join('');
-    }
-  }
-  const payBody = $('tbl-payments-list');
-  if(payBody){
-    if(!pList.length){ payBody.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">No payments yet</td></tr>'; }
-    else {
-      payBody.innerHTML = pList.slice(0,200).map(p=>{
-        const status = String(p.status||'').toLowerCase();
-        const stCls = status==='verified'||status==='captured' ? 'pill-green' : status==='failed'||status==='refunded' ? 'pill-red' : 'pill-orange';
-        const amt = Number(p.amount||0);
-        const cur = p.currency || 'USD';
-        const amtTxt = cur === 'USD' ? '$'+(amt/100).toFixed(2) : (cur === 'INR' ? '₹'+amt.toFixed(2) : cur+' '+amt);
-        let meta = p.metadata || {};
-        if(typeof meta === 'string'){ try{meta=JSON.parse(meta||'{}')}catch(e){meta={}} }
-        const orderId = p.order_id || p.gateway_order_id || p.upi_ref || (typeof meta.subscription_id==='string'?meta.subscription_id:'') || '—';
-        const payId = p.payment_id || p.gateway_payment_id || (typeof meta.gateway_payment_id==='string'?meta.gateway_payment_id:'') || '—';
-        const cycle = p.billing_cycle || meta.billing_cycle || '—';
-        return `<tr><td style="font-size:.7rem">${esc(fmtDate(p.created_at || p.initiated_at || p.verified_at))}</td><td style="font-size:.75rem">${esc(p.user_email||p.email||'—')}</td><td style="font-size:.72rem">${esc(p.product_type||p.plan_id||'—')}</td><td class="mono">${esc(amtTxt)}</td><td><span class="pill ${stCls}">${esc(status||'—')}</span></td><td class="mono" style="font-size:.65rem;max-width:170px;overflow:hidden;text-overflow:ellipsis">${esc(orderId)}</td><td class="mono" style="font-size:.65rem;max-width:150px;overflow:hidden;text-overflow:ellipsis">${esc(payId)}</td><td style="font-size:.7rem">${esc(cycle)}</td></tr>`;
-      }).join('');
-    }
-  }
-}
-
 // ── EXPENSES / ACCOUNTS ──
 async function loadExpenses(){
   const d=await api('/api/admin/expenses');if(!d)return;
@@ -574,9 +700,20 @@ async function recordExpense(){
 // Blog / CMS
 async function loadBlogPosts(){
   const el=$('blog-list');if(!el)return;
-    const CMS_API = window.location.origin.includes('localhost')?'http://localhost:8001':'';
-    try{
-      const r=await fetch(CMS_API+'/api/v1/cms/pages?content_type=blog&limit=50',{credentials:'include'});
+  const CMS_API = window.location.origin.includes('localhost')?'http://localhost:8001':'';
+  const cmsToken = localStorage.getItem('cms_token') || '';
+  if(!cmsToken){
+    el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">CMS login required to view blog posts. <a href="/cms-login" style="color:var(--primary);font-weight:600">Sign in to CMS →</a></div>';
+    return;
+  }
+  try{
+    const r=await fetch(CMS_API+'/api/v1/cms/pages?content_type=blog&limit=50',{
+      credentials:'include',headers:{'Authorization':'Bearer '+cmsToken}
+    });
+    if(r.status===401){
+      el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">CMS session expired. <a href="/cms-login" style="color:var(--primary);font-weight:600">Sign in to CMS →</a></div>';
+      return;
+    }
     if(!r.ok){el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">Could not load blog posts.</div>';return}
     const txt=await r.text();const d=JSON.parse(txt);
     const pages=d.data?.pages||[];
@@ -595,6 +732,315 @@ async function loadBlogPosts(){
   }
 }
 
+// ── USAGE & BEHAVIOR ANALYTICS ──
+window.ANALYTICS_PERIOD = 30;
+
+function escHtml(s){
+  return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+window.setAnalyticsPeriod = function(days){
+  window.ANALYTICS_PERIOD = days;
+  document.querySelectorAll('.analytics-period').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.period) === days);
+  });
+  loadAnalytics();
+};
+
+window.exportAnalyticsCsv = function(){
+  window.location.href = '/api/admin/usage-analytics/export.csv?days=' + window.ANALYTICS_PERIOD;
+};
+
+async function loadAnalytics(){
+  const days = window.ANALYTICS_PERIOD || 30;
+  const d = await api('/api/admin/usage-analytics?days=' + days);
+  if(!d) return;
+  const k = d.kpis || {};
+  const fmt = n => (n==null ? 0 : n).toLocaleString();
+
+  // KPI cards
+  const setKpi = (id, val, sub) => { const el = $(id); if(!el) return; el.textContent = val; if(sub){ el.nextElementSibling && (el.nextElementSibling.textContent = sub); } };
+  setKpi('ua-today-users', fmt(k.today ? k.today.total_unique_users : 0), 'DAU · ' + fmt(k.today?.logged_in_users||0) + ' signed-in + ' + fmt(k.today?.anonymous_ips||0) + ' guests');
+  setKpi('ua-week-users', fmt(k.week ? k.week.total_unique_users : 0), 'WAU · last 7 days');
+  setKpi('ua-month-users', fmt(k.month ? k.month.total_unique_users : 0), 'MAU · last 30 days');
+  setKpi('ua-stickiness', (k.dau_mau_ratio ? (k.dau_mau_ratio*100).toFixed(1)+'%' : '0%'), 'DAU/MAU · ' + (k.returning_user_pct||0) + '% return');
+  const top = k.top_tool || {};
+  setKpi('ua-top-tool', top.label || '—', (top.share_pct||0) + '% of all runs · ' + fmt(top.runs||0) + ' runs');
+  setKpi('ua-return-ip', fmt(k.daily_returning_anon_ips||0), 'unregistered IPs on 2+ days');
+
+  // Chart 1 — daily active users (stacked logged-in vs anon)
+  const series = d.daily_series || [];
+  const maxDay = Math.max(1, ...series.map(s => (s.logged_in_users||0) + (s.anon_ips||0)));
+  const dayLabel = date => { const m = String(date).slice(5); return m; };
+  $('chart-daily').innerHTML = series.length
+    ? series.map(s => {
+        const total = (s.logged_in_users||0) + (s.anon_ips||0);
+        const liPct = maxDay ? Math.max((s.logged_in_users||0)/maxDay*100, total>0?4:0) : 0;
+        const anPct = maxDay ? Math.max((s.anon_ips||0)/maxDay*100, total>0?4:0) : 0;
+        return '<div class="bar-col" title="' + s.date + ' — ' + (s.logged_in_users||0) + ' signed-in, ' + (s.anon_ips||0) + ' guests, ' + ((s.logged_in_runs||0)+(s.anon_runs||0)) + ' runs">'
+          + '<div style="display:flex;flex-direction:column-reverse;width:100%;height:110px;align-items:stretch;border-radius:3px;overflow:hidden">'
+          + '<div class="bar" style="height:' + anPct + '%;width:100%;background:var(--orange);border-radius:0"></div>'
+          + '<div class="bar" style="height:' + liPct + '%;width:100%;background:var(--blue);border-radius:0"></div>'
+          + '</div><div class="bar-label">' + dayLabel(s.date) + '</div></div>';
+      }).join('')
+    : '<div style="color:var(--muted);padding:2rem;text-align:center;width:100%">No activity yet</div>';
+
+  // Chart 2 — tool leaderboard (two-tone horizontal bars)
+  const board = d.tool_leaderboard || [];
+  const maxRuns = Math.max(1, ...board.map(t => t.total_runs||0));
+  $('chart-tools').innerHTML = board.length
+    ? board.slice(0, 12).map(t => {
+        const li = t.logged_in_runs||0, an = t.anon_runs||0;
+        const liW = li/maxRuns*100, anW = an/maxRuns*100;
+        return '<div style="margin-bottom:.55rem">'
+          + '<div style="display:flex;justify-content:space-between;font-size:.72rem;margin-bottom:3px"><span style="color:var(--text)">' + escHtml(t.label) + '</span><span class="mono" style="color:var(--muted)">' + fmt(t.total_runs) + ' runs · ' + fmt(t.unique_logged_in||0) + ' u / ' + fmt(t.unique_anon_ips||0) + ' ip</span></div>'
+          + '<div style="display:flex;height:14px;background:var(--surface2);border-radius:99px;overflow:hidden">'
+          + '<div style="width:' + liW + '%;background:var(--blue)" title="' + li + ' logged-in"></div>'
+          + '<div style="width:' + anW + '%;background:var(--orange)" title="' + an + ' anonymous"></div>'
+          + '</div></div>';
+      }).join('')
+    : '<div style="color:var(--muted);padding:2rem;text-align:center;width:100%">No tool runs recorded yet</div>';
+
+  // Chart 3 — scenario split donuts
+  const segColors = { guest:'var(--orange)', free:'var(--blue)', user:'var(--blue)', trial:'var(--purple)', pro:'var(--purple)', lab:'var(--green)', admin:'var(--muted)' };
+  const runsBySeg = d.scenario_split?.runs_by_segment || [];
+  const runsTotal = runsBySeg.reduce((a,s)=>a+(s.runs||0),0);
+  let runGrad = '', runLegend = '';
+  let acc = 0;
+  runsBySeg.forEach(s => {
+    const pct = runsTotal ? (s.runs/runsTotal*100) : 0;
+    const c = segColors[s.segment] || 'var(--cyan)';
+    runGrad += c + ' ' + acc + '% ' + (acc+pct) + '%,';
+    acc += pct;
+    runLegend += '<div class="legend-item"><div class="legend-dot" style="background:' + c + '"></div>' + escHtml(s.segment) + ': ' + fmt(s.runs) + '</div>';
+  });
+  if(!runsTotal) runGrad = 'var(--surface2) 0% 100%,';
+  $('donut-runs').innerHTML = '<div class="donut" style="background:conic-gradient(' + runGrad.slice(0,-1) + ')"><div class="donut-center">' + fmt(runsTotal) + '</div></div><div class="donut-legend">' + runLegend + '</div>';
+
+  const idsByType = d.scenario_split?.identities_by_type || [];
+  const idsTotal = idsByType.reduce((a,s)=>a+(s.count||0),0);
+  const typeColors = { anonymous_ip:'var(--orange)', logged_in_account:'var(--blue)' };
+  let idGrad = '', idLegend = '';
+  acc = 0;
+  idsByType.forEach(s => {
+    const pct = idsTotal ? (s.count/idsTotal*100) : 0;
+    const c = typeColors[s.type] || 'var(--cyan)';
+    idGrad += c + ' ' + acc + '% ' + (acc+pct) + '%,';
+    acc += pct;
+    idLegend += '<div class="legend-item"><div class="legend-dot" style="background:' + c + '"></div>' + (s.type==='anonymous_ip'?'Anonymous IPs':'Logged-in accounts') + ': ' + fmt(s.count) + '</div>';
+  });
+  if(!idsTotal) idGrad = 'var(--surface2) 0% 100%,';
+  $('donut-identities').innerHTML = '<div class="donut" style="background:conic-gradient(' + idGrad.slice(0,-1) + ')"><div class="donut-center">' + fmt(idsTotal) + '</div></div><div class="donut-legend">' + idLegend + '</div>';
+
+  // Chart 4 — return frequency cohort
+  const cohort = d.return_frequency?.buckets || [];
+  const maxCohort = Math.max(1, ...cohort.map(b => b.count||0));
+  const cohortColor = ['var(--muted)','var(--cyan)','var(--blue)','var(--green)'];
+  $('chart-cohort').innerHTML = cohort.length
+    ? cohort.map((b,i) => '<div class="bar-col"><div class="bar" style="height:' + Math.max((b.count||0)/maxCohort*100,4) + '%;background:' + cohortColor[i%4] + ';width:60%"></div><div class="bar-label" style="white-space:nowrap">' + b.bucket + ' (' + fmt(b.count) + ')</div></div>').join('')
+    : '<div style="color:var(--muted);padding:2rem;text-align:center;width:100%">No data yet</div>';
+
+  // Table A — returning anonymous IPs
+  const rip = d.returning_anon_ips || [];
+  $('tbl-anon-ips').innerHTML = rip.length
+    ? rip.slice(0, 40).map(r => {
+        const streak = (r.current_streak||0) >= 2 ? '🔥 Daily (' + r.current_streak + 'd)' : '↻ Returning';
+        return '<tr><td class="mono" style="font-size:.72rem">' + escHtml(r.ip) + '</td>'
+          + '<td><span class="pill ' + ((r.current_streak||0)>=2?'pill-red':'pill-orange') + '">' + streak + '</span></td>'
+          + '<td class="mono">' + (r.active_days||0) + '</td>'
+          + '<td class="mono">' + (r.current_streak||0) + '</td>'
+          + '<td class="mono">' + fmt(r.total_runs) + '</td>'
+          + '<td class="mono">' + (r.today_runs||0) + '</td>'
+          + '<td style="font-size:.72rem">' + escHtml(r.favorite_tools) + '</td>'
+          + '<td style="font-size:.7rem" class="mono">' + (r.first_seen||'') + ' → ' + (r.last_seen||'') + '</td>'
+          + '<td style="font-size:.72rem">' + (r.linked_email ? '✅ ' + escHtml(r.linked_email) : '<span style="color:var(--muted)">—</span>') + '</td></tr>';
+      }).join('')
+    : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:1.5rem">No returning anonymous IPs yet (needs 2+ active days)</td></tr>';
+
+  // Table B — logged-in users
+  const lusers = d.logged_in_users || [];
+  $('tbl-active-users').innerHTML = lusers.length
+    ? lusers.slice(0, 40).map(u => {
+        const planClass = u.plan==='pro'||u.plan==='trial'?'pill-purple':u.plan==='lab'?'pill-green':u.plan==='admin'?'pill-blue':'pill-blue';
+        return '<tr><td style="font-size:.78rem">' + escHtml(u.email) + '</td>'
+          + '<td><span class="pill ' + planClass + '">' + escHtml(u.plan||'free') + '</span></td>'
+          + '<td class="mono">' + (u.active_days||0) + '</td>'
+          + '<td class="mono">' + (u.runs_today||0) + '</td>'
+          + '<td class="mono">' + (u.runs_7d||0) + '</td>'
+          + '<td class="mono">' + fmt(u.runs_30d) + '</td>'
+          + '<td style="font-size:.72rem">' + escHtml(u.tool_breakdown) + '</td>'
+          + '<td style="font-size:.72rem">' + escHtml(u.last_tool||'—') + ' <span class="mono" style="color:var(--muted);font-size:.65rem">' + (u.last_seen||'') + '</span></td></tr>';
+      }).join('')
+    : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">No logged-in tool activity yet</td></tr>';
+
+  // Table C — tools matrix
+  const matrix = d.tools_matrix || [];
+  $('tbl-tools-matrix').innerHTML = matrix.length
+    ? matrix.map(t => {
+        const barPct = (t.logged_in_pct||0);
+        return '<tr><td class="mono">#' + t.rank + '</td>'
+          + '<td style="font-size:.78rem">' + escHtml(t.label) + ' <span class="pill pill-blue" style="font-size:.6rem">' + escHtml(t.category) + '</span></td>'
+          + '<td class="mono">' + (t.total_runs||0) + '</td>'
+          + '<td class="mono">' + (t.logged_in_runs||0) + '</td>'
+          + '<td class="mono">' + (t.anon_runs||0) + '</td>'
+          + '<td class="mono">' + (t.unique_logged_in||0) + '</td>'
+          + '<td class="mono">' + (t.unique_anon_ips||0) + '</td>'
+          + '<td class="mono">' + (t.returning_users||0) + '</td>'
+          + '<td><div style="display:flex;height:8px;background:var(--surface2);border-radius:99px;overflow:hidden;width:90px"><div style="width:' + barPct + '%;background:var(--blue)"></div><div style="width:' + (100-barPct) + '%;background:var(--orange)"></div></div></td></tr>';
+      }).join('')
+    : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:1.5rem">No tool data yet</td></tr>';
+}
+
+// ── USER DETAIL DRAWER / ACTIONS ──
+window.openUserDetail=async function(id){
+  const ov=$('user-detail-overlay');if(!ov)return;
+  ov.style.display='flex';
+  $('ud-title').textContent='User Detail';
+  $('ud-body').innerHTML='Loading…';
+  const d=await api('/api/admin/users/'+encodeURIComponent(id));
+  if(!d||d.error){$('ud-body').innerHTML='<div style="color:var(--red)">'+(d&&d.error||'Failed to load user')+'</div>';return}
+  window._udDetail=d;
+  renderUserDetail(d);
+};
+window.closeUserDetail=function(){const ov=$('user-detail-overlay');if(ov)ov.style.display='none';window._udDetail=null};
+function renderUserDetail(d){
+  const u=d.user||{}, s=d.subscription||{}, st=d.stats||{}, pays=d.payments||[], evs=d.recent_events||[];
+  $('ud-title').textContent='User Detail — '+(u.email||'');
+  const locked=!!u.is_locked;
+  const status=String(u.login_status||u.status||'').toLowerCase();
+  const paidUsd=Number(u.paid_usd_minor||0);
+  const row=(label,val)=>`<div style="background:var(--surface-alt);border:1px solid var(--outline);border-radius:7px;padding:.45rem .6rem"><div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600">${esc(label)}</div><div style="font-size:.78rem;color:var(--text);word-break:break-word">${val}</div></div>`;
+  let html='';
+  // Profile grid
+  html+=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:.5rem;margin-bottom:1rem">
+    ${row('User ID',esc(u.id))}
+    ${row('Email',esc(u.email||'')+(d.verified_email?' <span class="pill pill-green">verified</span>':' <span class="pill pill-orange">unverified</span>'))}
+    ${row('Name',esc(u.full_name||'—'))}
+    ${row('Role',esc(u.role||'user'))}
+    ${row('Account Status',`<span class="pill ${status==='active'?'pill-green':status==='suspended'?'pill-red':'pill-orange'}">${esc(status)}</span>`)}
+    ${row('Login Lock',locked?`<span class="pill pill-red">Locked (${esc(fmtRemaining(u.lock_remaining_seconds))} left)</span>`:'<span class="pill pill-green">Clear</span>')}
+    ${row('Auth Provider',esc(u.auth_provider||'email'))}
+    ${row('Plan',`${esc(planLabel(u.effective_plan||u.plan))}${u.plan_expired?' <span class="pill pill-orange">expired</span>':''}`)}
+    ${row('Billing Cycle',esc(u.billing_cycle||'—'))}
+    ${row('Plan Expiry',u.plan_expires_at?esc(fmtDate(u.plan_expires_at)):'no expiry')}
+    ${row('Activated',u.plan_activated_at?esc(fmtDate(u.plan_activated_at)):'—')}
+    ${row('Analysis Tokens',esc(u.balance??0)+` <span style="color:var(--muted)">(used ${esc(u.total_consumed??0)})</span>`)}
+    ${row('Docking Credits',esc(u.dock_credit_balance??0))}
+    ${row('Paid (USD)',paidUsd>0?'$'+(paidUsd/100).toFixed(2):'—')}
+    ${row('Joined',esc(fmtDate(u.created_at)))}
+    ${row('Last Active',u.last_active_at?esc(fmtDate(u.last_active_at)):'—')}
+    ${row('Last IP',esc(u.first_login_ip||'—'))}
+    ${row('Pipeline Jobs',esc(st.pipeline_jobs??0)+(st.pipeline_failed?` <span style="color:var(--red)">(${esc(st.pipeline_failed)} failed)</span>`:''))}
+    ${row('Saved Results',esc(st.saved_results??0))}
+  </div>`;
+  // Actions
+  html+=`<div style="display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center">
+    <button type="button" class="btn btn-sm" onclick="closeUserDetail();openSubEdit(${u.id})" style="background:var(--primary);color:#fff">Edit Plan</button>
+    ${locked?`<button type="button" class="btn btn-sm" onclick="udPost('unlock','Temporary login lock removed')" style="background:var(--green);color:#fff">Unlock Login</button>`:''}
+    ${status==='suspended'
+      ?`<button type="button" class="btn btn-sm" onclick="udPost('unblock','Account reactivated')" style="background:var(--green);color:#fff">Reactivate Account</button>`
+      :`<button type="button" class="btn btn-sm" onclick="udPost('block','Account suspended')" style="background:var(--red);color:#fff">Suspend Account</button>`}
+    <button type="button" class="btn btn-sm" onclick="udPost('force-logout','All sessions revoked')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Force Logout</button>
+    <button type="button" class="btn btn-sm" onclick="udPost('resend-verification','Verification email request sent')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Resend Verification</button>
+    <button type="button" class="btn btn-sm" onclick="udPost('send-password-reset','Password reset email request sent')" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Send Password Reset</button>
+    <button type="button" class="btn btn-sm" onclick="udAnonymize()" style="background:var(--surface2);color:var(--red);border:1px solid var(--red)">Anonymize / Delete</button>
+    <span style="display:inline-flex;align-items:center;gap:4px;margin-left:auto">
+      <select class="input" id="ud-role" style="padding:.32rem .5rem;font-size:.72rem">
+        <option value="user" ${String(u.role||'user')==='user'?'selected':''}>user</option>
+        <option value="admin" ${String(u.role||'')==='admin'?'selected':''}>admin</option>
+      </select>
+      <button type="button" class="btn btn-sm" onclick="udChangeRole()" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Set Role</button>
+    </span>
+  </div>`;
+  // Credits form
+  html+=`<div style="background:var(--surface-alt);border:1px solid var(--outline);border-radius:10px;padding:.85rem;margin-bottom:1rem">
+    <div style="font-weight:700;font-size:.8rem;margin-bottom:.5rem">Adjust Credits (audit-logged)</div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:end">
+      <label style="font-size:.68rem;color:var(--muted)">Analysis Δ<br><input class="input" id="ud-analysis-delta" type="number" value="0" style="width:95px;padding:.35rem .5rem;font-size:.78rem"></label>
+      <label style="font-size:.68rem;color:var(--muted)">Docking Δ<br><input class="input" id="ud-docking-delta" type="number" value="0" style="width:95px;padding:.35rem .5rem;font-size:.78rem"></label>
+      <label style="font-size:.68rem;color:var(--muted);flex:1;min-width:200px">Reason (required)<br><input class="input" id="ud-credit-reason" placeholder="e.g. goodwill credit / refund for failed run" style="width:100%;padding:.35rem .5rem;font-size:.78rem"></label>
+      <button type="button" class="btn btn-sm" onclick="udAdjustCredits()" style="background:var(--purple);color:#fff">Apply Adjustment</button>
+    </div>
+    <div style="font-size:.66rem;color:var(--muted);margin-top:.4rem">Negative values deduct credits (rejected if balance would go below zero).</div>
+  </div>`;
+  // Subscription
+  html+=`<div style="margin-bottom:1rem"><div style="font-weight:700;font-size:.8rem;margin-bottom:.4rem">Subscription Row</div>`;
+  if(s&&s.plan_id){
+    html+=`<div class="tbl-wrap"><table><thead><tr><th>Plan ID</th><th>Active</th><th>Monthly Quota</th><th>Dock Quota</th><th>Used</th><th>Started</th><th>Expires</th><th>Auto Renew</th></tr></thead><tbody><tr><td class="mono">${esc(s.plan_id)}</td><td>${s.is_active?'<span class="pill pill-green">active</span>':'<span class="pill pill-red">inactive</span>'}</td><td>${esc(s.monthly_quota??0)}</td><td>${esc(s.dock_monthly_quota??0)}</td><td>${esc(s.quota_used??0)} / ${esc(s.dock_quota_used??0)}</td><td style="font-size:.7rem">${esc((s.started_at||'—').replace('T',' ').split('.')[0])}</td><td style="font-size:.7rem">${esc((s.expires_at||'—').replace('T',' ').split('.')[0])}</td><td>${s.auto_renew?'yes':'no'}</td></tr></tbody></table></div>`;
+  } else html+='<div style="color:var(--muted);font-size:.75rem">No subscription row</div>';
+  html+='</div>';
+  // Payments
+  html+=`<div style="margin-bottom:1rem"><div style="font-weight:700;font-size:.8rem;margin-bottom:.4rem">Payment History (${pays.length})</div>`;
+  if(pays.length){
+    html+='<div class="tbl-wrap"><table><thead><tr><th>Order / Payment</th><th>Product</th><th>Amount</th><th>Status</th><th>Initiated</th><th>Captured / Failed</th></tr></thead><tbody>';
+    for(const p of pays){
+      const amt=p.currency==='USD'?'$'+((p.amount_minor||0)/100).toFixed(2):((p.amount_minor||0)/100).toFixed(2)+' '+esc(p.currency||'');
+      const stCls=p.status==='captured'?'pill-green':p.status==='failed'?'pill-red':'pill-orange';
+      html+=`<tr><td><div class="mono" style="font-size:.64rem">${esc(p.order_id||'—')}</div><div class="mono" style="font-size:.6rem;color:var(--muted)">${esc(p.payment_id||'—')}</div></td><td style="font-size:.7rem">${esc(p.product_type||'—')}</td><td class="mono">${amt}</td><td><span class="pill ${stCls}">${esc(p.status||'')}</span></td><td style="font-size:.66rem">${esc((p.initiated_at||'—').replace('T',' ').split('.')[0])}</td><td style="font-size:.66rem">${esc(((p.captured_at||p.failed_at||'—')||'—').replace('T',' ').split('.')[0])}</td></tr>`;
+    }
+    html+='</tbody></table></div>';
+  } else html+='<div style="color:var(--muted);font-size:.75rem">No payments</div>';
+  html+='</div>';
+  // Academic
+  if(d.academic){
+    html+=`<div style="margin-bottom:1rem;font-size:.75rem"><strong>Academic claim:</strong> <span class="pill ${d.academic.status==='approved'?'pill-green':'pill-orange'}">${esc(d.academic.status||'')}</span> ${esc(d.academic.institution||'')} ${d.academic.department?'· '+esc(d.academic.department):''} ${d.academic.tokens_granted?`· ${esc(d.academic.tokens_granted)} tokens`:''}</div>`;
+  }
+  // Recent events
+  html+=`<div><div style="font-weight:700;font-size:.8rem;margin-bottom:.4rem">Recent Events / Audit (${evs.length})</div>`;
+  if(evs.length){
+    html+='<div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Severity</th><th>Module</th><th>Event</th></tr></thead><tbody>';
+    for(const e of evs){
+      const sev=String(e.severity||'INFO').toUpperCase();
+      html+=`<tr><td style="font-size:.66rem" class="mono">${esc((e.created_at||'').replace('T',' ').split('.')[0])}</td><td><span class="pill ${sev==='ERROR'||sev==='CRITICAL'?'pill-red':sev==='WARNING'?'pill-orange':'pill-blue'}">${esc(sev)}</span></td><td style="font-size:.7rem">${esc(e.module||'')}</td><td style="font-size:.72rem">${esc(e.message||'')}</td></tr>`;
+    }
+    html+='</tbody></table></div>';
+  } else html+='<div style="color:var(--muted);font-size:.75rem">No recent events</div>';
+  html+='</div>';
+  $('ud-body').innerHTML=html;
+}
+window.udPost=async function(action,okMsg){
+  const d=window._udDetail;if(!d)return;const u=d.user||{};
+  if((action==='block'||action==='force-logout')&&!confirm('Are you sure you want to '+action.replace('-',' ')+' for '+u.email+'?'))return;
+  const res=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/'+action,'POST',{});
+  if(res&&res.success){
+    adminToast(res.message||okMsg||'Done');
+    await loadUsers();
+    await openUserDetail(u.id);
+  }else adminToast((res&&res.error)||'Action failed',false);
+};
+window.udAnonymize=async function(){
+  const d=window._udDetail;if(!d)return;const u=d.user||{};
+  if(!u.email){adminToast('Missing user email',false);return}
+  const typed=prompt("Anonymise/delete "+u.email+"?\nThis removes PII and revokes all sessions. Type the user's exact email to confirm:");
+  if(typed===null)return;
+  if(typed.trim().toLowerCase()!==String(u.email).toLowerCase()){adminToast('Email confirmation did not match — cancelled',false);return}
+  const reason=prompt('Reason for anonymisation (required, audit-logged):');
+  if(!reason||!reason.trim()){adminToast('Reason is required',false);return}
+  const res=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/anonymize','POST',{confirm_email:typed.trim(),reason:reason.trim()});
+  if(res&&res.success){adminToast(res.message||'Account anonymised');closeUserDetail();await loadUsers();refreshAll()}
+  else adminToast((res&&res.error)||'Anonymisation failed',false);
+};
+window.udChangeRole=async function(){
+  const d=window._udDetail;if(!d)return;const u=d.user||{};
+  const role=$('ud-role')?.value||'user';
+  if(!confirm('Change role for '+u.email+' to '+role+'?'))return;
+  const res=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/role','POST',{role});
+  if(res&&res.success){adminToast(res.message||'Role changed');await loadUsers();await openUserDetail(u.id)}
+  else adminToast((res&&res.error)||'Role change failed',false);
+};
+window.udAdjustCredits=async function(){
+  const d=window._udDetail;if(!d)return;const u=d.user||{};
+  const analysis_delta=parseInt($('ud-analysis-delta')?.value||'0',10)||0;
+  const docking_delta=parseInt($('ud-docking-delta')?.value||'0',10)||0;
+  const reason=($('ud-credit-reason')?.value||'').trim();
+  if(!reason){adminToast('Reason is required for credit adjustments',false);return}
+  if(!analysis_delta&&!docking_delta){adminToast('Enter at least one non-zero delta',false);return}
+  if(!confirm('Apply credit change to '+u.email+'? Analysis '+analysis_delta+', docking '+docking_delta+'.'))return;
+  const res=await api('/api/admin/users/'+encodeURIComponent(u.id)+'/credits','POST',{analysis_delta,docking_delta,reason});
+  if(res&&res.success){adminToast(res.message||'Credits updated');await loadUsers();await openUserDetail(u.id)}
+  else adminToast((res&&res.error)||'Credit adjustment failed',false);
+};
+
 // Bind events
 document.addEventListener('DOMContentLoaded', () => {
   $('l-pass')?.addEventListener('keydown', e => { if(e.key === 'Enter') doLogin() });
@@ -606,8 +1052,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('tab-threats')?.addEventListener('click', () => window.showSection('threats'));
   $('tab-users')?.addEventListener('click', () => window.showSection('users'));
   $('tab-payments')?.addEventListener('click', () => window.showSection('payments'));
+  $('tab-analytics')?.addEventListener('click', () => window.showSection('analytics'));
   $('tab-scanner')?.addEventListener('click', () => window.showSection('scanner'));
   $('tab-errors')?.addEventListener('click', () => window.showSection('errors'));
+  $('tab-logs')?.addEventListener('click', () => window.showSection('logs'));
   $('tab-bans')?.addEventListener('click', () => window.showSection('bans'));
   $('tab-blog')?.addEventListener('click', () => window.showSection('blog'));
   $('tab-promos')?.addEventListener('click', () => window.showSection('promos'));
@@ -617,7 +1065,24 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-gen-promo')?.addEventListener('click', generatePromos);
   $('btn-record-exp')?.addEventListener('click', recordExpense);
   $('sub-edit-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeSubEdit()});
-  document.addEventListener('keydown', e=>{if(e.key==='Escape'){const o=$('sub-edit-overlay');if(o&&o.style.display!=='none')closeSubEdit()}});
+  // New tab controls
+  $('user-search')?.addEventListener('input', renderUsersTable);
+  $('user-filter-plan')?.addEventListener('change', renderUsersTable);
+  $('user-filter-status')?.addEventListener('change', renderUsersTable);
+  $('btn-refresh-errors')?.addEventListener('click', loadErrors);
+  $('err-search')?.addEventListener('input', () => {clearTimeout(window._errSearchT);window._errSearchT=setTimeout(loadErrors,300)});
+  $('err-resolved')?.addEventListener('change', loadErrors);
+  $('err-since')?.addEventListener('change', loadErrors);
+  $('btn-refresh-logs')?.addEventListener('click', loadLogs);
+  $('log-search')?.addEventListener('input', () => {clearTimeout(window._logSearchT);window._logSearchT=setTimeout(loadLogs,300)});
+  $('log-module')?.addEventListener('change', loadLogs);
+  $('log-severity')?.addEventListener('change', loadLogs);
+  $('btn-refresh-payments')?.addEventListener('click', loadPayments);
+  $('btn-reconcile-stuck')?.addEventListener('click', reconcileStuck);
+  $('pay-search')?.addEventListener('input', () => {clearTimeout(window._paySearchT);window._paySearchT=setTimeout(loadPayments,300)});
+  $('pay-status-filter')?.addEventListener('change', loadPayments);
+  $('user-detail-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeUserDetail()});
+  document.addEventListener('keydown', e=>{if(e.key==='Escape'){const o=$('sub-edit-overlay');if(o&&o.style.display!=='none')closeSubEdit();const ud=$('user-detail-overlay');if(ud&&ud.style.display!=='none')closeUserDetail()}});
   
   // Scanner
   $('btn-scan')?.addEventListener('click', runScan);
@@ -632,7 +1097,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const txt=r.text();
     return txt.then(t=>{try{return JSON.parse(t)}catch(e){return null}});
   }).then(d=>{
-    if(d&&d.email){
+    const meUser = d && (d.user || d);
+    const email = meUser && meUser.email;
+    const role = meUser && meUser.role;
+    if(email && role === 'admin'){
       $('loginWrap').style.display='none';
       $('shell').style.display='block';
       ensureSubMeta();

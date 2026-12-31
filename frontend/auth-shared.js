@@ -693,3 +693,29 @@ document.addEventListener('click', function (e) {
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', vlBootNormalizeAuth); }
   else { vlBootNormalizeAuth(); }
 })();
+
+// Pure-browser tools telemetry (origin usage analytics) — debounced per (tool, 15s)
+(function(){
+  var _last = {};
+  function vlTrackTool(toolKey, seqCount){
+    try {
+      if (!toolKey) return;
+      var now = Date.now();
+      if (_last[toolKey] && (now - _last[toolKey]) < 15000) return;
+      _last[toolKey] = now;
+      var payload = { tool_key: toolKey, count: (seqCount && seqCount > 0) ? seqCount : 1 };
+      if (navigator.sendBeacon) {
+        var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        navigator.sendBeacon('/api/usage/track-tool', blob);
+      } else {
+        fetch('/api/usage/track-tool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(payload)
+        }).catch(function(){});
+      }
+    } catch (e) {}
+  }
+  window.vlTrackTool = vlTrackTool;
+})();

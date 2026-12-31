@@ -683,6 +683,45 @@ async function proceedCheckout() {
   }
 }
 
+function redirectSuccess(vd) {
+  var response = window._vlRzpResponse || {};
+  var order = window._vlRzpOrder || {};
+  var q = 'payment_id=' + encodeURIComponent(response.razorpay_payment_id || '') +
+    '&plan=' + encodeURIComponent(vd.plan || order.plan_id || order.tier || CHECKOUT_DATA.tier) +
+    '&amount=' + (Number(order.amount || 0) / 100) +
+    '&billing=' + encodeURIComponent(vd.billing || order.billing || CHECKOUT_DATA.billing || 'monthly');
+  if (order.autopay && order.subscription_id) q += '&subscription_id=' + encodeURIComponent(response.razorpay_subscription_id || order.subscription_id) + '&autopay=1';
+  else q += '&order_id=' + encodeURIComponent(response.razorpay_order_id || '');
+  window.location.href = '/payment-success.html?' + q;
+}
+
+async function reconcileUnconfirmedPayment(order, response, vd) {
+  var last = null;
+  for (var i = 0; i < 4; i++) {
+    if (i > 0) await new Promise(function (r) { setTimeout(r, 1000); });
+    try {
+      var rr = await fetch(API + '/payments/reconcile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ order_id: response.razorpay_order_id, payment_id: response.razorpay_payment_id })
+      });
+      var rc = await rr.json();
+      if (rr.ok && rc.success) {
+        redirectSuccess(rc);
+        return;
+      }
+      last = rc;
+      if (rc && (rc.status === 'failed' || rc.status === 'error')) break;
+    } catch (e) { last = { status: 'error', message: 'Network error while confirming payment.' }; }
+  }
+  var pending = !last || last.status === 'pending' || last.status === 'error';
+  var reason = (last && last.message) || (vd && (vd.error || vd.message)) || 'Payment verification failed';
+  window.location.href = '/payment-failed.html?reason=' + encodeURIComponent(reason)
+    + '&order_id=' + encodeURIComponent(response.razorpay_order_id || '')
+    + '&payment_id=' + encodeURIComponent(response.razorpay_payment_id || '')
+    + (pending ? '&pending=1' : '');
+}
+
 async function openRazorpayCheckout(order) {
   try { await loadRazorpaySdk(); showLoading(false); }
   catch (e) { showLoading(false); alert('Payment system unavailable.'); return; }
@@ -695,6 +734,8 @@ async function openRazorpayCheckout(order) {
     prefill: order.prefill || undefined,
     config: { display: { blocks: { card: { name: 'Pay by Card', instruments: [{method: 'card'}] } }, sequence: ['block.card'], preferences: { show_default_blocks: true } } },
     handler: async function(response) {
+      window._vlRzpResponse = response;
+      window._vlRzpOrder = order;
       try {
         var verifyUrl = isSub ? '/payments/verify-subscription' : '/payments/verify-payment';
         var verifyBody = isSub ? {
@@ -713,17 +754,16 @@ async function openRazorpayCheckout(order) {
         });
         var vd = await vr.json();
         if (vr.ok && vd.success) {
-          var q = 'payment_id=' + encodeURIComponent(response.razorpay_payment_id) +
-            '&plan=' + encodeURIComponent(vd.plan || order.plan_id || order.tier || CHECKOUT_DATA.tier) +
-            '&amount=' + (Number(order.amount || 0) / 100) +
-            '&billing=' + encodeURIComponent(vd.billing || order.billing || CHECKOUT_DATA.billing || 'monthly');
-          if (isSub) q += '&subscription_id=' + encodeURIComponent(response.razorpay_subscription_id || order.subscription_id) + '&autopay=1';
-          else q += '&order_id=' + encodeURIComponent(response.razorpay_order_id || '');
-          window.location.href = '/payment-success.html?' + q;
+          redirectSuccess(vd);
+        } else if (!isSub) {
+          await reconcileUnconfirmedPayment(order, response, vd);
         } else {
           window.location.href = '/payment-failed.html?reason=' + encodeURIComponent(vd.error || 'Verification failed');
         }
-      } catch (e) { window.location.href = '/payment-failed.html?reason=' + encodeURIComponent('Network error'); }
+      } catch (e) {
+        if (!isSub) { await reconcileUnconfirmedPayment(order, response, { error: 'Network error' }); }
+        else { window.location.href = '/payment-failed.html?reason=' + encodeURIComponent('Network error'); }
+      }
     },
     modal: { ondismiss: function() { showLoading(false); } }
   };

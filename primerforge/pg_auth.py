@@ -229,7 +229,7 @@ def verify_refresh_token(token: str) -> dict | None:
             return None
         if _is_blacklisted(token):
             return None
-        return {"user_id": data["user_id"], "pwh": data.get("pwh")}
+        return {"user_id": data["user_id"], "pwh": data.get("pwh"), "iat": data.get("iat", 0)}
     except Exception:
         return None
 
@@ -241,7 +241,7 @@ def refresh_access_token(refresh_token: str) -> dict | None:
         return None
     user_id = data["user_id"]
     user = fetch_one(
-        "SELECT id, email, role, password_hash FROM users WHERE id = %s AND status = 'active'",
+        "SELECT id, email, role, password_hash, tokens_valid_after FROM users WHERE id = %s AND status = 'active'",
         (user_id,),
     )
     if not user:
@@ -251,6 +251,11 @@ def refresh_access_token(refresh_token: str) -> dict | None:
     # from surviving a password reset.
     if not data.get("pwh") or data["pwh"] != _pw_fingerprint(user.get("password_hash") or ""):
         return None
+    try:
+        if float(user.get("tokens_valid_after") or 0) > float(data.get("iat") or 0):
+            return None
+    except (TypeError, ValueError):
+        pass
     token = create_token(user["email"], user["role"], user_id, user.get("password_hash") or "")
     return {
         "token": token,
@@ -290,7 +295,7 @@ def verify_token(token: str) -> dict:
         user_id = data.get("user_id")
         if user_id is not None:
             user = fetch_one(
-                "SELECT id, email, role, status, password_hash FROM users WHERE id = %s",
+                "SELECT id, email, role, status, password_hash, tokens_valid_after FROM users WHERE id = %s",
                 (user_id,),
             )
             if not user:
@@ -301,6 +306,11 @@ def verify_token(token: str) -> dict:
             pwh = data.get("pwh")
             if pwh and pwh != _pw_fingerprint(user.get("password_hash") or ""):
                 return None
+            try:
+                if float(user.get("tokens_valid_after") or 0) > float(data.get("iat") or 0):
+                    return None
+            except (TypeError, ValueError):
+                pass
             return {
                 "email": user.get("email") or data["email"],
                 "role": user.get("role") or data["role"],
@@ -344,13 +354,31 @@ def invalidate_token(token: str):
             _prune_blacklist()
 
 
-def invalidate_user_sessions(user_id: int):
-    """Blacklist all known active access tokens for a user (password change/reset)."""
+def revoke_user_sessions(user_id: int) -> int:
+    """Force-logout a user across all workers.
+
+    Sets users.tokens_valid_after = now (verify_token/refresh_access_token reject
+    tokens issued before the cutoff) and also blacklists every token known in
+    this process's session store. Returns count of locally-known tokens evicted.
+    """
+    now = time.time()
+    try:
+        execute("UPDATE users SET tokens_valid_after = %s WHERE id = %s", (now, user_id))
+    except Exception as e:
+        logger.warning("Failed to set session revocation cutoff for user_id=%s: %s", user_id, e)
+    count = 0
     with _SESSION_LOCK:
         sessions = _USER_SESSIONS.pop(user_id, [])
         for tok in sessions:
             _TOKEN_BLACKLIST.add(tok)
             _persist_blacklist_token(tok)
+            count += 1
+    return count
+
+
+def invalidate_user_sessions(user_id: int) -> int:
+    """Invalidate every session for a user (password change/reset paths)."""
+    return revoke_user_sessions(user_id)
 
 
 def _persist_blacklist_token(token: str):
@@ -520,9 +548,12 @@ def send_verification_email(email: str, verification_token: str) -> bool:
 </body></html>"""
 
     import time as _time
+    from . import mail_log as _mail
 
     # ── Method 1: Brevo API (preferred) ──
     brevo_key = os.environ.get("BREVO_API_KEY", "")
+    last_status = None
+    last_body = ""
     if brevo_key:
         for attempt in range(3):
             try:
@@ -545,7 +576,10 @@ def send_verification_email(email: str, verification_token: str) -> bool:
                 )
                 if resp.status_code in (200, 201):
                     logger.info("Brevo: verification email SENT to %s (status=%d)", email, resp.status_code)
+                    _mail.record("verify_email", email, resp.status_code, ok=True, attempts=attempt + 1)
                     return True
+                last_status = resp.status_code
+                last_body = resp.text
                 logger.warning("Brevo: attempt %d failed — status=%d: %s", attempt + 1, resp.status_code, resp.text[:300])
                 if resp.status_code == 401:
                     logger.error("Brevo: API key is invalid or expired — check BREVO_API_KEY")
@@ -557,11 +591,15 @@ def send_verification_email(email: str, verification_token: str) -> bool:
                     _time.sleep(2 ** attempt)  # Exponential backoff: 1s, 2s
             except Exception as e:
                 logger.warning("Brevo: attempt %d exception for %s: %s", attempt + 1, email, e)
+                last_status = None
+                last_body = "exception: %s" % e
                 if attempt < 2:
                     _time.sleep(2 ** attempt)
         logger.error("Brevo: all 3 attempts failed for %s", email)
+        _mail.record("verify_email", email, last_status, ok=False, error=last_body, attempts=3)
     else:
         logger.warning("Brevo: BREVO_API_KEY not set — skipping Brevo")
+        _mail.record("verify_email", email, None, ok=False, error="BREVO_API_KEY not set — Brevo skipped")
 
     # ── Method 2: SMTP fallback ──
     smtp_host = os.environ.get("SMTP_HOST")

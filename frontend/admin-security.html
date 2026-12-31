@@ -1,10 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'">
-<link rel="preload" href="/assets/fonts/montserrat-normal-400-latin.woff2" as="font" type="font/woff2" crossorigin>
-
 <!-- Consent Mode default (dataLayer) -->
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -36,6 +32,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 })(window,document,'script','dataLayer','GTM-KRP5LLPR');</script>
 <!-- End Google Tag Manager -->
 
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VigyanLLM — Admin Command Center</title>
   <link rel="stylesheet" href="/design-tokens.css">
@@ -58,15 +55,17 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta name="description" content="VigyanLLM admin dashboard for system monitoring, user management, security controls, and debugging.">
 <link rel="canonical" href="https://www.vigyanllm.in/admin-security">
 <meta name="robots" content="noindex, nofollow">
-  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Open+Sans:wght@400;500;600;700&family=Source+Serif+4:wght@400;500&display=swap" rel="stylesheet">
 <style>
 
-    html { overflow-x: clip; }
+    html { overflow-x: hidden; }
 
-:root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--font-h:'Montserrat',sans-serif;--font-b:'Montserrat',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
+:root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{background:var(--surface);color:var(--text);font-family:var(--font-b);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{background:var(--surface);color:var(--text);font-family:var(--font-b);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{text-decoration:none;color:inherit}
 img{max-width:100%}
 
@@ -164,137 +163,72 @@ select.input{cursor:pointer;appearance:auto}
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vigyanllm.in"}, {"@type": "ListItem", "position": 2, "name": "Admin Command Center", "item": "https://www.vigyanllm.in/admin-security"}]}</script>
 <script src="/cookie-banner.js" defer></script>
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "VigyanLLM",
-  "applicationCategory": "BioinformaticsApplication",
-  "operatingSystem": "Linux, Web",
-  "description": "Sovereign biomedical AI platform for primer design, BLAST, MSA, and genomic analysis with no third-party LLM APIs in the pipeline.",
-  "url": "https://vigyanllm.in",
-  "author": {
-    "@type": "Organization",
-    "name": "VigyanLLM Private Limited",
-    "url": "https://vigyanllm.in"
-  },
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  }
-}
-</script>
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "VigyanLLM \u2014 Admin Command Center",
-  "speakable": {
-    "@type": "SpeakableSpecification",
-    "cssSelector": [
-      "h1",
-      "h2",
-      ".lead",
-      ".section-tag"
-    ]
-  }
-}
-</script>
 </head>
 <body>
 <div id="vl-header"><!--vl-header-bake-start--><a href="#main-content" class="skip-link">Skip to content</a><header>
 <nav aria-label="Main navigation">
-
-<!-- ═══ TOP BAR: logo + search + language + mail + sign-up ═══ -->
-<div class="nav-top-bar">
-  <div class="nav-top-inner">
-    <a href="/" class="nav-brand">
-      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="130" height="90" style="width:auto;object-fit:contain" decoding="async">
-    </a>
-    <div class="nav-top-right">
-      <div class="nav-search-wrap">
-        <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
-        <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-        <div class="nav-search-results" id="navSearchResults"></div>
-      </div>
-      <div class="nav-lang-wrap">
-        <button type="button" class="nav-lang-btn" aria-haspopup="true" aria-expanded="false" data-toggle-lang>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>EN</span>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div class="lang-dropdown" id="langDropdown">
-          <a href="#" class="lang-option active" data-select-lang="EN">English</a>
-        </div>
-      </div>
-      <a href="mailto:contact@vigyanllm.in" class="nav-mail-btn" aria-label="Email us" title="Email us">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
-      </a>
-      <div class="nav-btns" id="navBtns">
-        <button type="button" class="btn-nav-outline" data-open-auth>Sign in</button>
-        <button type="button" class="btn-nav-fill" data-open-register>Sign up</button>
-      </div>
-      <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
-        <span></span><span></span><span></span>
-      </button>
-    
-      <p class="nav-update-note">We're updating the website, so you may experience some changes during the upgrade.</p>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ BOTTOM BAR: centered nav links on dark background ═══ -->
-<div class="nav-bottom-bar">
-  <div class="nav-bottom-inner">
+<div class="nav-inner">
+  <a href="/" class="nav-brand">
+    <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="150" height="36" style="height:36px;width:auto;object-fit:contain" loading="lazy">
+    <span>VigyanLLM</span>
+  </a>
   <div class="nav-links">
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products &#9662;</span>
-      <div class="drop-menu dm-panel dm-products" style="--dm-cols:4">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Primer &amp; PCR</p><a href="/primer">Primer Design</a><a href="/pcr-analysis">PCR Analysis</a><a href="/pcr-product-calculator">PCR Product Calculator</a><a href="/tm-calculator">Tm Calculator</a><a href="/gc-calculator">GC Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Sequence Analysis</p><a href="/search">Sequence Search</a><a href="/blast">BLAST</a><a href="/msa">Multiple Sequence Alignment</a><a href="/dna-to-rna">DNA &#8594; RNA</a><a href="/reverse-complement">Reverse Complement</a><a href="/dna-to-protein">DNA &#8594; Protein</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Genome Engineering</p><a href="/crispr-analysis">CRISPR Analysis</a><a href="/restriction-enzyme-finder">Restriction Enzyme Finder</a><a href="/cloning-simulator">Cloning Simulator</a></div><div class="dm-group"><p class="dm-h">Lab &amp; Stats</p><a href="/biostatistics-calculator">Biostatistics Calculator</a><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Structural Biology</p><a href="/docking">Molecular Docking</a><a href="/protein-quality">Protein Quality</a><a href="/interactions">Interactions</a><a href="/binding-site">Binding Site</a><a href="/regenerate">Regenerate</a><a href="/dna-3d">3D DNA Viewer</a></div></div></div><div class="dm-foot"><a href="/hub/bioinformatics-tools">Browse the full tool index <span aria-hidden="true">&#8594;</span></a></div>
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products ▾</span>
+      <div class="drop-menu">
+        <a href="/primer">Primer Design</a>
+        <a href="/search">Sequence Search</a>
+        <a href="/blast">BLAST</a>
+        <a href="/msa">MSA</a>
+        <a href="/pcr-analysis">PCR Analysis</a>
+        <a href="/crispr-analysis">CRISPR Analysis <span style="font-size:var(--font-xs);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:var(--radius-pill);line-height:1.3">Coming Soon</span></a>
+        <a href="/tm-calculator">Tm Calculator</a>
+        <a href="/gc-calculator">GC Calculator</a>
+        <a href="/docking">Molecular Docking</a>
+        <a href="/protein-quality">Protein Quality</a>
+        <a href="/interactions">Interactions</a>
+        <a href="/binding-site">Binding Site</a>
+        <a href="/regenerate">Regenerate</a>
+        <a href="/dna-3d">3D DNA Viewer</a>
+        <a href="/dna-to-rna" style="display:flex;align-items:center;gap:6px">DNA → RNA Converter</a>
+        <a href="/reverse-complement" style="display:flex;align-items:center;gap:6px">Reverse Complement <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
+        <a href="/dna-to-protein" style="display:flex;align-items:center;gap:6px">DNA → Protein <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
+        <a href="/pcr-product-calculator" style="display:flex;align-items:center;gap:6px">PCR Product Calc <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
+        <a href="/restriction-enzyme-finder" style="display:flex;align-items:center;gap:6px">Restriction Enzyme Finder <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
+        <a href="/cloning-simulator" style="display:flex;align-items:center;gap:6px">Cloning Simulator <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
+        <a href="/biostatistics-calculator" style="display:flex;align-items:center;gap:6px">Biostatistics Calculator <span style="font-size:9px;font-weight:700;color:#fff;background:#16A34A;padding:2px 7px;border-radius:var(--radius-pill);line-height:1.4">Free</span></a>
       </div>
     </div>
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services &#9662;</span>
-      <div class="drop-menu dm-panel dm-services" style="--dm-cols:2">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Work with us</p><a href="/custom-pipeline-development">Custom Pipeline Development</a><a href="/support">Scoping &amp; Support</a><a href="mailto:contact@vigyanllm.in">Talk to our team</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Solutions by domain</p><a href="/solutions/primer-pcr-design">Primer &amp; PCR Design</a><a href="/solutions/sequence-analysis">Sequence Analysis</a><a href="/solutions/genome-engineering">Genome Engineering</a><a href="/solutions/structural-biology">Structural Biology</a></div></div></div>
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services ▾</span>
+      <div class="drop-menu">
+        <a href="/custom-pipeline-development">Customised Pipeline</a>
       </div>
     </div>
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pharma &amp; Lab &#9662;</span>
-      <div class="drop-menu dm-panel dm-pharma" style="--dm-cols:2">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Calculators</p><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a><a href="/pharma-calculators">Pharma Calculators</a><a href="/biostatistics-calculator">Biostatistics Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Explore</p><a href="/hub/drug-discovery">Drug Discovery Hub</a><a href="/hub/bioinformatics-tools">Bioinformatics Tools Hub</a></div></div></div>
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pharma &amp; Lab ▾</span>
+      <div class="drop-menu">
+        <a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a>
+        <a href="/pharma-calculators">Pharma Calculators</a>
       </div>
     </div>
-    <div class="drop-wrap" id="dmLatestWrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Learning &#9662;</span>
-      <div class="drop-menu dm-panel dm-learning" style="--dm-cols:2">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Learn</p><a href="/primer-design">Primer Design Guide</a><a href="/learning-vigyanllm">Learning Hub</a><a href="/glossary">Glossary</a><a href="/validation">Validation Benchmark</a><a href="/faq">FAQ</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Latest from the blog</p><div class="dm-latest" id="dmLatestBlog"><a href="/blog/vigyanllm-explained">VigyanLLM Explained: A Quick Overview for Molecular Biology Researchers</a><a href="/blog/biostatistics-calculator-guide">Biostatistics Calculator Guide: 20+ Tests in Your Browser</a><a href="/blog/best-free-primer-design-tool-2026">Best Free Primer Design Tool 2026</a></div><a class="dm-more" href="/blog">All posts <span aria-hidden="true">&#8594;</span></a></div></div></div>
-      </div>
-    </div>
-    <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Partnership &#9662;</span>
-      <div class="drop-menu dm-panel dm-partner dm-right" style="--dm-cols:1">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Partner with us</p><a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Academic Partnership</a><a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a><a href="mailto:partnerships@vigyanllm.in">Verified Partner</a><a href="/support">Contact &amp; Support</a></div></div></div>
-      </div>
-    </div>
-    <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pricing &#9662;</span>
-      <div class="drop-menu dm-panel dm-pricing dm-right" style="--dm-cols:2">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Plans</p><a href="/pricing">Plans &amp; Pricing</a><a href="/trial">Free Trial</a><a href="/docking">Docking Credits</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Help</p><a href="/support">Billing &amp; Support</a><a href="/faq">FAQ</a></div></div></div>
-      </div>
-    </div>
-    <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Developer &#9662;</span>
-      <div class="drop-menu dm-panel dm-developer dm-right" style="--dm-cols:2">
-        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Build</p><a href="/developer">API Overview</a><a href="/developer-webhooks">Webhooks</a><a href="/platform">Platform</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Trust</p><a href="/architecture">Architecture</a><a href="/security">Security &amp; Data Handling</a></div></div></div>
-      </div>
-    </div>
+    <a href="/learning-vigyanllm">Learning</a>
+    <a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Partnership</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/developer">Developer</a>
   </div>
+  <div class="nav-right">
+    <div class="nav-search-wrap">
+      <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
+      <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+      <div class="nav-search-results" id="navSearchResults"></div>
+    </div>
+    <div class="nav-btns" id="navBtns">
+      <button type="button" class="btn-nav-outline" onclick="openAuthModal()">Sign in</button>
+      <button type="button" class="btn-nav-fill" onclick="openAuthModal()">Get started</button>
+    </div>
     <div class="nav-profile" id="navProfile" style="display:none">
-      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" data-toggle-user-menu>
+      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserMenu()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span class="nav-avatar-letter" id="navAvatarLetter"></span>
       </div>
@@ -333,14 +267,17 @@ select.input{cursor:pointer;appearance:auto}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           Upgrade to Pro
         </a>
-        <div class="ud-item logout" role="button" tabindex="0" data-logout>
+        <div class="ud-item logout" role="button" tabindex="0" onclick="logout()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           Logout
         </div>
       </div>
     </div>
   </div>
-  </div><!-- /nav-bottom-bar -->
+    </div>
+  <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+    <span></span><span></span><span></span>
+  </button>
 <div class="mobile-menu" id="mobile-menu">
   <div class="mm-user" id="mmUser" style="display:none;padding:12px 16px;background:rgba(255,255,255,.05);border-radius:12px;margin-bottom:12px">
     <div style="display:flex;align-items:center;gap:10px">
@@ -357,7 +294,7 @@ select.input{cursor:pointer;appearance:auto}
     <a href="/blast" aria-label="BLAST (menu)">BLAST</a>
     <a href="/msa" aria-label="MSA (menu)">MSA</a>
     <a href="/pcr-analysis" aria-label="PCR Analysis (menu)">PCR Analysis</a>
-    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis</a>
+    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis <span style="font-size:var(--font-xs);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:var(--radius-pill);line-height:1.3">Coming Soon</span></a>
     <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
     <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
     <a href="/docking" aria-label="Molecular Docking (menu)">Molecular Docking</a>
@@ -388,55 +325,14 @@ select.input{cursor:pointer;appearance:auto}
     <a href="/developer" aria-label="Developer API (menu)">Developer</a>
     <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
   </div>
-  <a href="#" data-mobile-search class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
-  <a href="#" class="mm-cta" data-open-auth>Sign in</a>
+  <a href="#" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})};return false" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
+  <a href="#" class="mm-cta" onclick="openAuthModal();return false">Sign in</a>
 </div>
 </nav>
-
-<script>
-(function () {
-  var loaded = false;
-  function esc(s) {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function load() {
-    if (loaded) return;
-    loaded = true;
-    var box = document.getElementById('dmLatestBlog');
-    if (!box || !window.fetch || !window.DOMParser) return;
-    fetch('/blog/rss.xml', { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.text() : ''; })
-      .then(function (t) {
-        if (!t) return;
-        var doc = new DOMParser().parseFromString(t, 'application/xml');
-        var items = [].slice.call(doc.querySelectorAll('item')).slice(0, 3);
-        var html = items.map(function (it) {
-          var ti = it.querySelector('title'), li = it.querySelector('link');
-          if (!ti || !li) return '';
-          var href = (li.textContent || '').trim().replace(/^https?:\/\/[^\/]+/, '');
-          if (href.charAt(0) !== '/') return '';
-          return '<a href="' + esc(href) + '">' + esc((ti.textContent || '').trim()) + '</a>';
-        }).join('');
-        if (html) box.innerHTML = html;
-      })
-      .catch(function () {});
-  }
-  var wrap = document.getElementById('dmLatestWrap');
-  if (wrap) {
-    wrap.addEventListener('pointerenter', load, { once: true });
-    wrap.addEventListener('focusin', load, { once: true });
-  }
-})();
-</script>
-<script src="/devtools-guard.js" defer></script>
 </header><!--vl-header-bake-end--></div>
-<main>
-
-
-
 
 <a href="#main-content" class="skip-link">Skip to content</a>
-
+<main id="main-content">
 
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KRP5LLPR"
@@ -463,7 +359,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="stats" id="stats-row">
     <div class="stat"><div class="stat-label">Uptime</div><div class="stat-val green" id="s-uptime">—</div><div class="stat-sub">Server runtime</div></div>
     <div class="stat"><div class="stat-label">Total Users</div><div class="stat-val" id="s-users">—</div><div class="stat-sub">Registered accounts</div></div>
-    <div class="stat"><div class="stat-label">Active Users</div><div class="stat-val green" id="s-active">—</div><div class="stat-sub">Signed in · last 30 days</div></div>
     <div class="stat"><div class="stat-label">Total Revenue</div><div class="stat-val green" id="s-revenue">—</div><div class="stat-sub">Razorpay payments received</div></div>
     <div class="stat"><div class="stat-label">Total Cost</div><div class="stat-val orange" id="s-cogs">—</div><div class="stat-sub">Pipeline infrastructure cost</div></div>
     <div class="stat"><div class="stat-label">Gross Margin</div><div class="stat-val cyan" id="s-margin">—</div><div class="stat-sub">Revenue - COGS</div></div>
@@ -503,9 +398,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="actions">
     <button type="button" class="btn active" id="tab-threats">🚨 Threats</button>
     <button type="button" class="btn" id="tab-users">👥 Users</button>
-    <button type="button" class="btn" id="tab-payments">💳 Payments &amp; Subscriptions</button>
+    <button type="button" class="btn" id="tab-payments">💳 Payments</button>
+    <button type="button" class="btn" id="tab-analytics">📊 Usage</button>
     <button type="button" class="btn" id="tab-scanner">🔍 Scanner</button>
     <button type="button" class="btn" id="tab-errors">🐛 Errors</button>
+    <button type="button" class="btn" id="tab-logs">📜 Logs</button>
     <button type="button" class="btn" id="tab-bans">🚫 IP Bans</button>
     <button type="button" class="btn" id="tab-blog">📝 Blog</button>
     <button type="button" class="btn" id="tab-promos">🎟️ Promos</button>
@@ -524,29 +421,122 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="section" id="sec-users" style="display:none">
     <div class="section-hdr">
       <div class="section-title">All Users</div>
-      <div style="font-size:.72rem;color:var(--muted)">Edit any user's plan &amp; expiry · remove temporary login locks from the Actions column</div>
+      <div style="font-size:.72rem;color:var(--muted)">Search · View details · Edit plan · adjust credits · manage access</div>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Status</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens</th><th>Paid (₹)</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="tbl-users"><tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">Loading users...</td></tr></tbody></table></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="user-search" placeholder="Search email / name / promo…" style="min-width:220px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="user-filter-plan" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All plans</option>
+        <option value="free">Free</option>
+        <option value="trial">Trial</option>
+        <option value="pro">Pro</option>
+        <option value="lab">Lab</option>
+        <option value="enterprise">Enterprise</option>
+      </select>
+      <select class="input" id="user-filter-status" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All status</option>
+        <option value="active">Active</option>
+        <option value="locked">Locked</option>
+        <option value="suspended">Suspended</option>
+        <option value="pending">Pending</option>
+      </select>
+      <span id="user-count-label" style="font-size:.75rem;color:var(--muted)"></span>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Plan</th><th>Status</th><th>Activated</th><th>Promo Used</th><th>Academic</th><th>Tokens / Dock</th><th>Paid</th><th>Infra Cost (₹)</th><th>Profit</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="tbl-users"><tr><td colspan="13" style="text-align:center;color:var(--muted);padding:2rem">Loading users...</td></tr></tbody></table></div>
   </div>
 
-  <!-- PAYMENTS & SUBSCRIPTIONS -->
+  <!-- PAYMENTS -->
   <div class="section" id="sec-payments" style="display:none">
-    <div class="stats" style="margin-bottom:1.5rem">
-      <div class="stat"><div class="stat-label">Total Subscriptions</div><div class="stat-val" id="pay-sub-total">—</div></div>
-      <div class="stat"><div class="stat-label">Active Subscriptions</div><div class="stat-val green" id="pay-sub-active">—</div></div>
-      <div class="stat"><div class="stat-label">Autopay Active</div><div class="stat-val cyan" id="pay-sub-autopay">—</div></div>
-      <div class="stat"><div class="stat-label">Payments Recorded</div><div class="stat-val" id="pay-total">—</div></div>
-    </div>
     <div class="section-hdr">
-      <div class="section-title">Subscriptions &amp; Autopay</div>
-      <div style="font-size:.72rem;color:var(--muted)">Plan cycle, mandate status, next charge and expiry — all paid plans use Razorpay autopay</div>
+      <div class="section-title">💳 Payments &amp; Webhook Reconciliation</div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm" id="btn-reconcile-stuck" style="background:var(--orange);color:#fff">Reconcile Stuck</button>
+        <button type="button" class="btn btn-sm" id="btn-refresh-payments" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+      </div>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>User</th><th>Plan</th><th>Cycle</th><th>Status</th><th>Autopay</th><th>Next charge</th><th>Expires</th><th>Last renewed</th><th>Razorpay Sub ID</th></tr></thead><tbody id="tbl-subscriptions"><tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem">Loading subscriptions...</td></tr></tbody></table></div>
-    <div class="section-hdr" style="margin-top:1.5rem">
-      <div class="section-title">Payments</div>
-      <div style="font-size:.72rem;color:var(--muted)">Subscription charges, renewals and top-ups</div>
+    <div class="stats" style="margin-bottom:1rem">
+      <div class="stat"><div class="stat-label">Captured Revenue</div><div class="stat-val green" id="pay-rev">—</div><div class="stat-sub" id="pay-captured-count">—</div></div>
+      <div class="stat"><div class="stat-label">Pending</div><div class="stat-val orange" id="pay-pending">—</div><div class="stat-sub" id="pay-stuck">—</div></div>
+      <div class="stat"><div class="stat-label">Failed</div><div class="stat-val red" id="pay-failed">—</div><div class="stat-sub">Card failed / abandoned</div></div>
+      <div class="stat"><div class="stat-label">Webhooks 24h</div><div class="stat-val" id="pay-webhooks">—</div><div class="stat-sub" id="pay-last-webhook">Last: —</div></div>
+      <div class="stat"><div class="stat-label">Invalid Signatures 24h</div><div class="stat-val red" id="pay-bad-sig">—</div><div class="stat-sub">Untrusted webhook attempts</div></div>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>Date</th><th>User</th><th>Product</th><th>Amount</th><th>Status</th><th>Order / Subscription</th><th>Payment ID</th><th>Cycle</th></tr></thead><tbody id="tbl-payments-list"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Loading payments...</td></tr></tbody></table></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="pay-search" placeholder="Order / payment ID / email / product…" style="min-width:240px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="pay-status-filter" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All statuses</option>
+        <option value="stuck">Stuck pending</option>
+        <option value="initiated">Initiated</option>
+        <option value="authorized">Authorized</option>
+        <option value="captured">Captured</option>
+        <option value="failed">Failed</option>
+        <option value="refunded">Refunded</option>
+      </select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Order / Payment</th><th>User</th><th>Product</th><th>Amount</th><th>Status</th><th>Created</th><th>Age</th><th>Actions</th></tr></thead><tbody id="tbl-payments"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">Loading payments...</td></tr></tbody></table></div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Recent Razorpay Webhooks</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>Signature</th><th>Order</th><th>Notes</th><th>Payload</th><th>Action</th></tr></thead><tbody id="tbl-webhooks"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">Loading webhooks...</td></tr></tbody></table></div>
+  </div>
+
+  <!-- USAGE & BEHAVIOR ANALYTICS -->
+  <div class="section" id="sec-analytics" style="display:none">
+    <div class="section-hdr">
+      <div class="section-title">📊 Tool Usage &amp; User Behavior</div>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <div style="display:flex;gap:2px;background:var(--surface2);border-radius:8px;padding:3px">
+          <button type="button" class="btn btn-sm analytics-period active" data-period="7" onclick="setAnalyticsPeriod(7)">7d</button>
+          <button type="button" class="btn btn-sm analytics-period" data-period="30" onclick="setAnalyticsPeriod(30)">30d</button>
+          <button type="button" class="btn btn-sm analytics-period" data-period="90" onclick="setAnalyticsPeriod(90)">90d</button>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="exportAnalyticsCsv()" style="background:var(--primary);color:#fff">⬇ CSV</button>
+      </div>
+    </div>
+
+    <!-- KPI STRIP -->
+    <div class="stats" style="margin-bottom:1.25rem">
+      <div class="stat"><div class="stat-label">Today · Users</div><div class="stat-val" id="ua-today-users">—</div><div class="stat-sub">—</div></div>
+      <div class="stat"><div class="stat-label">Weekly · Users</div><div class="stat-val" id="ua-week-users">—</div><div class="stat-sub">—</div></div>
+      <div class="stat"><div class="stat-label">Monthly · Users</div><div class="stat-val" id="ua-month-users">—</div><div class="stat-sub">—</div></div>
+      <div class="stat"><div class="stat-label">Stickiness</div><div class="stat-val cyan" id="ua-stickiness">—</div><div class="stat-sub">—</div></div>
+      <div class="stat"><div class="stat-label">Top Tool (30d)</div><div class="stat-val green" id="ua-top-tool">—</div><div class="stat-sub">—</div></div>
+      <div class="stat"><div class="stat-label">Returning Guest IPs</div><div class="stat-val orange" id="ua-return-ip">—</div><div class="stat-sub">—</div></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="charts">
+      <div class="chart-card" style="grid-column:span 2">
+        <div class="chart-title"><span class="dot" style="background:var(--blue)"></span>Daily Active Users (signed-in + guests)</div>
+        <div class="bar-chart" id="chart-daily" style="overflow-x:auto;flex-wrap:nowrap"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="dot" style="background:var(--purple)"></span>Tool Performance Leaderboard</div>
+        <div id="chart-tools" style="max-height:220px;overflow-y:auto"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="dot" style="background:var(--orange)"></span>Runs by Segment</div>
+        <div class="donut-wrap" id="donut-runs"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="dot" style="background:var(--blue)"></span>Identities by Type</div>
+        <div class="donut-wrap" id="donut-identities"></div>
+      </div>
+      <div class="chart-card" style="grid-column:span 2">
+        <div class="chart-title"><span class="dot" style="background:var(--cyan)"></span>User Return Frequency (last 30 days)</div>
+        <div class="bar-chart" id="chart-cohort"></div>
+      </div>
+    </div>
+
+    <!-- RETURNING ANONYMOUS IPs -->
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">🔥 Returning Anonymous IPs <span style="font-size:.7rem;color:var(--muted);font-weight:400">(unregistered users by IP · last 30 days)</span></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>IP</th><th>Status</th><th>Active Days</th><th>Streak</th><th>Total Runs</th><th>Today</th><th>Favorite Tools</th><th>First → Last Seen</th><th>Linked Account</th></tr></thead><tbody id="tbl-anon-ips"></tbody></table></div>
+
+    <!-- LOGGED-IN USERS -->
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">👤 Logged-in User Behavior <span style="font-size:.7rem;color:var(--muted);font-weight:400">(last 30 days)</span></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Plan</th><th>Active Days</th><th>Today</th><th>7d</th><th>30d</th><th>Tool Breakdown</th><th>Last Activity</th></tr></thead><tbody id="tbl-active-users"></tbody></table></div>
+
+    <!-- TOOL MATRIX -->
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">🧰 Tool-by-Tool Performance Matrix</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Tool</th><th>Total</th><th>Signed-in</th><th>Guest</th><th>Unique Users</th><th>Unique IPs</th><th>Returning</th><th>Split</th></tr></thead><tbody id="tbl-tools-matrix"></tbody></table></div>
   </div>
 
   <!-- SCANNER -->
@@ -561,8 +551,54 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <!-- ERRORS -->
   <div class="section" id="sec-errors" style="display:none">
-    <div class="section-hdr"><div class="section-title">Application Errors</div></div>
+    <div class="section-hdr">
+      <div class="section-title">Application Error Center</div>
+      <button type="button" class="btn btn-sm" id="btn-refresh-errors" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+    </div>
+    <div id="err-stats" style="font-size:.78rem;color:var(--muted);margin-bottom:.8rem"></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="err-search" placeholder="Search message / path / request ID / user…" style="min-width:260px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="err-resolved" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All errors</option>
+        <option value="false">Unresolved</option>
+        <option value="true">Resolved</option>
+      </select>
+      <select class="input" id="err-since" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All time</option>
+        <option value="1">Last 1h</option>
+        <option value="24">Last 24h</option>
+        <option value="168">Last 7d</option>
+      </select>
+    </div>
     <div id="error-list" style="font-size:.8rem">No errors</div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Slow Requests</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Request ID</th><th>Method / Path</th><th>Duration</th><th>User / IP</th></tr></thead><tbody id="tbl-slow"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1rem">No slow requests</td></tr></tbody></table></div>
+  </div>
+
+  <!-- SYSTEM LOGS -->
+  <div class="section" id="sec-logs" style="display:none">
+    <div class="section-hdr">
+      <div class="section-title">📜 System Events &amp; Admin Audit Log</div>
+      <button type="button" class="btn btn-sm" id="btn-refresh-logs" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">↻ Refresh</button>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
+      <input class="input" id="log-search" placeholder="Search message / context…" style="min-width:240px;padding:.45rem .65rem;font-size:.8rem">
+      <select class="input" id="log-module" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All modules</option>
+        <option value="user_action">User / Admin actions</option>
+        <option value="payments">Payments</option>
+      </select>
+      <select class="input" id="log-severity" style="padding:.45rem .65rem;font-size:.8rem">
+        <option value="">All severities</option>
+        <option value="INFO">INFO</option>
+        <option value="WARNING">WARNING</option>
+        <option value="ERROR">ERROR</option>
+        <option value="CRITICAL">CRITICAL</option>
+      </select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Severity</th><th>Module</th><th>Message / Audit Detail</th><th>Context</th></tr></thead><tbody id="tbl-logs"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem">Loading logs...</td></tr></tbody></table></div>
+    <div class="section-hdr" style="margin-top:1.5rem"><div class="section-title">Pipeline / Docking / Screening Jobs</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Type</th><th>Job / Campaign</th><th>User</th><th>Status</th><th>Created</th><th>Error / Detail</th><th>Action</th></tr></thead><tbody id="tbl-jobs"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">Loading jobs...</td></tr></tbody></table></div>
   </div>
 
   <!-- BANS -->
@@ -579,8 +615,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="section-hdr">
       <div class="section-title">📝 Blog Posts</div>
       <div>
-        <a href="/cms-editor?type=blog" target="_blank" class="btn btn-sm" style="background:var(--primary);color:#fff;text-decoration:none;display:inline-block" rel="noopener">+ New Post</a>
-        <a href="/cms-admin?type=blog" target="_blank" class="btn btn-sm" style="background:var(--surface2);color:var(--text);text-decoration:none;display:inline-block;border:1px solid var(--border)" rel="noopener">Manage All</a>
+        <a href="/cms-editor?type=blog" target="_blank" class="btn btn-sm" style="background:var(--primary);color:#fff;text-decoration:none;display:inline-block">+ New Post</a>
+        <a href="/cms-admin?type=blog" target="_blank" class="btn btn-sm" style="background:var(--surface2);color:var(--text);text-decoration:none;display:inline-block;border:1px solid var(--border)">Manage All</a>
       </div>
     </div>
     <div id="blog-list" style="font-size:.8rem;color:var(--muted)">Loading blog posts...</div>
@@ -609,15 +645,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-prefix">Prefix</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Prefix</label>
           <input class="input" id="promo-prefix" placeholder="IITB" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-count">Count</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Count</label>
           <input class="input" id="promo-count" type="number" value="10" min="1" max="500" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-days">Trial Days</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Trial Days</label>
           <input class="input" id="promo-days" type="number" value="30" min="1" max="365" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
@@ -628,15 +664,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-daily">Daily Analyses</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Daily Analyses</label>
           <input class="input" id="promo-daily" type="number" value="50" min="1" max="500" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-batch">Batch Max</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Batch Max</label>
           <input class="input" id="promo-batch" type="number" value="20" min="1" max="100" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-price">Price (¢/mo after trial, 999 = $9.99)</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Price (¢/mo after trial, 999 = $9.99)</label>
           <input class="input" id="promo-price" type="number" value="999" min="0" max="99999" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
@@ -646,7 +682,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-maxuses">Max Uses per Code</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Max Uses per Code</label>
           <input class="input" id="promo-maxuses" type="number" value="1" min="1" max="10000" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
@@ -657,11 +693,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-discount-pct">Checkout Discount %</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Checkout Discount %</label>
           <input class="input" id="promo-discount-pct" type="number" value="0" min="0" max="50" placeholder="0 = trial only" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="promo-expires">Expiry (optional)</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Expiry (optional)</label>
           <input class="input" id="promo-expires" type="date" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
       </div>
@@ -779,19 +815,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
         </div>
         <div style="grid-column:span 2">
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="exp-desc">Description</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Description</label>
           <input class="input" id="exp-desc" placeholder="e.g. Razorpay monthly fee, domain renewal" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="exp-amount">Amount (₹)</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Amount (₹)</label>
           <input class="input" id="exp-amount" type="number" step="0.01" min="0" placeholder="0.00" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="exp-promo">Promo Code (optional)</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">Promo Code (optional)</label>
           <input class="input" id="exp-promo" placeholder="IITB-ABC123" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
         <div>
-          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)" for="exp-email">User Email (optional)</label>
+          <label style="display:block;font-size:.75rem;font-weight:600;margin-bottom:4px;color:var(--text2)">User Email (optional)</label>
           <input class="input" id="exp-email" placeholder="user@univ.ac.in" style="width:100%;margin:0;padding:.5rem .7rem;font-size:.85rem">
         </div>
       </div>
@@ -808,9 +844,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 </div>
 </div>
-
-<script src="admin-app.js"></script>
-<!-- Auth Modal -->
 
 <!-- SUBSCRIPTION EDIT MODAL (global, usable from Users tab) -->
 <div id="sub-edit-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1100;align-items:center;justify-content:center">
@@ -855,8 +888,21 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
   </div>
 </div>
+<!-- USER DETAIL MODAL -->
+<div id="user-detail-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1150;align-items:center;justify-content:center">
+  <div id="user-detail-card" style="background:var(--surface);border:1px solid var(--outline);border-radius:14px;padding:1.5rem;width:min(920px,96vw);max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem">
+      <div id="ud-title" style="font-weight:800;font-size:1rem">User Detail</div>
+      <button type="button" class="btn btn-sm" onclick="closeUserDetail()" aria-label="Close" style="background:none;border:none;cursor:pointer;font-size:1rem">✕</button>
+    </div>
+    <div id="ud-body" style="font-size:.8rem;color:var(--text2)">Loading…</div>
+  </div>
+</div>
+
 <div id="admin-toast" style="display:none;position:fixed;right:18px;bottom:18px;z-index:1300;background:#0F172A;color:#fff;padding:.75rem 1rem;border-radius:10px;font-size:.8rem;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.25)"></div>
 
+<script src="admin-app.js"></script>
+<!-- Auth Modal -->
 <div class="auth-overlay" id="auth-overlay" onclick="if(event.target===this)closeAuthModal()">
   <div class="auth-modal" id="authModal">
     <button type="button" class="close-btn" onclick="closeAuthModal()">&times;</button>
@@ -888,27 +934,26 @@ function closeAuthModal(){document.getElementById('auth-overlay').classList.remo
 function toggleAuthMode(){AUTH_MODE=AUTH_MODE==='login'?'register':'login';var t=document.getElementById('authTitle'),s=document.getElementById('authSub'),b=document.getElementById('authSubmit'),n=document.getElementById('nameField'),tg=document.getElementById('authToggle');if(AUTH_MODE==='register'){t.textContent='Create account';s.textContent='Join VigyanLLM — free for Indian academic institutions';b.textContent='Create account';n.style.display='block';tg.innerHTML="Already have an account? <a onclick=\"toggleAuthMode()\">Sign in</a>"}else{t.textContent='Sign in';s.textContent='Access your VigyanLLM account';b.textContent='Sign in';n.style.display='none';tg.innerHTML="Don't have an account? <a onclick=\"toggleAuthMode()\">Register</a>"}document.getElementById('authError').style.display='none'}
 async function handleAuth(e){e.preventDefault();var err=document.getElementById('authError');err.style.display='none';var email=document.getElementById('authEmail').value;var pass=document.getElementById('authPass').value;if(pass.length<12||!/[A-Z]/.test(pass)||!/[a-z]/.test(pass)||!/[0-9]/.test(pass)||!/[^A-Za-z0-9]/.test(pass)){err.textContent='Password must be 12+ chars with an uppercase letter, a lowercase letter, a digit & a special character.';err.style.display='block';return false}try{var api=window.VIGYAN_BACKEND_URL||'/api';var ep=AUTH_MODE==='login'?'/auth/login':'/auth/register';var body={email:email,password:pass};if(AUTH_MODE==='register'){body.name=document.getElementById('authName').value||'User';body.consent_accepted=true}var r=await fetch(api+ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});var d=await r.json();if(!r.ok){err.textContent=d.error||'Authentication failed';err.style.display='block';return false}if(d.requires_verification){err.textContent=d.message||'Account created! Check your email to verify.';err.style.display='block';return false}closeAuthModal();window.location.reload()}catch(a){err.textContent='Network error. Please try again.';err.style.display='block'}return false}
 </script>
-
+</main>
 
 <script defer src="/search-index.js"></script>
 <script defer src="/auth-shared.js"></script>
 
-</main>
 <div id="vl-footer"><!--vl-footer-bake-start--><footer>
 
 <div class="footer-grid">
   <div class="footer-col">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:56px;width:auto;object-fit:contain" width="482" height="334" decoding="async">
-      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:rgba(255,255,255,.6)">VigyanLLM</span>
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:36px;width:auto;object-fit:contain" loading="lazy">
+      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:#fff">VigyanLLM</span>
     </div>
-    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.45);line-height:1.6">A sovereign biomedical AI and bioinformatics platform.<br>Built in India. For the world.</p>
-    <a href="mailto:contact@vigyanllm.in" style="color:rgba(255,255,255,.5);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
+    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.60);line-height:1.6">Sovereign Healthcare &amp; Life Sciences AI.<br>Built in India. For the world.</p>
+    <a href="mailto:contact@vigyanllm.in" style="color:var(--saffron-light,#ff8a7a);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
     <div class="footer-social">
       <a href="https://github.com/vigyanllm" rel="me" aria-label="GitHub"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg></a>
       <a href="https://www.linkedin.com/company/vigyanllm/" rel="me" aria-label="LinkedIn"><svg aria-hidden="true" fill="#0077B5" viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
       <a href="https://www.facebook.com/vigyanllm" rel="me" aria-label="Facebook"><svg aria-hidden="true" fill="#1877F2" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
-      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
+      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#FF0000" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
     </div>
   </div>
   <div class="footer-col">
@@ -918,7 +963,7 @@ async function handleAuth(e){e.preventDefault();var err=document.getElementById(
     <a href="/blast">BLAST</a>
     <a href="/msa">MSA</a>
     <a href="/pcr-analysis">PCR Analysis</a>
-    <a href="/crispr-analysis">CRISPR</a>
+    <a href="/crispr-analysis">CRISPR <span style="font-size:var(--font-xs);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:var(--radius-pill);line-height:1.3">Coming Soon</span></a>
     <a href="/docking">Docking</a>
     <a href="/biostatistics-calculator">Biostatistics</a>
     <a href="/antibiotic-stock-calculator">Antibiotic Stocks</a>

@@ -14,6 +14,18 @@ var SITE_INDEX = [
   { t:'DNA to Protein', d:'Free DNA to protein translation tool — convert nucleotide sequence to amino acids', u:'dna-to-protein.html', c:'Tools' },
   { t:'PCR Product Calculator', d:'Free PCR product size calculator — amplicon length, melting temp and GC content', u:'pcr-product-calculator.html', c:'Tools' },
   { t:'Restriction Enzyme Finder', d:'Free restriction enzyme finder — maps cut sites, sticky/blunt ends and fragment sizes', u:'restriction-enzyme-finder.html', c:'Tools' },
+  { t:'Docking', d:'Run consensus molecular docking (Vina + GNINA)', u:'docking.html', c:'Tools' },
+
+  { t:'Antibiotic Stock Calculator', d:'Dilution math for antibiotic working stocks — volume of stock and solvent needed', u:'antibiotic-stock-calculator.html', c:'Tools' },
+  { t:'Pharma Calculators', d:'Hub for pharma and lab calculators: stocks, PK/PD, dose response and assays', u:'pharma-calculators.html', c:'Tools' },
+  { t:'Antibiotic Synergy (FIC) Calculator', d:'Checkerboard FIC index — classify synergy, additivity, indifference or antagonism', u:'antibiotic-synergy-calculator.html', c:'Tools' },
+  { t:'Time-Kill Kinetics Calculator', d:'Log10 CFU/mL kill-kinetics rates and bactericidal activity from time-kill assays', u:'time-kill-kinetics-calculator.html', c:'Tools' },
+  { t:'Mutant Prevention Concentration', d:'MPC and mutant selection window from MIC and MPC measurements', u:'mutant-prevention-concentration-calculator.html', c:'Tools' },
+  { t:'PK/PD Index Calculator', d:'%T>MIC, AUC/MIC and Cmax/MIC indices with pathogen-based efficacy thresholds', u:'pk-pd-index-calculator.html', c:'Tools' },
+  { t:'Dose Response Calculator', d:'IC50/EC50 from dose-response data via four-parameter logistic regression', u:'dose-response-calculator.html', c:'Tools' },
+  { t:'Arrhenius Calculator', d:'Rate constants and Q10 temperature coefficients from activation energy', u:'arrhenius-calculator.html', c:'Tools' },
+  { t:'Plasma Protein Binding Calculator', d:'Free vs bound drug fraction from total concentration and binding constants', u:'plasma-protein-binding-calculator.html', c:'Tools' },
+  { t:'Osmolarity Calculator', d:'Solution osmolarity and tonicity contributions from solute concentrations', u:'osmolarity-calculator.html', c:'Tools' },
 
   { t:'Platform Overview', d:'Sovereign biomedical AI platform', u:'platform.html', c:'Platform' },
   { t:'Architecture', d:'Multi-agent AI architecture', u:'architecture.html', c:'Platform' },
@@ -38,8 +50,10 @@ var SITE_INDEX = [
   { t:'Glossary – Sequencing', d:'DNA sequencing terminology', u:'Learning-vigyanllm.html#category-sequencing', c:'Learning' },
   { t:'Primer Design Best Practices', d:'Guide to designing effective primers', u:'primer-design-best-practices.html', c:'Learning' },
   { t:'qPCR Primer Design', d:'Primer design for quantitative PCR', u:'qpcr-primer-design.html', c:'Learning' },
+  { t:'qPCR Data Analyzer', d:'Analyze qPCR runs: amplification curves, melt peaks, standard curves, expression', u:'qpcr-analyzer.html', c:'Tools' },
   { t:'Primer3 Alternative', d:'Alternative to Primer3 software', u:'primer3-alternative.html', c:'Learning' },
   { t:'Molecular Docking Guide', d:'Guide to molecular docking workflows', u:'molecular-docking-guide.html', c:'Learning' },
+  { t:'Sanger Sequencing: Method, Reads & Primer Design', d:'Chain-termination method, read quality, and M13 primer analysis', u:'sanger-sequencing.html', c:'Learning' },
 
   { t:'Academic Partnership', d:'Academic access and collaboration program', u:'https://forms.gle/63vdQQ1Ka6WF3ZJg7', c:'Company' },
   { t:'FAQ', d:'Frequently asked questions', u:'faq.html', c:'Company' },
@@ -50,6 +64,7 @@ var SITE_INDEX = [
   { t:'Refund Policy', d:'Refund and cancellation policy', u:'refund.html', c:'Company' },
   { t:'Security', d:'Security practices and compliance', u:'security.html', c:'Company' },
   { t:'Biomedical AI Platform', d:'Healthcare and life sciences AI', u:'biomedical-ai-platform.html', c:'Company' },
+  { t:'Custom Pipeline Development', d:'Tailored bioinformatics pipelines built to your protocol', u:'custom-pipeline-development.html', c:'Company' },
 
   { t:'Blog Home', d:'VigyanLLM blog — articles and updates', u:'blog/index.html', c:'Blog' },
   { t:'Primer Design Complete Guide', d:'Comprehensive guide to primer design', u:'blog/primer-design-complete-guide.html', c:'Blog' },
@@ -71,8 +86,11 @@ var SITE_INDEX = [
   { t:'RT-PCR Complete Guide', d:'Complete guide to RT-PCR principles, protocol, and applications', u:'blog/rt-pcr-complete-guide.html', c:'Blog' },
 
   { t:'Validated Primer Design Report', d:'View validated primer design results', u:'validated-primer-design-report.html', c:'Reports' },
+  { t:'Validation Benchmark', d:'Published primer sets reproduced by the engine', u:'validation.html', c:'Reports' },
   { t:'Validated Primer Design', d:'Validated primer design output', u:'validated-primer-design.html', c:'Reports' },
   { t:'Sitemap', d:'Complete site directory', u:'sitemap.html', c:'Company' },
+  { t:'Pricing & Plans', d:'Free, Pro and Lab plans — design runs and docking credits', u:'pricing.html', c:'Company' },
+  { t:'Support', d:'Help center and contact support', u:'support.html', c:'Company' },
 ];
 
 // ── Nav Search Handler ──

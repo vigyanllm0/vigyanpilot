@@ -34,6 +34,7 @@ import math
 import os
 import re
 import time
+from functools import wraps
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -826,10 +827,17 @@ def create_app() -> Flask:
         if isinstance(e, HTTPException):
             logger.warning("HTTP %s %s %s: %s", e.code, request.method, request.path, e.name)
             return jsonify({"error": e.name or "Error", "code": str(e.code)}), e.code
-        logger.error("Unhandled Exception: %s: %s", type(e).__name__, e, exc_info=True)
+        request_id = ""
+        try:
+            from primerforge.debugger import capture_unhandled_error
+            request_id = capture_unhandled_error(e, status_code=500)
+        except Exception as _dbg_exc:
+            logger.debug("Could not record error in debugger: %s", _dbg_exc)
+        logger.error("Unhandled Exception [%s]: %s: %s", request_id, type(e).__name__, e, exc_info=True)
         return jsonify({
             "error": "Internal server error",
-            "code": "500"
+            "code": "500",
+            "request_id": request_id,
         }), 500
 
     # ── Security Hardening ────────────────────────────────────────────────
@@ -855,7 +863,7 @@ def create_app() -> Flask:
     from primerforge.security import init_admin_rbac
     init_admin_rbac(app)
     init_threat_detection(app)
-    init_debugger(app)
+    init_debugger(app, persist_db=bool(os.environ.get("DATABASE_URL")))
     init_file_scanner(app)
 
     from primerforge.csrf import init_csrf
@@ -887,7 +895,7 @@ def create_app() -> Flask:
             require_auth,
         )
         from primerforge.pg_auth_routes import auth_bp
-        from primerforge.pg_payment_routes import payment_bp
+        from primerforge.pg_payment_routes import payment_bp, start_background_reconciler
         init_db()
         # The SQLite side stays in service even in PG mode — shared helpers
         # (auth.check_daily_usage → get_user_plan, cookie-consent inserts,
@@ -905,6 +913,10 @@ def create_app() -> Flask:
         app.teardown_appcontext(close_db)
         app.register_blueprint(auth_bp)
         app.register_blueprint(payment_bp)
+
+        # Register tool-usage analytics (admin dashboard + track-tool beacon)
+        from primerforge.usage_analytics import usage_analytics_bp
+        app.register_blueprint(usage_analytics_bp)
 
         # Register pipeline engine blueprint
         from primerforge.engine.pipeline_routes import pipeline_bp
@@ -932,6 +944,10 @@ def create_app() -> Flask:
             """PostgreSQL: consume token + record cost (called after pipeline run)."""
             pass  # Token already consumed before run; cost recorded after
 
+        try:
+            start_background_reconciler()
+        except Exception as e:
+            logger.warning("Payment background reconciler failed to start: %s", e)
         logger.info("Database: PostgreSQL (production mode)")
     else:
         from primerforge.auth import (
@@ -949,6 +965,11 @@ def create_app() -> Flask:
         init_db()
         app.teardown_appcontext(close_db)
         app.register_blueprint(auth_bp)
+
+        # Register tool-usage analytics (admin dashboard + track-tool beacon)
+        from primerforge.usage_analytics import usage_analytics_bp
+        app.register_blueprint(usage_analytics_bp)
+
         try:
             from primerforge.payment_routes import payment_bp
             app.register_blueprint(payment_bp)
@@ -1023,6 +1044,8 @@ def create_app() -> Flask:
 
     def _admin_only():
         """Guard for internal/admin-only endpoints (no open access)."""
+        if getattr(g, "_queue_worker_ok", False):
+            return None
         user = get_current_user()
         if not user:
             return err("Authentication required.", "AUTH_REQUIRED", 401)
@@ -1051,6 +1074,15 @@ def create_app() -> Flask:
 
     def _can_access_msa_job(job):
         return _can_access_owned((job or {}).get("owner"))
+
+    def _track_tool(tool_key, user=None, seq_count=1):
+        """Record one tool run for the admin analytics ledger. Never raises —
+        analytics must not break or slow down a tool result."""
+        try:
+            from primerforge.usage_analytics import record_tool_event
+            record_tool_event(tool_key, user=user, sequences_count=seq_count)
+        except Exception:
+            logger.debug("tool-usage analytics write failed", exc_info=True)
 
     # Route-level rate limiter (flask-limiter instance or None in dev).
     # Admins bypass every limit via security.admin_rate_exempt().
@@ -1313,6 +1345,9 @@ def create_app() -> Flask:
                     try: record_daily_usage(user["email"], "primer", 1)
                     except: pass
                     log_action(user["email"], "pipeline_run", f"24-step dev pipeline, {duration_ms}ms")
+
+                if status == "completed":
+                    _track_tool("primer_auto", user, 1)
 
                 return jsonify({
                     "job_id": job_id,
@@ -1834,6 +1869,8 @@ def create_app() -> Flask:
                 from .auth import record_anon_usage
             record_anon_usage(1)
 
+        _track_tool("primer_auto", None if is_anon else user, max(1, len(normalised)))
+
         return jsonify({
             # ── Rigid schema (as specified) ───────────────────────────────
             "pipeline_status": pipeline_envelope["pipeline_status"],
@@ -1860,6 +1897,7 @@ def create_app() -> Flask:
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
         data = request.get_json(silent=True) or {}
+        user = get_current_user()
         forward = data.get("forward", "").strip()
         reverse = data.get("reverse", "").strip()
         if not forward:
@@ -1914,6 +1952,7 @@ def create_app() -> Flask:
                          "specificity_pass": None, "specificity_note": "N/A"}
             pipeline_pf = _pipeline_pass_fail(fwd_out, rev_out or fwd_out, pair_meta,
                                                 template_seq=data.get("template") or "") if rev_out else None
+            _track_tool("primer_manual", user, 1)
             return jsonify({
                 "forward": fwd_out,
                 "reverse": rev_out,
@@ -2300,6 +2339,7 @@ def create_app() -> Flask:
                 record_anon_usage(n_seqs)
             else:
                 _record_usage(user, "blast", n_seqs)
+            _track_tool("blast", None if is_anon else user, n_seqs)
             return jsonify({"results": results, "errors": errors, "total": len(results), "failed": len(errors)}), 200
 
         clean = query_sequence.upper().replace(" ", "").replace("\n", "")
@@ -2319,6 +2359,7 @@ def create_app() -> Flask:
                 record_anon_usage(1)
             else:
                 _record_usage(user, "blast", 1)
+            _track_tool("blast", None if is_anon else user, 1)
             return jsonify(result), 200
         except Exception as exc:
             logger.error("BLAST error: %s", exc, exc_info=True)
@@ -2773,6 +2814,7 @@ def create_app() -> Flask:
                         record_anon_usage(n)
                     else:
                         _record_usage_for_route(user, "msa", n)
+                    _track_tool("msa", None if is_anon else user, n)
                     return jsonify({
                         "job_id": job_id,
                         "total_sequences": n,
@@ -2795,6 +2837,7 @@ def create_app() -> Flask:
                 record_anon_usage(n)
             else:
                 _record_usage_for_route(user, "msa", n)
+            _track_tool("msa", None if is_anon else user, n)
             return jsonify(viewer), 200
         except Exception as exc:
             logger.error("MSA error: %s", exc, exc_info=True)
@@ -2830,6 +2873,7 @@ def create_app() -> Flask:
             record_anon_usage(n)
         else:
             _record_usage_for_route(user, "msa", n)
+        _track_tool("msa", None if is_anon else user, n)
 
         return jsonify({
             "job_id": job_id,
@@ -3176,6 +3220,8 @@ def create_app() -> Flask:
                                            credit_cost=consensus_credit_cost or 1)
             if settled is not None:
                 return settled
+
+            _track_tool("docking_consensus", user, len(ligand_smiles_list))
 
             return jsonify({"job_id": job_id, "status": "queued"}), 202
         except Exception as e:
@@ -4074,6 +4120,8 @@ def create_app() -> Flask:
                 "credits_refunded": 0,
             })
 
+            _track_tool("virtual_screening", user, n_ligands)
+
             # Spawn detached screening worker (fire-and-forget)
             spawn_err = _spawn_screening_worker(campaign_id)
             if spawn_err:
@@ -4471,8 +4519,35 @@ def create_app() -> Flask:
     # ════════════════════════════════════════════════════════════════════
     # Persistent Job Queue
     # ════════════════════════════════════════════════════════════════════
+    # These are operational/worker routes (legacy external-worker queue) that
+    # were previously unauthenticated — anyone could enqueue/claim/fail/recover
+    # arbitrary jobs (queue-flood DoS + reading another job's `data`). They are
+    # now admin-only; a future worker must authenticate as an admin or use a
+    # dedicated worker credential.
+
+    def _queue_admin_only(f):
+        @wraps(f)
+        def _guard(*args, **kwargs):
+            # Worker shared-secret gate (deny-by-default). When QUEUE_WORKER_TOKEN
+            # is set, a matching X-Queue-Token header authenticates a worker;
+            # an admin session also passes. Token unset + no admin -> 403 (the
+            # deployed default). Read at request time so workers can be rotated
+            # without a restart.
+            import hmac
+            token = os.environ.get("QUEUE_WORKER_TOKEN", "")
+            if token:
+                supplied = request.headers.get("X-Queue-Token", "")
+                if supplied and hmac.compare_digest(supplied, token):
+                    g._queue_worker_ok = True
+                    return f(*args, **kwargs)
+            u = get_current_user()
+            if not u or u.get("role") != "admin":
+                return jsonify({"error": "Admin access required", "code": "FORBIDDEN"}), 403
+            return f(*args, **kwargs)
+        return _guard
 
     @app.route("/api/primer/docking/queue/enqueue", methods=["POST"])
+    @_queue_admin_only
     def queue_enqueue():
         _deny = _admin_only()
         if _deny:
@@ -4493,6 +4568,7 @@ def create_app() -> Flask:
         return jsonify({"job_id": job_id, "status": "pending", "priority": priority_name}), 201
 
     @app.route("/api/primer/docking/queue/claim", methods=["POST"])
+    @_queue_admin_only
     def queue_claim():
         _deny = _admin_only()
         if _deny:
@@ -4518,6 +4594,7 @@ def create_app() -> Flask:
         }), 200
 
     @app.route("/api/primer/docking/queue/complete", methods=["POST"])
+    @_queue_admin_only
     def queue_complete():
         _deny = _admin_only()
         if _deny:
@@ -4538,6 +4615,7 @@ def create_app() -> Flask:
         return jsonify({"job_id": job_id, "status": "complete"}), 200
 
     @app.route("/api/primer/docking/queue/fail", methods=["POST"])
+    @_queue_admin_only
     def queue_fail():
         _deny = _admin_only()
         if _deny:
@@ -4559,6 +4637,7 @@ def create_app() -> Flask:
         return jsonify({"job_id": job_id, "status": "failed", "retried": retry}), 200
 
     @app.route("/api/primer/docking/queue/stats", methods=["GET"])
+    @_queue_admin_only
     def queue_stats():
         _deny = _admin_only()
         if _deny:
@@ -4572,6 +4651,7 @@ def create_app() -> Flask:
         return jsonify(stats), 200
 
     @app.route("/api/primer/docking/queue/recover", methods=["POST"])
+    @_queue_admin_only
     def queue_recover():
         _deny = _admin_only()
         if _deny:
@@ -4585,6 +4665,7 @@ def create_app() -> Flask:
         return jsonify({"released": released, "message": f"Released {released} stale jobs"}), 200
 
     @app.route("/api/primer/docking/queue/cleanup", methods=["POST"])
+    @_queue_admin_only
     def queue_cleanup():
         _deny = _admin_only()
         if _deny:

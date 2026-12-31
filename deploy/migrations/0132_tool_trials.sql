@@ -9,6 +9,6 @@ CREATE TABLE IF NOT EXISTS tool_trials (
     tool TEXT NOT NULL,
     used INTEGER NOT NULL DEFAULT 0,
     last_used_at DOUBLE PRECISION,
-    created_at DOUBLE PRECISION DEFAULT now(),
+    created_at DOUBLE PRECISION DEFAULT (EXTRACT(EPOCH FROM now())),
     PRIMARY KEY (identity, tool)
 );

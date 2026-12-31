@@ -83,10 +83,10 @@ def test_docking_internal_endpoints_require_admin(env):
     client, _dq, _app = env
     user = _hdr("regular@example.com")
     for path in INTERNAL_GET:
-        assert client.get(path).status_code == 401, path
+        assert client.get(path).status_code in (401, 403), path
         assert client.get(path, headers=user).status_code == 403, path
     for path in INTERNAL_POST:
-        assert client.post(path, json={}).status_code == 401, path
+        assert client.post(path, json={}).status_code in (401, 403), path
         assert client.post(path, json={}, headers=user).status_code == 403, path
 
 

@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Free qPCR Analyzer — Amplification, Melt & Standard Curves Online</title>
+<meta name="description" content="Analyze qPCR runs in your browser. Upload any instrument export — CSV/TSV, Excel .xlsx/.xls, RDML, CFX. Amplification, melt & standard curves. Free, no login, data never leaves your browser.">
+<meta property="og:image" content="https://www.vigyanllm.in/assets/og-qpcr-analyzer.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.vigyanllm.in/assets/og-qpcr-analyzer.png">
+<link rel="stylesheet" href="/frontend/design-tokens.css">
+<style>
+  :root { --navy: #0f172a; --teal: #0d9488; }
+  body { font-family: 'Open Sans', sans-serif; margin: 0; background: #f8fafc; color: #1e293b; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 20px; overflow-x: hidden; }
+  @media (max-width: 768px) { .container { padding: 12px; } .plate-grid { overflow-x: auto; } }
+  .hero { background: linear-gradient(135deg, #0f172a, #1e3a5f); color: white; padding: 40px 20px; text-align: center; }
+  .hero h1 { font-size: 2.2rem; margin: 0 0 8px; }
+  .hero p { opacity: 0.85; max-width: 700px; margin: 0 auto; }
+  .upload-zone { border: 2px dashed #94a3b8; border-radius: 12px; padding: 40px; text-align: center; margin: 20px 0; cursor: pointer; background: white; }
+  .upload-zone:hover { border-color: #0d9488; background: #f0fdfa; }
+  .upload-zone.dragover { border-color: #0d9488; background: #f0fdfa; }
+  .tabs { display: flex; gap: 4px; margin: 20px 0 0; border-bottom: 2px solid #e2e8f0; }
+  .tab { padding: 10px 20px; cursor: pointer; border: none; background: none; font-size: 14px; color: #64748b; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+  .tab.active { color: #0d9488; border-bottom-color: #0d9488; font-weight: 600; }
+  .tab-content { display: none; padding: 20px 0; }
+  .tab-content.active { display: block; }
+  .chart-container { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin: 16px 0; }
+  canvas { width: 100%; height: 400px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .controls button, .controls select, .controls input { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 13px; }
+  .controls button { background: #0d9488; color: white; border: none; cursor: pointer; }
+  .controls button:hover { background: #0b7a6f; }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .data-table th, .data-table td { padding: 8px; border: 1px solid #e2e8f0; text-align: left; }
+  .data-table th { background: #f1f5f9; font-weight: 600; }
+  .data-table tr:hover { background: #f8fafc; }
+  .plate-grid { display: grid; gap: 2px; margin: 16px 0; }
+  .plate-cell { width: 28px; height: 28px; border-radius: 3px; border: 1px solid #cbd5e1; cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center; }
+  .info-bar { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin: 16px 0; font-size: 14px; }
+  .qc-flag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin: 2px; }
+  .demo-btn { font-size: 12px; margin: 2px 4px 0 0; padding: 3px 9px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; color: #334155; }
+  .demo-btn:hover { border-color: #0d9488; color: #0d9488; }
+  .qc-flag.warning { background: #fef3c7; color: #92400e; }
+  .qc-flag.strong { background: #fee2e2; color: #991b1b; }
+  .qc-flag.info { background: #dbeafe; color: #1e40af; }
+  .research-banner { background: #fef9c3; border: 1px solid #fde68a; padding: 8px 16px; text-align: center; font-size: 13px; color: #854d0e; }
+  @media (max-width: 768px) { .hero h1 { font-size: 1.5rem; } canvas { height: 300px; } }
+  @media print {
+    body { background: white; }
+    .hero, .upload-zone, .tabs, .controls, .research-banner { display: none !important; }
+    .tab-content { display: block !important; page-break-before: always; }
+    .chart-container { page-break-inside: avoid; box-shadow: none; border: 1px solid #e2e8f0; }
+    canvas { max-height: 300px; }
+    .info-bar { background: #f8fafc; border: 1px solid #e2e8f0; }
+    #mainContent { display: block !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="research-banner">Research use only. Not for clinical diagnostic decisions.</div>
+
+<div class="hero">
+  <h1>qPCR Data Analyzer</h1>
+  <p>Upload your run file. Get amplification curves, melt peaks, standard curves, and expression analysis. Free. No login. Your data never leaves your browser.</p>
+</div>
+
+<div class="container">
+  <div class="upload-zone" id="uploadZone">
+    <p style="font-size:1.2rem;margin:0 0 8px;">Drop your qPCR file here</p>
+    <p style="color:#64748b;margin:0;">Any instrument export: CSV/TSV/TXT (any delimiter or encoding) · Excel .xlsx &amp; .xls · RDML 1.2 · Bio-Rad CFX · OnePCR · RapiCycler · Rotor-Gene</p>
+    <p style="color:#94a3b8;font-size:12px;margin:8px 0 0;">Or click to browse · Or paste data below</p>
+  </div>
+  <input type="file" id="fileInput" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;" accept="*/*">
+
+  <textarea id="pasteArea" rows="4" style="width:100%;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-family:monospace;font-size:12px;" placeholder="Paste tabular data here (Well, Sample, Target, Channel, Cq, ...)"></textarea>
+  <div class="controls" style="margin:8px 0;">
+    <button id="parseBtn">Parse Data</button>
+    <button id="clearBtn" style="background:#64748b;">Clear</button>
+    <button id="saveViewBtn" style="background:#7c3aed;">Save View</button>
+    <button id="loadViewBtn" style="background:#7c3aed;">Load View</button>
+    <button id="shareViewBtn" style="background:#0891b2;">Share (URL)</button>
+    <button id="printBtn" style="background:#64748b;">Print / PDF</button>
+    <span id="formatInfo" style="color:#64748b;font-size:13px;"></span>
+  </div>
+
+  <div id="statusBar" class="info-bar" style="display:none;"></div>
+
+  <div id="detectCard" style="display:none;margin-top:10px;padding:12px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;font-size:13px;line-height:1.5;"></div>
+  <div id="doctorCard" style="display:none;margin-top:10px;padding:14px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;font-size:13px;line-height:1.5;"></div>
+  <div id="cqOnlyNote" style="display:none;margin-top:10px;padding:10px 14px;background:#fefce8;border:1px solid #fde68a;border-radius:8px;font-size:13px;line-height:1.5;"></div>
+
+  <div id="demoRow" style="margin:8px 0;font-size:12px;color:#64748b;">
+    Try a demo file:
+    <button type="button" class="demo-btn" data-demo="unknown_long.csv">Any-instrument CSV</button>
+    <button type="button" class="demo-btn" data-demo="cq_only.csv">Cq-only export</button>
+    <button type="button" class="demo-btn" data-demo="semicol.csv">Semicolon + Tm</button>
+    <button type="button" class="demo-btn" data-demo="utf16.tsv">UTF-16 TSV</button>
+    <button type="button" class="demo-btn" data-demo="unknown_wide.xlsx">Wide XLSX</button>
+    <button type="button" class="demo-btn" data-demo="demo.xls">Legacy XLS</button>
+    <button type="button" class="demo-btn" data-demo="stub.qbd">.qbd (guided)</button>
+    <button type="button" class="demo-btn" data-demo="junk.csv">Junk file</button>
+    <button type="button" class="demo-btn" data-demo="eds_demo.eds">ABI EDS bundle</button>
+    <button type="button" class="demo-btn" data-demo="wrapped_run.qbd">Gzip-wrapped .qbd</button>
+    <button type="button" class="demo-btn" data-demo="wrapped_qbg.qbg">Vendor DB .qbg</button>
+  </div>
+
+  <div style="margin:20px 0;padding:16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;">
+  <h3 style="margin:0 0 8px;font-size:15px;">Related Tools</h3>
+  <p style="font-size:13px;margin:4px 0;"><a href="/primer">Primer Design</a> — design primers for your qPCR targets</p>
+  <p style="font-size:13px;margin:4px 0;"><a href="/pcr-analysis">PCR Analysis</a> — in silico PCR amplification check</p>
+  <p style="font-size:13px;margin:4px 0;"><a href="/tm-calculator">Tm Calculator</a> — melting temperature calculation</p>
+  <p style="font-size:13px;margin:4px 0;"><a href="/primer-design-for-qpcr">qPCR Primer Design Guide</a></p>
+</div>
+<div id="exportGuides" style="margin:20px 0;padding:16px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;">
+    <h3 style="margin:0 0 8px;font-size:15px;">How to Export from Your Instrument</h3>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Bio-Rad CFX Maestro (.pcrd files)</summary><p style="font-size:13px;margin:8px 0;"><b>Option A (recommended):</b> Export as RDML 1.2 → File → Export → "Export as RDML" → upload the .rdml file here (full data, all wells, melt curves).<br><b>Option B:</b> Export as CSV → File → Export → "Export to CSV" → select "Well, Fluor, Target, Content, Cq" + amplification cycles → upload here.<br><b>Why not .pcrd directly?</b> .pcrd is Bio-Rad's proprietary binary format. We detect .pcrd uploads and guide you to export. <em>(v1.1 will add experimental .pcrd support — research spike in progress.)</em></p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Applied Biosystems QuantStudio</summary><p style="font-size:13px;margin:8px 0;"><b>.eds files drop in directly</b> — the EDS bundle is read natively: per-well Cq, sample/target names, Delta Rn curves, and the instrument/run-state metadata are all picked up from apldbio/sds/analysis_result.txt inside the file. For CSV instead: 1. Open results in QuantStudio Design &amp; Analysis → 2. File → Export → "Results" (CSV) → 3. Include amplification data → 4. Upload the CSV here. For melt data, export "Melt Curve" separately.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Any instrument (CSV / TSV / TXT)</summary><p style="font-size:13px;margin:8px 0;">Drop in the export as-is — no conversion, no fixed column order. The analyzer reads the file's <b>content, not its name</b>: it detects the delimiter (comma, tab, semicolon, pipe), the encoding (UTF-8 / UTF-16), maps 80+ column spellings (Well/Position/Chamber · Sample/Specimen · Target/Assay/Oligo · Reporter/Dye/Channel · Ct/Cq/Value), and reasons about wide cycle tables or long per-cycle tables. Cq-only exports are accepted too — the charts will say so instead of drawing empty plots.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Generic Template</summary><p style="font-size:13px;margin:8px 0;">Download the <a href="qpcr/template.tsv" download>template TSV</a>. Fill in Well, Sample, Target, Channel, Cq, and optional Amplification (semicolon-separated). Upload here. Works with any instrument.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Excel (.xlsx)</summary><p style="font-size:13px;margin:8px 0;">Upload any .xlsx — no template needed. The first sheet with recognizable columns is read: wide tables (one column per cycle), long tables (Cycle/Signal per well), or Cq tables. Encrypted workbooks and files with no recognizable table get a format card explaining what was found.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Legacy Excel (.xls)</summary><p style="font-size:13px;margin:8px 0;">.xls files are read <b>natively</b> (OLE2/BIFF8) — no conversion needed. Older instrument software often writes .xls; just drop the file. If a sheet doesn't contain a recognizable table, the format card shows what was found in each sheet.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">Rotor-Gene family (.qbd / .qbg / .rex — Qiagen Rotor-Gene, OnePCR, RapiCycler)</summary><p style="font-size:13px;margin:8px 0;">These vendors ship proprietary binary files. The analyzer <b>probes the file's content first</b>: if it's actually an OLE2 or ZIP container inside (some exports are), it parses directly — and if it's a short printable vendor header followed by a <b>gzip stream</b> (a shape several of these tools use for their text-table exports), the stream is decompressed and the inner table read automatically. If the payload is a vendor run database (schema-keyed binary, no data table), you get a guided format card that reports what it found — schema keys, run timestamps, embedded labels — plus the exact export path from your software (usually File → Export → CSV or Excel); that export carries the same data (Cq values and curves) and needs no manual conversion beyond that one step.</p></details>
+    <details style="margin:4px 0;"><summary style="cursor:pointer;font-weight:600;">ZIP Archives</summary><p style="font-size:13px;margin:8px 0;">ZIP files are deep-probed automatically: inner .csv/.tsv/.txt/.rdml/.xlsx entries (up to 1 MB) are located and read. Drop the whole ZIP — no extraction needed. If the archive doesn't contain run data, the format card lists what it does contain.</p></details>
+  </div>
+  <div id="mainContent" style="display:none;">
+    <div class="tabs">
+      <button class="tab active" data-tab="amplification">Amplification</button>
+      <button class="tab" data-tab="melt">Melt</button>
+      <button class="tab" data-tab="standard">Standard Curve</button>
+      <button class="tab" data-tab="expression">Expression</button>
+      <button class="tab" data-tab="table">Data Table</button>
+      <button class="tab" data-tab="plate">Plate View</button>
+      <button class="tab" data-tab="qc">QC Flags</button>
+    </div>
+
+    <!-- Amplification -->
+    <div class="tab-content active" id="tab-amplification">
+      <div class="controls">
+        <label>Channels:</label>
+        <select id="ampChannelSelect" multiple size="4" style="min-width:120px;"></select>
+        <label>Y-axis:</label>
+        <select id="ampYMode"><option value="linear">Linear</option><option value="log">Log</option></select>
+        <button id="ampToggleBaseline">Toggle Baseline</button>
+        <button id="ampExport">Export PNG</button>
+      </div>
+      <div class="chart-container">
+        <canvas id="ampCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Melt -->
+    <div class="tab-content" id="tab-melt">
+      <div class="controls">
+        <label>Channel:</label>
+        <select id="meltChannelSelect"></select>
+        <button id="meltExport">Export PNG</button>
+      </div>
+      <div class="chart-container">
+        <canvas id="meltCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Standard Curve -->
+    <div class="tab-content" id="tab-standard">
+      <div class="controls">
+        <label>Target:</label>
+        <select id="stdTargetSelect"></select>
+      </div>
+      <div class="chart-container">
+        <canvas id="stdCanvas"></canvas>
+      </div>
+      <div id="stdStats" class="info-bar"></div>
+    </div>
+
+    <!-- Expression -->
+    <div class="tab-content" id="tab-expression">
+      <div class="controls">
+        <label>Reference targets:</label>
+        <select id="exprRefSelect" multiple size="3" style="min-width:120px;"></select>
+        <label>Control sample:</label>
+        <select id="exprCtrlSelect"></select>
+        <label>Method:</label>
+        <select id="exprMethod"><option value="pfaffl">Pfaffl (efficiency-corrected)</option><option value="livak">Livak (2^-ddCq)</option></select>
+        <button id="exprCompute">Compute</button>
+        <button id="methodsBtn" style="background:#7c3aed;">Generate Methods</button>
+      </div>
+      <div class="chart-container">
+        <canvas id="exprCanvas"></canvas>
+      </div>
+      <div id="exprTable"></div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="tab-content" id="tab-table">
+      <div class="controls">
+        <input type="text" id="tableSearch" placeholder="Search..." style="flex:1;min-width:200px;">
+        <select id="tableGroupBy"><option value="">No grouping</option><option value="sample">Group by Sample</option><option value="target">Group by Target</option><option value="channel">Group by Channel</option></select>
+        <button id="tableExportCsv">Export CSV</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table" id="dataTable"></table>
+      </div>
+    </div>
+
+    <!-- Plate View -->
+    <div class="tab-content" id="tab-plate">
+      <div class="controls">
+        <label>Layout:</label>
+        <select id="plateLayout"><option value="96">96-well</option><option value="384">384-well</option><option value="strip8">8-strip</option><option value="strip12">12-strip</option><option value="rotor36">Rotor (36)</option></select>
+        <label>Color by:</label>
+        <select id="plateColorBy"><option value="cq">Cq</option><option value="sample">Sample</option><option value="target">Target</option><option value="status">Status</option></select>
+      </div>
+      <div id="plateGrid" class="plate-grid"></div>
+    </div>
+
+    <!-- QC Flags -->
+    <div class="tab-content" id="tab-qc">
+      <div id="qcSummary"></div>
+    </div>
+  </div>
+</div>
+
+<!-- FAQ for GSC queries -->
+<div style="max-width:800px;margin:40px auto;padding:0 20px;">
+  <h2 style="font-size:1.3rem;margin-bottom:16px;">Frequently Asked Questions</h2>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">How do I analyze qPCR data?</summary><p style="margin:8px 0;font-size:14px;">Upload your run file (any instrument CSV/TSV export, Excel .xlsx/.xls, or RDML) → the analyzer shows amplification curves, melt peaks, standard curves, and fold-change expression. No login required, data stays in your browser.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">What is real-time PCR data analysis?</summary><p style="margin:8px 0;font-size:14px;">Real-time PCR data analysis involves interpreting amplification curves, Cq values, melt curves, and standard curves to quantify gene expression. This tool automates the process from raw data to fold-change results.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">How do I interpret a Ct curve?</summary><p style="margin:8px 0;font-size:14px;">The Ct (cycle threshold) curve shows fluorescence vs cycle number. A lower Ct means more starting template. The curve shape reveals amplification efficiency and potential artifacts.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">How do I calculate fold change from qPCR?</summary><p style="margin:8px 0;font-size:14px;">Fold change is calculated using ΔΔCq (Livak method) or efficiency-corrected Pfaffl method. This tool computes both automatically from your data with reference genes and calibrator selection.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">What is qPCR raw data?</summary><p style="margin:8px 0;font-size:14px;">qPCR raw data is the fluorescence readings per cycle per well, exported from your instrument. This tool accepts any instrument CSV/TSV/TXT export, Excel .xlsx/.xls, RDML 1.2, and CFX exports — read by content, not by file name.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">Why was my .qbd file not read directly?</summary><p style="margin:8px 0;font-size:14px;">.qbd (and .qbg/.rex) are proprietary binary formats from the Rotor-Gene software family (Qiagen Rotor-Gene, OnePCR, RapiCycler). The analyzer probes the file's content first — OLE2 or ZIP containers inside parse directly, and a printable vendor header followed by a gzip-compressed table unwraps and reads automatically. If the payload is a vendor run database (schema-keyed binary with no data table), a format card reports what was found — schema keys, run timestamps, embedded labels — and gives your software's own export step; the exported CSV/Excel carries the same Cq and curve data.</p></details>
+  <details style="margin:8px 0;"><summary style="cursor:pointer;font-weight:600;">How do I interpret curve data?</summary><p style="margin:8px 0;font-size:14px;">Amplification curves show exponential growth phase; melt curves show product specificity; standard curves show efficiency and R². QC flags highlight problematic wells automatically.</p></details>
+</div>
+
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"qPCR Data Analyzer","applicationCategory":"ScientificApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free browser-based qPCR run file analyzer. Upload any instrument CSV/TSV export, Excel .xlsx/.xls, RDML, or CFX files. Amplification curves, melt peaks, standard curves, expression analysis. No login, data never leaves your browser."}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I analyze qPCR data?","acceptedAnswer":{"@type":"Answer","text":"Upload your run file (any instrument CSV/TSV export, Excel .xlsx/.xls, or RDML) → the analyzer shows amplification curves, melt peaks, standard curves, and fold-change expression. No login required, data stays in your browser."}},
+{"@type":"Question","name":"What is real-time PCR data analysis?","acceptedAnswer":{"@type":"Answer","text":"Real-time PCR data analysis involves interpreting amplification curves, Cq values, melt curves, and standard curves to quantify gene expression. This tool automates the process from raw data to fold-change results."}},
+{"@type":"Question","name":"How do I interpret a Ct curve?","acceptedAnswer":{"@type":"Answer","text":"The Ct (cycle threshold) curve shows fluorescence vs cycle number. A lower Ct means more starting template. The curve shape reveals amplification efficiency and potential artifacts."}},
+{"@type":"Question","name":"How do I calculate fold change from qPCR?","acceptedAnswer":{"@type":"Answer","text":"Fold change is calculated using ΔΔCq (Livak method) or efficiency-corrected Pfaffl method. This tool computes both automatically from your data with reference genes and calibrator selection."}},
+{"@type":"Question","name":"What is qPCR raw data?","acceptedAnswer":{"@type":"Answer","text":"qPCR raw data is the fluorescence readings per cycle per well, exported from your instrument. This tool accepts any instrument CSV/TSV/TXT export, Excel .xlsx/.xls, RDML 1.2, and CFX exports — read by content, not by file name."}},
+{"@type":"Question","name":"Why was my .qbd file not read directly?","acceptedAnswer":{"@type":"Answer","text":".qbd (and .qbg/.rex) are proprietary binary formats from the Rotor-Gene software family (Qiagen Rotor-Gene, OnePCR, RapiCycler). The analyzer probes the file's content first — OLE2 or ZIP containers inside parse directly, and a printable vendor header followed by a gzip-compressed table unwraps and reads automatically. If the payload is a vendor run database (schema-keyed binary with no data table), a format card reports what was found — schema keys, run timestamps, embedded labels — and gives your software's own export step; the exported CSV/Excel carries the same Cq and curve data."}},
+{"@type":"Question","name":"How do I interpret curve data?","acceptedAnswer":{"@type":"Answer","text":"Amplification curves show exponential growth phase; melt curves show product specificity; standard curves show efficiency and R². QC flags highlight problematic wells automatically."}}
+]}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+{"@type":"ListItem","position":1,"name":"Home","item":"https://www.vigyanllm.in/"},
+{"@type":"ListItem","position":2,"name":"qPCR Analyzer","item":"https://www.vigyanllm.in/qpcr-analyzer"}
+]}
+</script>
+
+<script type="module">
+import { parseRun, detectFormat, analyzeRun, makeRun, canonicalChannel, savitzkyGolayDerivative, detectTmPeaks, saveView, loadView, listViews, serializeViewState, deserializeViewState, generateMethods, parseXlsxAsync } from './qpcr/qpcr-engine.js';
+import { parseFileUniversal, parseUniversalText, QPCR_UNIVERSAL_VERSION } from './qpcr/qpcr-universal.js';
+window.__engineLoaded = true;
+window.__universalLoaded = true;
+
+// Funnel analytics (consent-gated, privacy-safe: format + counts only, never data)
+function track(event, params) {
+  if (window.VLAnalytics && typeof window.VLAnalytics.track === 'function') {
+    window.VLAnalytics.track(event, params);
+  } else if (window.gtag) {
+    gtag('event', event, params);
+  }
+}
+import Chart from './qpcr/qpcr-charts.js';
+
+let run = null;
+let analysis = null;
+let ampChart = null;
+
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const pasteArea = document.getElementById('pasteArea');
+const parseBtn = document.getElementById('parseBtn');
+const clearBtn = document.getElementById('clearBtn');
+const formatInfo = document.getElementById('formatInfo');
+const statusBar = document.getElementById('statusBar');
+const mainContent = document.getElementById('mainContent');
+const detectCard = document.getElementById('detectCard');
+const doctorCard = document.getElementById('doctorCard');
+const cqOnlyNote = document.getElementById('cqOnlyNote');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); });
+
+async function readFile(file) {
+  // Universal pipeline: every file goes in as bytes — the parser sniffs
+  // content (magic bytes), never the extension.
+  const reader = new FileReader();
+  reader.onload = () => applyUniversal(file.name, reader.result);
+  reader.onerror = () => showStatus('Could not read the file from disk.', 'error');
+  reader.readAsArrayBuffer(file);
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function applyUniversal(name, buffer) {
+  Promise.resolve(parseFileUniversal(name, buffer))
+    .then(run => onRunParsed(run, name))
+    .catch(err => onParseFailure(err, name));
+}
+
+function onParseFailure(err, name) {
+  mainContent.style.display = 'none';
+  detectCard.style.display = 'none';
+  cqOnlyNote.style.display = 'none';
+  formatInfo.textContent = '';
+  if (err && err.doctor) { showDoctor(err.doctor, name); return; }
+  doctorCard.style.display = 'none';
+  showStatus('Parse error: ' + ((err && err.message) || err), 'error');
+}
+
+function onRunParsed(r, name) {
+  run = r;
+  analysis = analyzeRun(run, {});
+  const det = run.detection || { format: (run.meta && run.meta.sourceFormat) || 'unknown', confidence: null, evidence: [] };
+  formatInfo.textContent = `Format: ${det.format}` +
+    (det.confidence != null ? ` \u00b7 ${Math.round(det.confidence * 100)}%` : '') +
+    ((run.meta && run.meta.instrument) ? ` \u00b7 ${run.meta.instrument}` : '');
+  renderDetectCard(det, name);
+  doctorCard.style.display = 'none';
+  if (run.cqOnly) {
+    cqOnlyNote.innerHTML = '<b>Cq-only export:</b> this file has instrument-reported Cq values but no per-cycle fluorescence. The amplification and melt charts will say so instead of drawing empty plots \u2014 Cq and Tm values (when exported) are in the <b>Data Table</b> tab.';
+    cqOnlyNote.style.display = 'block';
+  } else {
+    cqOnlyNote.style.display = 'none';
+  }
+  showStatus(`Parsed ${run.wells.length} wells, ${run.samples.length} samples, ${run.targets.length} targets, ${run.channels.length} channels.`, 'success');
+  mainContent.style.display = 'block';
+  initViews();
+  hashCheck();
+  track('qpcr_file_uploaded', { format: det.format, well_count: run.wells.length });
+}
+
+// T5.1/T5.6 — detection card: what the analyzer diagnosed, and how.
+function renderDetectCard(det, name) {
+  let h = '<b>File diagnosed:</b> ' + esc(name) +
+    ' \u00b7 format <b>' + esc(det.format) + '</b>';
+  if (det.confidence != null) h += ' \u00b7 confidence ' + Math.round(det.confidence * 100) + '%';
+  if (run.meta && run.meta.instrument) h += ' \u00b7 instrument <b>' + esc(run.meta.instrument) + '</b>';
+  if (det.evidence && det.evidence.length) {
+    h += '<details style="margin-top:6px;"><summary style="cursor:pointer;color:#0369a1;">How this file was read (' +
+      det.evidence.length + ' step' + (det.evidence.length === 1 ? '' : 's') +
+      ')</summary><ul style="margin:6px 0 0 18px;padding:0;color:#475569;">';
+    for (const e of det.evidence) h += '<li>' + esc(e) + '</li>';
+    h += '</ul></details>';
+  }
+  h += '<div style="margin-top:6px;font-size:12px;color:#94a3b8;">Analyzer v' + esc(QPCR_UNIVERSAL_VERSION) + ' \u00b7 instrument-reported Cq only \u2014 values are not re-called from raw curves.</div>';
+  detectCard.innerHTML = h;
+  detectCard.style.display = 'block';
+}
+
+// T5.4 — honest failure states: findings + next steps + supported list.
+function showDoctor(doc, name) {
+  let h = '<b>' + esc(doc.title) + '</b>';
+  if (doc.findings && doc.findings.length) {
+    h += '<div style="margin-top:8px;"><b>What I found in this file:</b><ul style="margin:4px 0 0 18px;padding:0;">';
+    for (const f of doc.findings) h += '<li>' + esc(f) + '</li>';
+    h += '</ul></div>';
+  }
+  if (doc.guidance && doc.guidance.length) {
+    h += '<div style="margin-top:8px;"><b>Next step:</b><ul style="margin:4px 0 0 18px;padding:0;">';
+    for (const g of doc.guidance) h += '<li>' + esc(g) + '</li>';
+    h += '</ul></div>';
+  }
+  if (doc.supported && doc.supported.length) {
+    h += '<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">Supported formats</summary><ul style="margin:4px 0 0 18px;padding:0;">';
+    for (const s of doc.supported) h += '<li>' + esc(s) + '</li>';
+    h += '</ul></details>';
+  }
+  h += '<div style="margin-top:8px;font-size:12px;">See the <a href="#exportGuides">column &amp; export guide</a> above, or the ' +
+    '<a href="mailto:feedback@vigyanllm.in?subject=qPCR+Format+Card">Report this file</a> link (metadata only \u2014 no data sent).</div>';
+  doctorCard.innerHTML = h;
+  doctorCard.style.display = 'block';
+  detectCard.style.display = 'none';
+  showStatus(doc.title, 'error');
+}
+
+function parse(fileName) {
+  const text = pasteArea.value.trim();
+  if (!text) { showStatus('No data to parse.', 'error'); return; }
+  const fName = fileName || 'upload';
+  try {
+    onRunParsed(parseUniversalText(text, fName), fName);
+  } catch (err) {
+    onParseFailure(err, fName);
+    // File feedback loop (only for non-doctor failures — the doctor card
+    // already offers "Report this file")
+    if (!(err && err.doctor)) {
+      const feedback = document.createElement('div');
+      feedback.style.cssText = 'margin:12px 0;padding:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:13px;';
+      feedback.innerHTML = "Couldn't parse this file. <a href='mailto:feedback@vigyanllm.in?subject=qPCR+Parse+Error' style='color:#dc2626;font-weight:600;'>Report this file</a> (metadata only - no data sent). Or try the <a href='qpcr/template.tsv' download>generic template</a>.";
+      statusBar.parentElement.insertBefore(feedback, statusBar.nextSibling);
+    }
+  }
+}
+
+// T5.5 — demo buttons. Fixtures are served from tests/fixtures (dev server);
+// a 404 (production sync does not ship tests/) degrades to an honest message.
+document.getElementById('demoRow').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-demo]');
+  if (!btn) return;
+  const name = btn.getAttribute('data-demo');
+  try {
+    const resp = await fetch('../tests/fixtures/qpcr/' + encodeURIComponent(name));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const buf = await resp.arrayBuffer();
+    applyUniversal(name, buf);
+    track('qpcr_demo_loaded', { demo_file: name });
+  } catch (err) {
+    doctorCard.style.display = 'none';
+    detectCard.style.display = 'none';
+    mainContent.style.display = 'none';
+    showStatus('Demo files are not served on this deployment \u2014 upload your own file instead (see the export guides below).', 'error');
+  }
+});
+
+function showStatus(msg, type) {
+  statusBar.style.display = 'block';
+  statusBar.textContent = msg;
+  statusBar.style.background = type === 'error' ? '#fee2e2' : '#dcfce7';
+  statusBar.style.borderColor = type === 'error' ? '#fecaca' : '#bbf7d0';
+  statusBar.style.color = type === 'error' ? '#991b1b' : '#166534';
+}
+
+parseBtn.addEventListener('click', () => parse());
+clearBtn.addEventListener('click', () => { pasteArea.value = ''; mainContent.style.display = 'none'; statusBar.style.display = 'none'; formatInfo.textContent = ''; detectCard.style.display = 'none'; doctorCard.style.display = 'none'; cqOnlyNote.style.display = 'none'; });
+
+// View-state: Save
+document.getElementById('saveViewBtn').addEventListener('click', () => {
+  const name = prompt('View name:');
+  if (!name) return;
+  const vs = {
+    table: { search: document.getElementById('tableSearch').value, groupBy: document.getElementById('tableGroupBy').value },
+    charts: { amplification: { yMode: document.getElementById('ampYMode').value }, melt: { channel: parseInt(document.getElementById('meltChannelSelect').value) } },
+    plate: { layout: document.getElementById('plateLayout').value, colorBy: document.getElementById('plateColorBy').value },
+    analysis: { method: document.getElementById('exprMethod').value },
+  };
+  saveView(name, vs);
+  track('qpcr_view_saved', { view_name: name });
+  alert('View saved: ' + name);
+});
+
+// View-state: Load
+document.getElementById('loadViewBtn').addEventListener('click', () => {
+  const views = listViews();
+  if (views.length === 0) { alert('No saved views.'); return; }
+  const name = prompt('Load view: ' + views.join(', '));
+  if (!name || !views.includes(name)) return;
+  const vs = loadView(name);
+  if (!vs) return;
+  if (vs.table) { document.getElementById('tableSearch').value = vs.table.search || ''; document.getElementById('tableGroupBy').value = vs.table.groupBy || ''; }
+  if (vs.charts?.amplification) document.getElementById('ampYMode').value = vs.charts.amplification.yMode || 'linear';
+  if (vs.charts?.melt) document.getElementById('meltChannelSelect').value = vs.charts.melt.channel || 0;
+  if (vs.plate) { document.getElementById('plateLayout').value = vs.plate.layout || '96'; document.getElementById('plateColorBy').value = vs.plate.colorBy || 'cq'; }
+  if (vs.analysis?.method) document.getElementById('exprMethod').value = vs.analysis.method;
+  renderTable(); renderPlate(); updateAmpChart(); renderMeltChart();
+  alert('View loaded: ' + name);
+});
+
+// View-state: Share via URL hash
+document.getElementById('shareViewBtn').addEventListener('click', () => {
+  const vs = {
+    table: { search: document.getElementById('tableSearch').value, groupBy: document.getElementById('tableGroupBy').value },
+    charts: { amplification: { yMode: document.getElementById('ampYMode').value }, melt: { channel: parseInt(document.getElementById('meltChannelSelect').value) } },
+    plate: { layout: document.getElementById('plateLayout').value, colorBy: document.getElementById('plateColorBy').value },
+  };
+  const hash = serializeViewState(vs);
+  const url = window.location.origin + window.location.pathname + '#' + hash;
+  navigator.clipboard.writeText(url).then(() => { track('qpcr_share_copied', {}); alert('URL copied to clipboard. Settings travel, data never does.'); });
+});
+
+// Print / PDF
+document.getElementById('printBtn').addEventListener('click', () => {
+  // Ensure methods sentence is generated
+  const methods = generateMethods(run, analysis, analysis.settings);
+  const existing = document.querySelector('.methods-print-block');
+  if (!existing) {
+    const block = document.createElement('div');
+    block.className = 'methods-print-block info-bar';
+    block.style.marginTop = '12px';
+    block.innerHTML = '<b>MIQE-aligned Methods:</b> ' + methods;
+    document.getElementById('tab-expression').appendChild(block);
+  }
+  track('qpcr_pdf_exported', {});
+  window.print();
+});
+
+// Restore from URL hash on parse
+const origParse = parse;
+// Hook into parse to check hash
+const hashCheck = () => {
+  if (window.location.hash.length > 1) {
+    const vs = deserializeViewState(window.location.hash.slice(1));
+    if (vs) {
+      setTimeout(() => {
+        if (vs.table) { document.getElementById('tableSearch').value = vs.table.search || ''; document.getElementById('tableGroupBy').value = vs.table.groupBy || ''; }
+        if (vs.charts?.amplification) document.getElementById('ampYMode').value = vs.charts.amplification.yMode || 'linear';
+        if (vs.charts?.melt) document.getElementById('meltChannelSelect').value = vs.charts.melt.channel || 0;
+        if (vs.plate) { document.getElementById('plateLayout').value = vs.plate.layout || '96'; document.getElementById('plateColorBy').value = vs.plate.colorBy || 'cq'; }
+        renderTable(); renderPlate(); updateAmpChart(); renderMeltChart();
+      }, 100);
+    }
+  }
+};
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    // Re-render canvas views that may have been sized while their tab was hidden:
+    // a file uploaded while another tab is active gives clientWidth=0 -> blank canvas.
+    if (run) {
+      if (tab.dataset.tab === 'amplification' && ampChart) {
+        const c = document.getElementById('ampCanvas');
+        const cw = c.parentElement.clientWidth;
+        if (cw > 0 && cw !== c.width) ampChart.resize(cw, 400);
+        else ampChart.render();
+      }
+      if (tab.dataset.tab === 'melt') renderMeltChart();
+    }
+    track('qpcr_analysis_viewed', { view_type: tab.dataset.tab });
+  });
+});
+
+function initViews() {
+  // Amplification chart
+  const ampCanvas = document.getElementById('ampCanvas');
+  ampCanvas.width = ampCanvas.parentElement.clientWidth;
+  ampCanvas.height = 400;
+  ampChart = new Chart(ampCanvas, { xLabel: 'Cycle', yLabel: 'Fluorescence' });
+  const chSel = document.getElementById('ampChannelSelect');
+  chSel.innerHTML = '';
+  run.channels.forEach((ch, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = ch.canonical; opt.selected = true;
+    chSel.appendChild(opt);
+  });
+  updateAmpChart();
+  chSel.addEventListener('change', updateAmpChart);
+  document.getElementById('ampYMode').addEventListener('change', updateAmpChart);
+
+  // Melt channel select
+  const meltSel = document.getElementById('meltChannelSelect');
+  meltSel.innerHTML = '';
+  run.channels.forEach((ch, i) => {
+    const opt = document.createElement('option'); opt.value = i; opt.textContent = ch.canonical;
+    meltSel.appendChild(opt);
+  });
+  meltSel.addEventListener('change', renderMeltChart);
+  renderMeltChart();
+
+  // Standard curve target select
+  const stdSel = document.getElementById('stdTargetSelect');
+  stdSel.innerHTML = '';
+  run.targets.forEach((t, i) => {
+    const opt = document.createElement('option'); opt.value = t.id; opt.textContent = t.name;
+    stdSel.appendChild(opt);
+  });
+
+  // Expression selects
+  const refSel = document.getElementById('exprRefSelect');
+  refSel.innerHTML = '';
+  run.targets.forEach(t => {
+    const opt = document.createElement('option'); opt.value = t.id; opt.textContent = t.name;
+    if (t.isReference) opt.selected = true;
+    refSel.appendChild(opt);
+  });
+  const ctrlSel = document.getElementById('exprCtrlSelect');
+  ctrlSel.innerHTML = '';
+  run.samples.forEach(s => {
+    const opt = document.createElement('option'); opt.value = s.id; opt.textContent = s.name;
+    ctrlSel.appendChild(opt);
+  });
+
+  // Data table
+  renderTable();
+
+  // Plate view
+  renderPlate();
+
+  // QC
+  renderQc();
+}
+
+
+function renderMeltChart() {
+  const chIdx = parseInt(document.getElementById('meltChannelSelect').value);
+  const ch = run.channels[chIdx];
+  if (!ch) return;
+  const canvas = document.getElementById('meltCanvas');
+  canvas.width = canvas.parentElement.clientWidth;
+  canvas.height = 400;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Collect melt data per well for this channel
+  const wells = run.wells.filter(w => w.channelId === chIdx && w.melt);
+  if (wells.length === 0) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('No melt data in file for this channel.', canvas.width/2, canvas.height/2);
+    return;
+  }
+
+  // Render -dF/dT for each well
+  const padding = 40;
+  const w = canvas.width - 2*padding;
+  const h = canvas.height - 2*padding;
+  let allTemps = [];
+  let allDerivs = [];
+  const seriesData = [];
+  for (const well of wells) {
+    const { temps, derivative } = savitzkyGolayDerivative(well.melt.temps, well.melt.fluores, 7);
+    const peaks = detectTmPeaks(temps, derivative, 0.1);
+    well.tmPeaks = peaks.map(p => p.temp);
+    seriesData.push({ well, temps, derivative, peaks });
+    allTemps = allTemps.concat(temps);
+    allDerivs = allDerivs.concat(derivative);
+  }
+  const tMin = Math.min(...allTemps), tMax = Math.max(...allTemps);
+  const dMin = Math.min(...allDerivs), dMax = Math.max(...allDerivs);
+  const tRange = tMax - tMin || 1;
+  const dRange = dMax - dMin || 1;
+
+  // Grid
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 5; i++) {
+    const x = padding + w*i/5;
+    const y = padding + h*i/5;
+    ctx.beginPath(); ctx.moveTo(x, padding); ctx.lineTo(x, canvas.height-padding); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padding, y); ctx.lineTo(canvas.width-padding, y); ctx.stroke();
+  }
+
+  // Axes
+  ctx.fillStyle = '#475569'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Temperature (°C)', canvas.width/2, canvas.height-8);
+  ctx.save(); ctx.translate(12, canvas.height/2); ctx.rotate(-Math.PI/2); ctx.fillText('-dF/dT', 0, 0); ctx.restore();
+
+  // Series
+  const colors = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd'];
+  seriesData.forEach((sd, idx) => {
+    ctx.strokeStyle = colors[idx % colors.length];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    sd.temps.forEach((t, i) => {
+      const px = padding + (t - tMin)/tRange * w;
+      const py = canvas.height - padding - (sd.derivative[i] - dMin)/dRange * h;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    // Tm peaks
+    ctx.fillStyle = colors[idx % colors.length];
+    for (const peak of sd.peaks) {
+      const px = padding + (peak.temp - tMin)/tRange * w;
+      const py = canvas.height - padding - (peak.height - dMin)/dRange * h;
+      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
+      ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(peak.temp.toFixed(1) + '°C', px, py - 8);
+    }
+  });
+
+  // Legend
+  ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+  seriesData.forEach((sd, idx) => {
+    const well = sd.well;
+    const sample = run.samples[well.sampleId];
+    ctx.fillStyle = colors[idx % colors.length];
+    ctx.fillRect(canvas.width-120, padding + idx*16, 12, 12);
+    ctx.fillStyle = '#334155';
+    ctx.fillText((sample?.name || 'Well ' + well.id) + ' (' + (well.tmPeaks?.length || 0) + ' peaks)', canvas.width-104, padding + idx*16 + 10);
+  });
+}
+
+function updateAmpChart() {
+  if (!ampChart || !run) return;
+  ampChart.series = [];
+  const selectedChannels = Array.from(document.getElementById('ampChannelSelect').selectedOptions).map(o => parseInt(o.value));
+  const yMode = document.getElementById('ampYMode').value;
+  let totalWells = 0, wellsWithCurves = 0;
+  for (const chIdx of selectedChannels) {
+    const ch = run.channels[chIdx];
+    if (!ch) continue;
+    // group wells by sample for this channel
+    const bySample = {};
+    for (const w of run.wells) {
+      if (w.channelId !== chIdx) continue;
+      totalWells++;
+      if (w.amplification && w.amplification.length > 1) wellsWithCurves++;
+      const s = run.samples[w.sampleId];
+      if (!bySample[s.name]) bySample[s.name] = [];
+      bySample[s.name].push(w);
+    }
+    for (const [sampleName, wells] of Object.entries(bySample)) {
+      const w = wells[0];
+      if (!w.amplification || w.amplification.length === 0) continue; // never draw phantom legend entries
+      const data = Array.from(w.amplification).map((v, i) => ({ x: i + 1, y: yMode === 'log' ? Math.log10(Math.max(v, 1e-6)) : v }));
+      ampChart.addSeries(`${sampleName} (${ch.canonical})`, data);
+    }
+  }
+  ampChart.emptyMessage = wellsWithCurves === 0
+    ? (totalWells > 0
+        ? 'This export contains Cq values only \u2014 no per-cycle fluorescence (' + totalWells + ' wells, 0 with curves). Amplification plots need a raw data export: RDML with <adp> data points, or a CFX CSV with an Amplification Data section.'
+        : 'No wells in the selected channels.')
+    : null;
+  ampChart.render();
+}
+
+document.getElementById('ampExport').addEventListener('click', () => {
+  if (ampChart) ampChart.exportPNG('amplification.png');
+});
+
+function renderTable() {
+  const table = document.getElementById('dataTable');
+  const search = document.getElementById('tableSearch').value.toLowerCase();
+  const groupBy = document.getElementById('tableGroupBy').value;
+  let html = '<thead><tr><th>Well</th><th>Sample</th><th>Target</th><th>Channel</th><th>Cq</th><th>Cq SD</th><th>Tm</th></tr></thead><tbody>';
+  for (const w of run.wells) {
+    const sample = run.samples[w.sampleId];
+    const target = run.targets[w.targetId];
+    const channel = run.channels[w.channelId];
+    const wellName = String.fromCharCode(65 + w.row) + (w.col + 1);
+    if (search && !wellName.toLowerCase().includes(search) && !(sample?.name || '').toLowerCase().includes(search) && !(target?.name || '').toLowerCase().includes(search)) continue;
+    html += `<tr><td>${wellName}</td><td>${sample?.name || ''}</td><td>${target?.name || ''}</td><td>${channel?.canonical || ''}</td><td>${w.cq != null ? w.cq.toFixed(2) : '-'}</td><td>${w.cqSD != null ? w.cqSD.toFixed(2) : '-'}</td><td>${w.tm != null ? w.tm.toFixed(1) : '-'}</td></tr>`;
+  }
+  html += '</tbody>';
+  table.innerHTML = html;
+}
+
+document.getElementById('tableSearch').addEventListener('input', renderTable);
+document.getElementById('tableGroupBy').addEventListener('change', renderTable);
+
+document.getElementById('tableExportCsv').addEventListener('click', () => {
+  let csv = 'Well,Sample,Target,Channel,Cq,CqSD,Tm\n';
+  for (const w of run.wells) {
+    const sample = run.samples[w.sampleId];
+    const target = run.targets[w.targetId];
+    const channel = run.channels[w.channelId];
+    const wellName = String.fromCharCode(65 + w.row) + (w.col + 1);
+    csv += `${wellName},${sample?.name || ''},${target?.name || ''},${channel?.canonical || ''},${w.cq != null ? w.cq : ''},${w.cqSD != null ? w.cqSD : ''},${w.tm != null ? w.tm : ''}\n`;
+  }
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'qpcr_data.csv'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+function renderPlate() {
+  const grid = document.getElementById('plateGrid');
+  const layout = document.getElementById('plateLayout').value;
+  const colorBy = document.getElementById('plateColorBy').value;
+  let cols, rows;
+  if (layout === '384') { cols = 24; rows = 16; }
+  else if (layout === 'strip8') { cols = 8; rows = 1; }
+  else if (layout === 'strip12') { cols = 12; rows = 1; }
+  else if (layout === 'rotor36') { cols = 12; rows = 3; } // 3 rows of 12 = 36
+  else { cols = 12; rows = 8; } // 96
+  grid.style.gridTemplateColumns = `repeat(${cols}, 28px)`;
+  let html = '';
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      // For strip/rotor, map to well indices differently
+      let well;
+      if (layout === 'strip8' || layout === 'strip12') {
+        well = run.wells[c] || null;
+      } else if (layout === 'rotor36') {
+        well = run.wells[r*12 + c] || null;
+      } else {
+        well = run.wells.find(w => w.row === r && w.col === c);
+      }
+      let bg = '#f1f5f9';
+      let label = '';
+      if (well) {
+        const sample = run.samples[well.sampleId];
+        if (layout === 'strip8' || layout === 'strip12') {
+          label = 'T' + (c + 1);
+        } else if (layout === 'rotor36') {
+          label = 'R' + (r*12 + c + 1);
+        } else {
+          label = String.fromCharCode(65 + r) + (c + 1);
+        }
+        if (colorBy === 'cq' && well.cq != null) {
+          const intensity = Math.max(0, Math.min(1, (40 - well.cq) / 20));
+          bg = `rgba(13, 148, 136, ${0.2 + intensity * 0.8})`;
+        } else if (colorBy === 'sample') {
+          const colors = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#e0e7ff'];
+          bg = colors[sample?.id % colors.length] || '#f1f5f9';
+        } else if (colorBy === 'target') {
+          const colors = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#e0e7ff'];
+          bg = colors[well.targetId % colors.length] || '#f1f5f9';
+        } else if (colorBy === 'status') {
+          const qc = analysis.qc.wells[well.id] || [];
+          if (qc.length === 0) bg = '#dcfce7';
+          else if (qc.some(f => f.severity === 'strong')) bg = '#fee2e2';
+          else bg = '#fef3c7';
+        }
+      }
+      const title = well ? `${label}: ${run.samples[well.sampleId]?.name || ''} Cq=${well.cq?.toFixed(2) || '-'}` : '';
+      html += `<div class="plate-cell" style="background:${bg};" title="${title}">${label}</div>`;
+    }
+  }
+  grid.innerHTML = html;
+}
+
+document.getElementById('plateLayout').addEventListener('change', renderPlate);
+document.getElementById('plateColorBy').addEventListener('change', renderPlate);
+
+function renderQc() {
+  const summary = document.getElementById('qcSummary');
+  const qc = analysis.qc;
+  let html = '<h3>QC Flags</h3>';
+  if (qc.run.length === 0 && Object.values(qc.wells).every(f => f.length === 0)) {
+    html += '<p style="color:#16a34a;">No QC flags — all clear.</p>';
+  } else {
+    for (const f of qc.run) {
+      html += `<span class="qc-flag ${f.severity}">${f.code}: ${f.detail}</span><br>`;
+    }
+    for (const [wid, flags] of Object.entries(qc.wells)) {
+      for (const f of flags) {
+        html += `<span class="qc-flag ${f.severity}">Well ${wid}: ${f.code} — ${f.detail}</span><br>`;
+      }
+    }
+  }
+  // Standard curve stats
+  if (analysis.standardCurves) {
+    html += '<h3 style="margin-top:16px;">Standard Curves</h3>';
+    for (const [tid, curve] of Object.entries(analysis.standardCurves)) {
+      if (!curve) { html += `<p>Target ${tid}: insufficient standards</p>`; continue; }
+      const target = run.targets.find(t => t.id == tid);
+      html += `<p><b>${target?.name || tid}</b>: slope=${curve.slope.toFixed(3)}, intercept=${curve.intercept.toFixed(3)}, R²=${curve.r2.toFixed(4)}, E=${curve.efficiencyPct.toFixed(1)}%</p>`;
+    }
+  }
+  summary.innerHTML = html;
+}
+
+// Methods generator
+document.getElementById('methodsBtn').addEventListener('click', () => {
+  const methods = generateMethods(run, analysis, analysis.settings);
+  const div = document.createElement('div');
+  div.className = 'info-bar';
+  div.style.marginTop = '12px';
+  div.innerHTML = '<b>MIQE-aligned Methods Sentence:</b><br><br>' + methods + '<br><br><button onclick="navigator.clipboard.writeText(this.parentElement.querySelector(\'p\').textContent); track(\'qpcr_methods_copied\', {})" style="background:#0d9488;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;">Copy</button>';
+  const p = document.createElement('p');
+  p.textContent = methods;
+  p.style.display = 'none';
+  div.appendChild(p);
+  document.getElementById('tab-expression').appendChild(div);
+});
+
+// Expression compute
+document.getElementById('exprCompute').addEventListener('click', () => {
+  const refTargets = Array.from(document.getElementById('exprRefSelect').selectedOptions).map(o => parseInt(o.value));
+  const ctrlSample = parseInt(document.getElementById('exprCtrlSelect').value);
+  const method = document.getElementById('exprMethod').value;
+  analysis = analyzeRun(run, { referenceTargets: refTargets, controlSample: ctrlSample, method });
+  // Render expression table
+  const table = document.getElementById('exprTable');
+  let html = '<table class="data-table"><thead><tr><th>Sample</th><th>Target</th><th>ΔCq</th><th>ΔΔCq</th><th>Fold Change</th><th>Method</th></tr></thead><tbody>';
+  for (const [key, e] of Object.entries(analysis.expression)) {
+    const sample = run.samples[e.sampleId];
+    const target = run.targets[e.targetId];
+    html += `<tr><td>${sample?.name || e.sampleId}</td><td>${target?.name || e.targetId}</td><td>${e.dCq.toFixed(2)}</td><td>${e.ddCq.toFixed(2)}</td><td>${e.fold.toFixed(3)} ± ${e.foldSD.toFixed(3)}</td><td>${e.method}</td></tr>`;
+  }
+  html += '</tbody></table>';
+  table.innerHTML = html;
+  renderQc();
+});
+</script>
+</body>
+</html>

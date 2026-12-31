@@ -13,6 +13,23 @@ FRONTEND = os.path.join(os.path.dirname(__file__), "frontend")
 BRAND_URL = "https://www.vigyanllm.in"
 TODAY = datetime.date.today().isoformat()
 
+# ── Stage-1 release switch (founder sign-off gate) ────────────────────────
+# When non-empty, these pharma URLs are HELD from the sitemap.
+# Flip to [] to release Stage 1 (one-command: regenerate sitemap → sync → invalidate → IndexNow).
+HELD_FOR_SIGNOFF = [
+    "/antibiotic-stock-calculator",
+    "/antibiotic-synergy-calculator",
+    "/arrhenius-calculator",
+    "/dose-response-calculator",
+    "/mpc-calculator",
+    "/osmolarity-calculator",
+    "/pk-pd-calculator",
+    "/protein-binding-calculator",
+    "/time-kill-calculator",
+    "/pharma-calculators",
+    "/cloning-simulator",
+]
+
 # ── Page classification for prioritization ──────────────────────────────────
 PRIORITY_MAP = {
     # Tier 1: Core product pages (1.0)
@@ -25,8 +42,8 @@ PRIORITY_MAP = {
     "search.html": 0.90,
     # Tier 2: Important tools
     "pcr-analysis.html": 0.90,
+    "qpcr-analyzer.html": 0.90,
     "crispr-analysis.html": 0.90,
-    "protein-docking.html": 0.90,
     "tm-calculator.html": 0.85,
     "gc-calculator.html": 0.85,
     "dna-to-rna.html": 0.85,
@@ -81,6 +98,7 @@ PRIORITY_MAP = {
     "cite.html": 0.85,
     "academic-partnership.html": 0.85,
     "custom-pipeline-development.html": 0.70,
+    "sanger-sequencing.html": 0.80,
     "Learning-vigyanllm.html": 0.85,
     "sitemap.html": 0.70,
     "demo.html": 0.75,
@@ -121,7 +139,7 @@ EXCLUDE_PAGES = {
     "signup.html",
 }
 
-EXCLUDE_DIR_PREFIXES = {"admin/", "api/", "partials/"}
+EXCLUDE_DIR_PREFIXES = {"admin/", "api/", "partials/", "qpcr/"}
 
 _NOINDEX_RE = re.compile(
     r'<meta[^>]+name=["\']robots["\'][^>]+content=["\'][^"\']*noindex', re.I
@@ -231,6 +249,10 @@ def generate_sitemap_xml():
             continue
         
         clean_url = get_clean_url(fp)
+        # Stage-1 release switch: hold pharma URLs until founder sign-off
+        clean_path = clean_url.replace(BRAND_URL, "")
+        if clean_path in HELD_FOR_SIGNOFF:
+            continue
         priority = get_priority(fp, rel)
         changefreq = get_changefreq(fp, rel)
         # Per-file lastmod from source mtime (was: stamping TODAY on every URL,
@@ -267,6 +289,7 @@ Allow: /
 Disallow: /api/
 # Account/admin surfaces — exact routes (previous /admin/ + /dashboard/ rules
 # matched nothing; robots is crawl guidance, not authorization)
+Disallow: /admin
 Disallow: /dashboard
 Disallow: /usage-billing
 Disallow: /cms-login
@@ -413,7 +436,7 @@ const BASE_URL = "https://www.vigyanllm.in";
 
 const CORE = [
   "/","/primer","/blast","/msa","/search","/primer-design","/primer-design-pipeline",
-  "/pcr-analysis","/crispr-analysis","/protein-docking","/tm-calculator","/gc-calculator",
+  "/pcr-analysis","/crispr-analysis","/tm-calculator","/gc-calculator",
   "/dna-to-rna",
   "/platform","/solution","/architecture","/problem","/compare","/roadmap",
   "/about/sovereign-ai","/features/on-premises",
