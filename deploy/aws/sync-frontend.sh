@@ -18,6 +18,8 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" \
   --include "*.woff" --include "*.woff2" --include "*.ttf" --include "*.otf" --include "*.eot" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=31536000, immutable" \
   --delete
 
@@ -26,6 +28,8 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" \
   --include "*.png" --include "*.jpg" --include "*.jpeg" --include "*.gif" --include "*.webp" --include "*.ico" --include "*.svg" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=86400, immutable" \
   --delete
 
@@ -33,6 +37,8 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" --include "*.js" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=86400, stale-while-revalidate=604800" \
   --delete
 
@@ -40,6 +46,8 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" --include "*.css" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=86400, stale-while-revalidate=604800" \
   --delete
 
@@ -47,6 +55,8 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" --include "*.html" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=300, stale-while-revalidate=600" \
   --delete
 
@@ -54,12 +64,16 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" --include "*.json" --include "*.xml" \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=3600" \
   --delete
 
 # Upload everything else with default cache
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "uploads/*" \
+  --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
+  --exclude "blog/ncbi-primer-blast-guide-2026.html" \
   --cache-control "public, max-age=86400" \
   --delete
 
