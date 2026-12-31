@@ -4,15 +4,16 @@
 # CMS E2E (health, login, auth read, throttle 429, credential rotation); the
 # prod venv runs Python 3.14, so pins are chosen to have cp314 wheels where a
 # compiled wheel is involved (pydantic-core) or a py3-none-any fallback.
-fastapi==0.131.0
+fastapi==0.170.9
+starlette==1.11.2
 uvicorn==0.41.0
 sqlalchemy==2.0.48
 psycopg2-binary==2.9.10
-python-jose==3.5.0
+PyJWT==2.15.1
 bcrypt==5.0.0
-python-multipart==0.0.22
+python-multipart==0.0.37
 aiofiles==25.1.0
-pydantic==2.13.5
+pydantic==2.14.4
 # Media storage → S3 (CloudFront default origin). Pure-python wheels
 # (py3-none-any), so the prod Python 3.14 venv installs it without builds.
 boto3==1.43.108

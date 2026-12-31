@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-os.environ.setdefault("JWT_SECRET", "cms-security-unit-test-secret")
+os.environ.setdefault("JWT_SECRET", "cms-security-unit-test-secret-0123456789abcdef")
 os.environ.pop("S3_BUCKET", None)
 
 _BACKEND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend")
