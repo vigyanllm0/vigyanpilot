@@ -653,6 +653,7 @@ def test_compliance_report_v2_fields_and_pdf(tmp_cache):
     assert statuses["Reagent lots recorded"] == "not_supplied"
 
 
+@pytest.mark.timeout(120)  # runs the full bulge-search pipeline twice (~19 s locally; slow CI runners exceed the global 30 s cap)
 def test_provenance_v2_metadata_and_replay(tmp_path, monkeypatch):
     from primerforge.crispr import provenance
     from primerforge.crispr.pipeline import run_pipeline
