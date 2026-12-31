@@ -34,6 +34,7 @@ import math
 import os
 import re
 import time
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 
@@ -1013,10 +1014,6 @@ def create_app() -> Flask:
     # GOI workflow workspace API (server-side Gene of Interest state).
     from primerforge.workflow_routes import workflow_bp
     app.register_blueprint(workflow_bp)
-
-    # Apply endpoint-specific rate limits (must be after blueprint registration)
-    from primerforge.security import apply_rate_limits
-    apply_rate_limits(app)
 
     try:
         import primerforge.core.sequence_fetcher as sf
@@ -2168,6 +2165,124 @@ def create_app() -> Flask:
             logger.error("Thermodynamics error: %s", exc, exc_info=True)
             return err("Analysis failed due to an internal error.", "DESIGN_FAILED", 500)
 
+    # ── Oligo Analyzer (batch thermodynamics + molecular properties) ────
+    @app.route("/api/primer/oligo-analysis", methods=["POST"])
+    @(_route_limiter.limit("20 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("tm_calculator")
+    def oligo_analysis():
+        """Analyse one or up to 100 DNA oligos and return complete metrics.
+
+        Returns Tm (SantaLucia 1998 NN + salt), Wallace Tm, ΔH/ΔS/ΔG37,
+        GC/base composition, hairpin and self-dimer thermodynamics,
+        molecular weight, extinction coefficient, nmol/OD260, GC clamp,
+        quality score and warnings — for on-screen tables and CSV/XLSX export.
+        """
+        if not READY:
+            return err("Core not available.", "DESIGN_FAILED", 503)
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return err("Invalid request body.", "VALIDATION_ERROR", 400)
+        raw_items = data.get("sequences")
+        if raw_items is None and data.get("sequence"):
+            raw_items = [{"name": data.get("name") or "Oligo 1",
+                          "sequence": data.get("sequence")}]
+        if not isinstance(raw_items, list) or not raw_items:
+            return err("Provide one or more sequences in 'sequences'.", "VALIDATION_ERROR", 400)
+        if len(raw_items) > 100:
+            return err("Maximum 100 oligos per request.", "VALIDATION_ERROR", 400)
+        try:
+            na_mM = float(data.get("na_mM", 50.0))
+            mg_mM = float(data.get("mg_mM", 0.0))
+            oligo_uM = float(data.get("oligo_uM", 0.25))
+        except (TypeError, ValueError):
+            return err("na_mM, mg_mM and oligo_uM must be numbers.", "VALIDATION_ERROR", 400)
+        if not (0.0 <= na_mM <= 1000.0) or not (0.0 <= mg_mM <= 100.0):
+            return err("Na+ must be 0-1000 mM and Mg2+ 0-100 mM.", "VALIDATION_ERROR", 400)
+        if not (0.01 <= oligo_uM <= 10.0):
+            return err("Oligo concentration must be 0.01-10 uM.", "VALIDATION_ERROR", 400)
+
+        results = []
+        for idx, item in enumerate(raw_items):
+            if isinstance(item, str):
+                name, raw = f"Oligo {idx + 1}", item
+            elif isinstance(item, dict):
+                name = str(item.get("name") or f"Oligo {idx + 1}").strip()[:80] or f"Oligo {idx + 1}"
+                raw = item.get("sequence") or ""
+            else:
+                return err(f"Oligo {idx + 1}: invalid entry.", "VALIDATION_ERROR", 400)
+            seq = re.sub(r"[\s\d]", "", str(raw)).upper().replace("U", "T")
+            if len(seq) < 2:
+                return err(f"{name}: sequence must be at least 2 bases.", "VALIDATION_ERROR", 400)
+            if len(seq) > 100:
+                return err(f"{name}: sequence exceeds the 100-nt oligo limit.", "VALIDATION_ERROR", 400)
+            if not re.fullmatch(r"[ACGT]+", seq):
+                return err(f"{name}: only A, T, G, C (or U) bases are allowed.", "VALIDATION_ERROR", 400)
+            try:
+                r = analyse_primer_full(seq, primer_conc_nM=oligo_uM * 1000.0,
+                                        na_mM=na_mM, mg_mM=mg_mM)
+                a = seq.count("A"); t = seq.count("T")
+                g = seq.count("G"); c = seq.count("C")
+                gc_count = g + c
+                at_count = a + t
+                mw = a * 313.21 + t * 304.2 + g * 329.21 + c * 289.18 - 61.96
+                epsilon = round(0.9 * (15400 * a + 7400 * c + 12500 * g + 8700 * t))
+                nmol_per_od = round(1e6 / epsilon, 2) if epsilon > 0 else 0.0
+                last3 = seq[-3:] if len(seq) >= 3 else seq
+                gc_clamp = seq[-1] in ("G", "C")
+                gc_last3 = last3.count("G") + last3.count("C")
+                q = float(r.quality_score or 0)
+                quality_label = ("Excellent" if q >= 80 else "Good" if q >= 60
+                                 else "Marginal" if q >= 40 else "Poor")
+                pass_strict = bool(
+                    STRICT["min_tm"] <= r.tm_nearest_neighbor <= STRICT["max_tm"] and
+                    r.hairpin_dg > STRICT["max_hairpin_dg"] and
+                    r.self_dimer_dg > STRICT["max_self_dimer_dg"]
+                )
+                results.append({
+                    "index": idx + 1,
+                    "name": name,
+                    "sequence": seq,
+                    "length": r.length,
+                    "a_count": a, "t_count": t, "g_count": g, "c_count": c,
+                    "gc_count": gc_count, "at_count": at_count,
+                    "gc_content": r.gc_content,
+                    "gc_clamp": gc_clamp,
+                    "gc_clamp_last3_gc": gc_last3,
+                    "tm": r.tm_nearest_neighbor,
+                    "tm_wallace": r.tm_basic_wallace,
+                    "tm_salt_adjusted": r.tm_salt_adjusted,
+                    "delta_h": r.delta_h,
+                    "delta_s": r.delta_s,
+                    "delta_g_37": r.delta_g_37,
+                    "hairpin_tm": r.hairpin_tm,
+                    "hairpin_dg": r.hairpin_dg,
+                    "self_dimer_tm": r.self_dimer_tm,
+                    "self_dimer_dg": r.self_dimer_dg,
+                    "self_complement_3prime": r.self_complement_3prime,
+                    "self_complement_any": r.self_complement_any,
+                    "end_stability": r.end_stability,
+                    "molecular_weight": round(mw, 2),
+                    "extinction_coefficient": epsilon,
+                    "nmol_per_od260": nmol_per_od,
+                    "quality_score": q,
+                    "quality_label": quality_label,
+                    "is_valid": bool(r.is_valid),
+                    "pass_strict": pass_strict,
+                    "warnings": r.warnings,
+                })
+            except Exception as exc:
+                logger.error("Oligo analysis error for %s: %s", name, exc, exc_info=True)
+                return err(f"{name}: analysis failed due to invalid sequence.",
+                           "DESIGN_FAILED", 400)
+        return jsonify({
+            "results": results,
+            "count": len(results),
+            "conditions": {"na_mM": na_mM, "mg_mM": mg_mM, "oligo_uM": oligo_uM},
+            "method": "SantaLucia 1998 nearest-neighbour Tm with salt correction; "
+                      "Hairpin/self-dimer thermodynamics via primer3",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        }), 200
+
     # ════════════════════════════════════════════════════════════════════
     # NEW: Sequence Search, BLAST, MSA Endpoints
     # ════════════════════════════════════════════════════════════════════
@@ -3022,6 +3137,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/consensus", methods=["POST"])
     @(_docking_limiter.limit("5 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def docking_consensus():
         try:
             if not READY:
@@ -4008,6 +4124,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/screen", methods=["POST"])
     @(_docking_limiter.limit("3 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def start_screening():
         """Start a virtual screening campaign (file-based, chunked, resumable).
 
@@ -4331,6 +4448,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/screen/<campaign_id>/resume", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def resume_screening(campaign_id):
         """Resume an interrupted campaign from where it left off."""
         from .pipelines.virtual_screening import get_campaign, update_campaign
@@ -4390,6 +4508,7 @@ def create_app() -> Flask:
         return jsonify({"campaign_id": campaign_id, "status": "pending"}), 202
 
     @app.route("/api/primer/docking/screen/<campaign_id>/export/csv", methods=["GET"])
+    @require_trial("docking_analysis")
     def export_screening_csv(campaign_id):
         """Export screening results as CSV."""
         from .pipelines.virtual_screening import get_campaign, export_campaign_csv
@@ -4419,6 +4538,7 @@ def create_app() -> Flask:
         }
 
     @app.route("/api/primer/docking/screen/<campaign_id>/export/sdf", methods=["GET"])
+    @require_trial("docking_analysis")
     def export_screening_sdf(campaign_id):
         """Export top screening results as SDF."""
         from .pipelines.virtual_screening import get_campaign, export_campaign_sdf
@@ -4448,6 +4568,7 @@ def create_app() -> Flask:
         }
 
     @app.route("/api/primer/docking/screen/<campaign_id>/export/json", methods=["GET"])
+    @require_trial("docking_analysis")
     def export_screening_json(campaign_id):
         """Export the full campaign (metadata + ranked top hits) as JSON."""
         import json as _json
@@ -5055,6 +5176,11 @@ def create_app() -> Flask:
         logger.info("CRISPR routes registered (/api/crispr/*, aliased /v1/crispr/*)")
     except Exception as exc:
         logger.warning("CRISPR routes disabled: %s", exc)
+
+    # Apply endpoint-specific + catch-all rate limits after EVERY route and
+    # blueprint is registered (including the CRISPR suite above).
+    from primerforge.security import apply_rate_limits
+    apply_rate_limits(app)
 
     # Trial gating defaults:
     #   * TRIAL_GATING_ENABLED=1/0 explicitly enables/disables (1 = enabled)

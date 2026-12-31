@@ -12,8 +12,8 @@ aliased to the same handlers as "/api/crispr/*"):
   POST /api/crispr/export     {guides, format: fasta|csv|genbank|pdf}
   GET  /api/crispr/enzymes
 
-Free, no-login (matches the site's tool policy). Research use only:
-scores are computational predictions, not wet-lab validation.
+Lab subscription required (Free/Trial/Pro receive 403 LAB_REQUIRED).
+Research use only: scores are computational predictions, not wet-lab validation.
 """
 from __future__ import annotations
 
@@ -362,6 +362,7 @@ def crispr_prime_editor_route():
 @crispr_bp.route("/api/crispr/ai-copilot", methods=["POST"])
 @crispr_bp.route("/v1/crispr/ai-copilot", methods=["POST"])
 @_rate_limited("crispr_ai_copilot", 30)
+@require_trial("crispr")
 def crispr_ai_copilot_route():
     """POST {query} -> structured designer config (rule-based parser)."""
     from .ai_copilot import parse_query
@@ -501,6 +502,7 @@ def crispr_variants_live_route():
 @crispr_bp.route("/api/crispr/report", methods=["POST"])
 @crispr_bp.route("/v1/crispr/report", methods=["POST"])
 @_rate_limited("crispr_report", 30)
+@require_trial("crispr")
 def crispr_report_route():
     """POST {bundle|guides+enzyme, format: json|pdf, target_name, operator,
     cell_system, reagent_lots, controls_note}"""
@@ -627,6 +629,7 @@ def crispr_jobs_submit():
 @crispr_bp.route("/api/crispr/jobs/<job_id>", methods=["GET"])
 @crispr_bp.route("/v1/crispr/jobs/<job_id>", methods=["GET"])
 @_rate_limited("crispr_jobs_get", 240)
+@require_trial("crispr")
 def crispr_jobs_get(job_id):
     from . import jobs as job_engine
     if not _valid_job_id(job_id):
@@ -644,6 +647,7 @@ def crispr_jobs_get(job_id):
 @crispr_bp.route("/api/crispr/jobs/<job_id>/events", methods=["GET"])
 @crispr_bp.route("/v1/crispr/jobs/<job_id>/events", methods=["GET"])
 @_rate_limited("crispr_jobs_events", 120)
+@require_trial("crispr")
 def crispr_jobs_events(job_id):
     from . import jobs as job_engine
     if not _valid_job_id(job_id):
@@ -717,6 +721,7 @@ def crispr_openapi():
 @crispr_bp.route("/api/crispr/export", methods=["POST"])
 @crispr_bp.route("/v1/crispr/export", methods=["POST"])
 @_rate_limited("crispr_export", 60)
+@require_trial("crispr")
 def crispr_export():
     data = request.get_json(silent=True) or {}
     guides = data.get("guides") or []

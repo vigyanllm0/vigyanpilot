@@ -131,15 +131,23 @@ def test_pending_reviews_require_admin(env):
 
 
 # ── CRISPR gating + raw data leaks ────────────────────────────────────────
-def test_crispr_workflow_custom_requires_entitlement(env):
+def test_crispr_workflow_requires_lab_subscription(env):
     client, _dq, _app = env
     custom = {"sequence": "ATGGCT" * 60}
     r = client.post("/api/crispr/workflow", json=custom)
     assert r.status_code == 403, r.get_data(as_text=True)[:200]
-    assert r.get_json()["code"] == "PRO_REQUIRED"
+    body = r.get_json()
+    assert body["code"] == "LAB_REQUIRED"
+    assert body["required_plan"] == "lab"
+    assert body["upgrade_url"].startswith("/pricing?plan=lab&ref=lab&tool=crispr")
 
     from primerforge.tool_access import CRISPR_EXAMPLE_SEQ
     r = client.post("/api/crispr/workflow", json={"sequence": CRISPR_EXAMPLE_SEQ})
+    assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+
+    # Admin bypasses the Lab gate; the built-in example still executes.
+    r = client.post("/api/crispr/workflow", json={"sequence": CRISPR_EXAMPLE_SEQ},
+                    headers=_hdr("admin@example.com", "admin"))
     assert r.status_code == 200, r.get_data(as_text=True)[:200]
 
 
@@ -170,12 +178,13 @@ def test_crispr_jobs_strip_internal_paths_and_tracebacks(env, monkeypatch):
     monkeypatch.setattr(job_engine, "events", lambda _j: [
         {"seq": 1, "event": "attempt_failed", "error": "boom", "traceback": "Traceback ..."},
     ])
-    r = client.get(f"/api/crispr/jobs/{jid}")
+    admin = _hdr("admin@example.com", "admin")
+    r = client.get(f"/api/crispr/jobs/{jid}", headers=admin)
     assert r.status_code == 200
     job = r.get_json()
     assert "result_path" not in job
     assert "Traceback" not in (job.get("error") or "")
-    r = client.get(f"/api/crispr/jobs/{jid}/events")
+    r = client.get(f"/api/crispr/jobs/{jid}/events", headers=admin)
     assert r.status_code == 200
     evs = r.get_json()["events"]
     assert evs and "traceback" not in evs[0]
@@ -183,8 +192,9 @@ def test_crispr_jobs_strip_internal_paths_and_tracebacks(env, monkeypatch):
 
 def test_crispr_bad_job_id_rejected(env):
     client, _dq, _app = env
-    assert client.get("/api/crispr/jobs/short").status_code == 404
-    assert client.get("/api/crispr/jobs/bad..id/events").status_code in (400, 404)
+    admin = _hdr("admin@example.com", "admin")
+    assert client.get("/api/crispr/jobs/short", headers=admin).status_code == 404
+    assert client.get("/api/crispr/jobs/bad..id/events", headers=admin).status_code in (400, 404)
 
 
 def test_crispr_feedback_malformed_types_are_400(env):

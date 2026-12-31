@@ -222,7 +222,8 @@ class TestPaidOrderActivation:
         sub = state["subscriptions"][205]
         assert sub["plan_id"] == "pro-monthly"
         assert sub["monthly_quota"] == 100
-        assert sub["dock_monthly_quota"] == 1000
+        # Docking is Lab-only — Pro grants no monthly docking credits/quota.
+        assert sub["dock_monthly_quota"] == 0
         assert sub["expires_at"] == now + 30 * 86400
         assert state["payments"]["order_1"]["status"] == "captured"
         assert state["payments"]["order_1"]["gateway_payment_id"] == "pay_1"

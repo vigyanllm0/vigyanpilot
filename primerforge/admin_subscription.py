@@ -109,7 +109,8 @@ def subscription_meta() -> dict[str, Any]:
         "default_expiry_days": dict(DEFAULT_EXPIRY_DAYS),
         "docking_credit_note": (
             "Subscription changes reset monthly quota usage and grant the tier's "
-            "docking credit quota immediately (Pro 1,000 / Lab 5,000 / Enterprise unlimited)."
+            "docking credit quota immediately (Lab 5,000 / Enterprise unlimited; "
+            "molecular docking and CRISPR require Lab or Enterprise)."
         ),
     }
 

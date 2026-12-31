@@ -7,13 +7,14 @@ user e-mail or anonymous IP+UA fingerprint).  Once those lifetime trials are
 used up the API answers HTTP 402 with ``code=TRIAL_EXHAUSTED`` and an upgrade
 payload the frontend renders as an "Upgrade to Pro" popup.
 
-CRISPR is additionally example-only for free users: any request that is not
-the built-in example sequence is rejected with HTTP 403 ``PRO_REQUIRED``
-without consuming a trial.
+CRISPR guide design and molecular docking are available only on the Lab (and
+Enterprise) plans: requests from Free, Trial or Pro accounts are rejected with
+HTTP 403 ``LAB_REQUIRED`` without consuming a trial. All other tools are
+available on Pro (and Lab/Enterprise); Free accounts get a small lifetime trial
+before the Pro upgrade prompt.
 
-Entitled plans (trial / pro / lab / enterprise) and admins bypass the trial
-counter entirely.  The counter is stored in ``tool_trials`` (SQLite dev DB or
-PostgreSQL via migration 0128).
+Entitled plans bypass the trial counter entirely. The counter is stored in
+``tool_trials`` (SQLite dev DB or PostgreSQL via migration 0128).
 
 This module is imported by route decorators; it never imports Flask app
 objects at import time (only inside request handlers) so it stays safe for
@@ -33,18 +34,36 @@ from flask import Blueprint, current_app, jsonify, make_response, request
 logger = logging.getLogger("primerforge.tool_access")
 
 # ── Registry ─────────────────────────────────────────────────────────────
-# Lifetime free trial runs per identity. CRISPR examples get 2; primer design
-# 3; everything else defaults to 3.
+# Lifetime free trial runs per identity for Pro-tier tools. Lab-only tools
+# (CRISPR, molecular docking) never consume a trial — they answer 403
+# LAB_REQUIRED for Free/Trial/Pro accounts.
 TOOL_LIMITS: dict[str, int] = {
-    "crispr": 2,
     "primer": 3,
     "blast": 3,
     "msa": 3,
     "pcr_analysis": 3,
     "batch_analysis": 3,
-    "docking_analysis": 3,
+    "tm_calculator": 3,
 }
 DEFAULT_TRIAL_LIMIT = 3
+
+# Tools that require a Lab subscription (or Enterprise / admin).
+# Everything not listed here requires Pro at most (Free gets trial runs).
+TOOL_REQUIRED_PLAN: dict[str, str] = {
+    "crispr": "lab",
+    "docking_analysis": "lab",
+    "protein_docking": "lab",
+}
+
+# Effective subscription rank for feature checks. Trial is a Pro-level trial.
+_PLAN_RANK = {
+    "free": 0,
+    "": 0,
+    "trial": 1,
+    "pro": 1,
+    "lab": 2,
+    "enterprise": 3,
+}
 
 TOOL_LABELS: dict[str, str] = {
     "crispr": "CRISPR guide design",
@@ -87,6 +106,22 @@ _TOOL_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
 def tool_limit(tool: str) -> int:
     return int(TOOL_LIMITS.get(tool, DEFAULT_TRIAL_LIMIT))
+
+
+def tool_required_plan(tool: str) -> str:
+    return TOOL_REQUIRED_PLAN.get(tool, "pro")
+
+
+def _plan_satisfies(plan: str, required: str) -> bool:
+    return _PLAN_RANK.get(str(plan or "free").strip().lower(), 0) >= _PLAN_RANK.get(required, 1)
+
+
+def _tool_entitled(ctx: dict, tool: str) -> bool:
+    if gating_disabled():
+        return True
+    if str(ctx.get("role") or "").lower() == "admin":
+        return True
+    return _plan_satisfies(ctx.get("plan", "free"), tool_required_plan(tool))
 
 
 def tool_label(tool: str) -> str:
@@ -376,7 +411,15 @@ def trial_headers(tool: str, limit: int, used: int) -> dict:
 def gate_payload(tool: str, plan: str, code: str, used: int, limit: int) -> tuple[dict, int]:
     label = tool_label(tool)
     remaining = max(0, limit - used)
-    if code == "PRO_REQUIRED":
+    required_plan = tool_required_plan(tool)
+    if code == "LAB_REQUIRED":
+        required_plan = "lab"
+        message = (
+            f"{label} is available on the Lab subscription. "
+            "Upgrade to Lab to continue."
+        )
+        status = 403
+    elif code == "PRO_REQUIRED":
         message = (
             f"{label} with custom or uploaded inputs requires a Pro subscription. "
             "Free access is limited to the built-in example."
@@ -401,8 +444,8 @@ def gate_payload(tool: str, plan: str, code: str, used: int, limit: int) -> tupl
         "used": used,
         "remaining": remaining,
         "plan": plan,
-        "required_plan": "pro",
-        "upgrade_url": f"/pricing?ref=pro&tool={tool}",
+        "required_plan": required_plan,
+        "upgrade_url": f"/pricing?plan={required_plan}&ref={required_plan}&tool={tool}",
         "action": "show_upgrade",
     }, status
 
@@ -410,8 +453,9 @@ def gate_payload(tool: str, plan: str, code: str, used: int, limit: int) -> tupl
 def _gate_response(tool: str, ctx: dict, code: str, used: int, limit: int):
     payload, status = gate_payload(tool, ctx.get("plan", "free"), code, used, limit)
     resp = make_response(jsonify(payload), status)
-    for k, v in trial_headers(tool, limit, used).items():
-        resp.headers[k] = v
+    if code != "LAB_REQUIRED":
+        for k, v in trial_headers(tool, limit, used).items():
+            resp.headers[k] = v
     return resp
 
 
@@ -431,7 +475,13 @@ def require_trial(tool: str, classifier=None):
             if gating_disabled():
                 return fn(*args, **kwargs)
             ctx = resolve_identity()
-            if ctx["entitled"]:
+            required_plan = tool_required_plan(tool)
+            if required_plan == "lab":
+                # Lab-only tools: no free trial and no Pro access.
+                if _tool_entitled(ctx, tool):
+                    return fn(*args, **kwargs)
+                return _gate_response(tool, ctx, "LAB_REQUIRED", 0, 0)
+            if _plan_satisfies(ctx["plan"], "pro") or str(ctx.get("role") or "").lower() == "admin":
                 return fn(*args, **kwargs)
             limit = tool_limit(tool)
             if classifier is not None:
@@ -471,8 +521,9 @@ trial_bp = Blueprint("trials", __name__)
 
 def _status_payload(tool: str, ctx: dict) -> dict:
     label = tool_label(tool)
+    required_plan = tool_required_plan(tool)
     limit = tool_limit(tool)
-    if ctx["entitled"]:
+    if _tool_entitled(ctx, tool):
         return {
             "tool": tool,
             "tool_label": label,
@@ -482,8 +533,26 @@ def _status_payload(tool: str, ctx: dict) -> dict:
             "unlimited": True,
             "entitled": True,
             "plan": ctx["plan"],
-            "required_plan": "pro",
-            "upgrade_url": f"/pricing?ref=pro&tool={tool}",
+            "required_plan": required_plan,
+            "upgrade_url": f"/pricing?plan={required_plan}&ref={required_plan}&tool={tool}",
+        }
+    if required_plan == "lab":
+        return {
+            "tool": tool,
+            "tool_label": label,
+            "limit": 0,
+            "used": 0,
+            "remaining": 0,
+            "unlimited": False,
+            "entitled": False,
+            "plan": ctx["plan"],
+            "required_plan": "lab",
+            "upgrade_url": f"/pricing?plan=lab&ref=lab&tool={tool}",
+            "upgrade_required": True,
+            "code": "LAB_REQUIRED",
+            "action": "show_upgrade",
+            "error": (f"{label} is available on the Lab subscription. "
+                      "Upgrade to Lab to continue."),
         }
     used = peek_used(ctx["identity"], tool)
     return {
@@ -496,7 +565,7 @@ def _status_payload(tool: str, ctx: dict) -> dict:
         "entitled": False,
         "plan": ctx["plan"],
         "required_plan": "pro",
-        "upgrade_url": f"/pricing?ref=pro&tool={tool}",
+        "upgrade_url": f"/pricing?plan=pro&ref=pro&tool={tool}",
         "upgrade_required": used >= limit,
     }
 
@@ -510,7 +579,7 @@ def trial_status():
     payload = _status_payload(tool, ctx)
     payload["identity_kind"] = ctx["kind"]
     resp = make_response(jsonify(payload), 200)
-    if not ctx["entitled"]:
+    if not payload.get("entitled") and payload.get("limit"):
         for k, v in trial_headers(tool, payload["limit"], payload["used"]).items():
             resp.headers[k] = v
     return resp
@@ -523,10 +592,13 @@ def trial_consume():
     if not tool:
         return jsonify({"error": "Provide a valid 'tool'.", "code": "VALIDATION_ERROR"}), 400
     ctx = resolve_identity()
-    if ctx["entitled"]:
+    required_plan = tool_required_plan(tool)
+    if _tool_entitled(ctx, tool):
         payload = _status_payload(tool, ctx)
         payload["allowed"] = True
         return jsonify(payload), 200
+    if required_plan == "lab":
+        return _gate_response(tool, ctx, "LAB_REQUIRED", 0, 0)
     limit = tool_limit(tool)
     ok, used = consume_trial(ctx["identity"], tool, limit)
     if not ok:
@@ -541,8 +613,8 @@ def trial_consume():
         "unlimited": False,
         "entitled": False,
         "plan": ctx["plan"],
-        "required_plan": "pro",
-        "upgrade_url": f"/pricing?ref=pro&tool={tool}",
+        "required_plan": required_plan,
+        "upgrade_url": f"/pricing?plan={required_plan}&ref={required_plan}&tool={tool}",
     }
     resp = make_response(jsonify(payload), 200)
     for k, v in trial_headers(tool, limit, used).items():

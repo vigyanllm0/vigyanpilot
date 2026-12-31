@@ -464,13 +464,21 @@ def init_security(app):
 
 
 def apply_rate_limits(app):
-    """Apply endpoint-specific rate limits AFTER blueprint registration."""
+    """Apply endpoint-specific rate limits AFTER all route registration.
+
+    Must be called once at the very end of create_app(), after every app route,
+    blueprint, and the CRISPR suite have been registered. The explicit map
+    below assigns curated limits to known endpoints; the catch-all assigns a
+    route-level limit to every remaining /api/ and /v1/ endpoint so a newly
+    added route can never be left without its own throttle. Global default
+    limits (200/min, 5000/hr) cover static/page routes as a final backstop.
+    """
     limiter = app.extensions.get("limiter")
     if limiter and not isinstance(limiter, _NoopLimiter):
         # Endpoint-specific limits for every route that costs real work
         # (compute seconds, outbound API quota, DB writes, or money).
-        # Polling GETs (pipeline/docking status, structure fetch) are
-        # deliberately unmapped so the UI's 1–2 s polls never 429.
+        # Fast polling GETs get generous 120–240/min ceilings instead of a
+        # tight bucket, so UI polls (every 1–2 s) never hit a 429.
         endpoint_map = {
             # ── Auth ──
             "auth.login": "5 per minute",
@@ -564,15 +572,163 @@ def apply_rate_limits(app):
             "workflow.put_goi": "30 per minute",
             "workflow.add_step": "60 per minute",
             "workflow.delete_goi": "10 per minute",
+            # ── Public/config/meta endpoints ──
+            "public_config": "60 per minute",
+            "csrf_token": "60 per minute",
+            "payment.pricing": "60 per minute",
+            "payments.get_pricing": "60 per minute",
+            "payment.payment_callback": "60 per minute",
+            "payment.revenue_stats": "60 per minute",
+            "payments.revenue_stats": "60 per minute",
+            "payment.admin_list_expenses": "60 per minute",
+            "payments.admin_list_expenses": "60 per minute",
+            "payment.admin_list_promos": "60 per minute",
+            "payments.admin_list_promos": "60 per minute",
+            "usage_analytics_bp.track_tool": "120 per minute",
+            "usage_analytics_bp.admin_usage_analytics": "60 per minute",
+            "usage_analytics_bp.admin_usage_analytics_csv": "30 per minute",
+            "api_management.api_v1_openapi": "60 per minute",
+            "visitor_bp.stats_geo": "60 per minute",
+            "visitor_bp.stats_trusted": "60 per minute",
+            # ── Reports/public stats (PG + SQLite blueprints) ──
+            "reports.public_stats": "60 per minute",
+            "reports.get_public_reviews": "60 per minute",
+            "reports.check_review_status": "60 per minute",
+            "reports.public_institutions": "60 per minute",
+            "reports_sqlite.public_stats": "60 per minute",
+            "reports_sqlite.get_public_reviews": "60 per minute",
+            "reports_sqlite.check_review_status": "60 per minute",
+            "reports_sqlite.public_institutions": "60 per minute",
+            # ── CRISPR (all routes; expensive + Lab-gated) ──
+            "crispr.crispr_enzymes": "60 per minute",
+            "crispr.crispr_bundles": "60 per minute",
+            "crispr.crispr_docs_route": "60 per minute",
+            "crispr.crispr_openapi": "60 per minute",
+            "crispr.crispr_index_status_route": "60 per minute",
+            "crispr.crispr_region_card": "20 per minute",
+            "crispr.crispr_design": "20 per minute",
+            "crispr.crispr_offtarget": "20 per minute",
+            "crispr.crispr_hdr": "20 per minute",
+            "crispr.crispr_guide_pair": "20 per minute",
+            "crispr.crispr_ia_route": "20 per minute",
+            "crispr.crispr_multiplex_route": "10 per minute",
+            "crispr.crispr_base_editor_route": "20 per minute",
+            "crispr.crispr_prime_editor_route": "20 per minute",
+            "crispr.crispr_ai_copilot_route": "20 per minute",
+            "crispr.crispr_workflow_route": "10 per minute",
+            "crispr.crispr_feedback_route": "10 per minute",
+            "crispr.crispr_feedback_stats_route": "60 per minute",
+            "crispr.crispr_feedback_calibration_route": "60 per minute",
+            "crispr.crispr_variants_live_route": "10 per minute",
+            "crispr.crispr_report_route": "15 per minute",
+            "crispr.crispr_jobs_submit": "10 per minute",
+            "crispr.crispr_jobs_get": "240 per minute",
+            "crispr.crispr_jobs_events": "120 per minute",
+            "crispr.crispr_pipeline_route": "10 per minute",
+            "crispr.crispr_batch_route": "5 per minute",
+            "crispr.crispr_export": "30 per minute",
+            # ── Docking / structural tools (Lab-gated) ──
+            "oligo_analysis": "20 per minute",
+            "thermodynamics": "30 per minute",
+            "docking_consensus": "5 per minute",
+            "docking_cancel": "10 per minute",
+            "docking_status": "240 per minute",
+            "docking_structure": "120 per minute",
+            "docking_structure_batch": "120 per minute",
+            "docking_structure_upload": "20 per minute",
+            "docking_health": "60 per minute",
+            "docking_metrics": "60 per minute",
+            "docking_pending": "60 per minute",
+            "docking_running": "60 per minute",
+            "docking_reset": "30 per minute",
+            "docking_claim": "30 per minute",
+            "docking_complete": "30 per minute",
+            "analyze_docking_interactions": "20 per minute",
+            "analyze_docking_poses": "20 per minute",
+            "analyze_protein_file": "20 per minute",
+            "analyze_protein_structure": "20 per minute",
+            "detect_binding_pockets": "20 per minute",
+            "prepare_protein_structure": "20 per minute",
+            "calculate_gridbox": "30 per minute",
+            "redock_validate": "4 per minute",
+            "regenerate_protein": "10 per minute",
+            "full_docking_prep": "10 per minute",
+            "get_docking_interactions": "120 per minute",
+            "analyze_job_poses": "120 per minute",
+            "esm_cache_stats": "60 per minute",
+            "esm_cache_clear": "10 per minute",
+            "esm_cache_store": "30 per minute",
+            "esm_cache_lookup": "60 per minute",
+            "start_screening": "3 per minute",
+            "list_screening_campaigns": "60 per minute",
+            "get_screening_progress": "240 per minute",
+            "get_screening_results": "120 per minute",
+            "cancel_screening": "10 per minute",
+            "resume_screening": "10 per minute",
+            "export_screening_csv": "30 per minute",
+            "export_screening_sdf": "30 per minute",
+            "export_screening_json": "30 per minute",
+            "queue_enqueue": "30 per minute",
+            "queue_claim": "60 per minute",
+            "queue_complete": "60 per minute",
+            "queue_fail": "60 per minute",
+            "queue_stats": "60 per minute",
+            "queue_recover": "10 per minute",
+            "queue_cleanup": "10 per minute",
+            # ── Pipeline/job polling + callbacks ──
+            "pipeline.get_pipeline_status": "240 per minute",
+            "pipeline.get_pipeline_result": "120 per minute",
+            "dev_pipeline_status": "240 per minute",
+            "dev_pipeline_result": "120 per minute",
+            "jobs_callback": "60 per minute",
+            "msa_status_route": "240 per minute",
+            "msa_view_route": "120 per minute",
+            "msa_download_route": "60 per minute",
+            "proxy_cms": "120 per minute",
+            "proxy_cms_public": "120 per minute",
         }
+        explicit_endpoints = set(endpoint_map)
+        covered = set()
         for endpoint, limit_str in endpoint_map.items():
             fn = app.view_functions.get(endpoint)
             if fn:
                 app.view_functions[endpoint] = limiter.limit(
                     limit_str, exempt_when=admin_rate_exempt)(fn)
+                covered.add(endpoint)
                 logger.debug("Rate limit %s applied to %s", limit_str, endpoint)
 
-        logger.info("Rate limits applied to sensitive endpoints.")
+        # Catch-all: every API endpoint not explicitly mapped above gets a
+        # route-level limit too (writes 60/min, reads 240/min), so newly added
+        # API routes are never left without an explicit limiter. Polling GETs
+        # stay under the 240/min ceiling (a 2-second poll is 30/min).
+        endpoint_methods = {}
+        for rule in app.url_map.iter_rules():
+            endpoint = rule.endpoint
+            if endpoint == "static" or not rule.rule.startswith(("/api/", "/v1/")):
+                continue
+            endpoint_methods.setdefault(endpoint, set()).update(
+                rule.methods - {"HEAD", "OPTIONS"})
+        fallback_count = 0
+        for endpoint, methods in endpoint_methods.items():
+            if endpoint in explicit_endpoints:
+                continue
+            fn = app.view_functions.get(endpoint)
+            if not fn:
+                continue
+            is_write = bool(methods - {"GET"})
+            limit_str = "60 per minute" if is_write else "240 per minute"
+            app.view_functions[endpoint] = limiter.limit(
+                limit_str, exempt_when=admin_rate_exempt)(fn)
+            covered.add(endpoint)
+            fallback_count += 1
+            logger.debug("Rate limit %s applied to %s (catch-all)", limit_str, endpoint)
+
+        # Registry for audits/tests: every API endpoint that received a
+        # route-level limiter (explicit or catch-all).
+        app.extensions["vl_rate_limited_endpoints"] = covered
+        app.extensions["vl_api_endpoints"] = set(endpoint_methods)
+        logger.info("Rate limits applied to sensitive endpoints (%d explicit, %d catch-all).",
+                    len(endpoint_map), fallback_count)
     else:
         logger.warning("Rate limiting disabled — endpoint-specific limits skipped.")
 

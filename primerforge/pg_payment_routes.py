@@ -848,6 +848,23 @@ def create_order():
     if error:
         return jsonify({"error": error}), 400
 
+    # Docking is a Lab/Enterprise feature — never sell docking credits to a
+    # Free/Trial/Pro account that cannot use them.
+    if product_id == "dock_top_up":
+        _tier = str(get_user_plan(g.user["email"]) or "free").strip().lower()
+        _role = str((g.user or {}).get("role") or "").strip().lower()
+        if _role != "admin" and _tier not in ("lab", "enterprise"):
+            return jsonify({
+                "error": "Molecular docking and docking credits are available on the Lab subscription. Upgrade to Lab to continue.",
+                "code": "LAB_REQUIRED",
+                "upgrade_required": True,
+                "action": "show_upgrade",
+                "required_plan": "lab",
+                "tool": "docking_analysis",
+                "tool_label": "Docking analysis",
+                "upgrade_url": "/pricing?plan=lab&ref=lab&tool=docking_analysis",
+            }), 403
+
     # Calculate amount from server-side registry (NEVER from client) —
     # USD cents (minor units of CURRENCY). Integer arithmetic only.
     amount_minor = get_amount_minor(product_id, quantity)

@@ -8,8 +8,9 @@ These tests pin:
   1. the price formula's reference numbers (locked economics: $1 = 100 credits
      in subscriptions, 80 credits per $1 top-up, per-ligand pricing with a
      ×1.5 / ×2 multi-protein surcharge, 2% queue overhead),
-  2. the plan credit grants (Pro 1,000 / Lab 5,000) including the legacy
-     product wrapper attribute the subscription webhook reads directly,
+  2. the plan credit grants (Lab 5,000 only; Pro/Trial 0 — docking is
+     Lab-only) including the legacy product wrapper attribute the subscription
+     webhook reads directly,
   3. the settle contract — the size-aware `cost` reaches the ledger, legacy
      2-arg consume callables still work, and an unsettled run fires the
      campaign-failure hook instead of stranding a pending campaign,
@@ -113,11 +114,11 @@ class TestScreeningCreditCost:
 
 class TestCreditGrants:
     @pytest.mark.parametrize("plan_id, expected", [
-        ("pro-monthly", 1000),
-        ("pro-yearly", 1000),
+        ("pro-monthly", 0),
+        ("pro-yearly", 0),
         ("lab-monthly", 5000),
         ("lab-yearly", 5000),
-        ("trial", 1000),
+        ("trial", 0),
         ("free", 0),
         ("enterprise", 0),
     ])
@@ -133,18 +134,21 @@ class TestCreditGrants:
             assert wrapped.dock_runs_included == PLAN_REGISTRY[plan_id].docking_credits
 
     def test_subscription_webhook_reads_sane_plan_attributes(self):
-        product = PRICE_REGISTRY["pro-monthly"]
+        product = PRICE_REGISTRY["lab-monthly"]
         # every attribute the webhook branch touches
-        assert product.dock_runs_included == 1000
+        assert product.dock_runs_included == 5000
         assert product.designs_included > 0
         assert product.period == "monthly"
         assert product.max_seats >= 1
         assert product.price_minor > 0
+        # Pro has no docking grant — docking requires Lab or Enterprise.
+        assert PRICE_REGISTRY["pro-monthly"].dock_runs_included == 0
+        assert PRICE_REGISTRY["trial"].dock_runs_included == 0
 
     @pytest.mark.parametrize("plan_id, expected", [
-        ("pro-monthly", 1000), ("pro-yearly", 1000),
+        ("pro-monthly", 0), ("pro-yearly", 0),
         ("lab-monthly", 5000), ("lab-yearly", 5000),
-        ("trial", 1000), ("free", 0),
+        ("trial", 0), ("free", 0),
     ])
     def test_get_dock_runs_for_products_returns_grant(self, plan_id, expected):
         # quantity is meaningless for a subscription and must not scale it
@@ -170,9 +174,9 @@ class TestCreditGrants:
         assert TOPUP_PRODUCTS["dock_top_up"]["label"] == "Docking credits"
 
     def test_top_up_rate_is_deliberately_worse_than_the_plan_rate(self):
-        """$1 in a plan buys 100 credits; a $1 pack buys 80. If somebody
+        """$1 in the Lab plan buys ~102 credits; a $1 pack buys 80. If somebody
         'optimises' the pack rate this test says the economics changed."""
-        plan_rate = PLAN_REGISTRY["pro-monthly"].docking_credits / 9.99
+        plan_rate = PLAN_REGISTRY["lab-monthly"].docking_credits / 49.0
         assert plan_rate > DOCK_TOPUP_CREDITS_PER_UNIT
 
 

@@ -133,10 +133,14 @@ class TestSubscriptionHelpers:
         pro = subhelp.plan_limits_for("pro", "yearly")
         assert pro["plan_id"] == "pro-yearly"
         assert pro["daily_analyses"] == 100 and pro["batch_max_seq"] == 50
-        assert pro["docking_credits"] == 1000 and pro["features"]["export_pdf"] is True
+        assert pro["docking_credits"] == 0 and pro["features"]["export_pdf"] is True
+        assert pro["features"]["advanced_docking"] is False
+        assert pro["features"]["crispr_offtarget"] is False
         lab = subhelp.plan_limits_for("lab")
         assert lab["daily_analyses"] == 500 and lab["batch_max_seq"] == 200
         assert lab["docking_credits"] == 5000 and lab["features"]["admin_panel"] is True
+        assert lab["features"]["advanced_docking"] is True
+        assert lab["features"]["crispr_offtarget"] is True
         ent = subhelp.plan_limits_for("enterprise")
         assert ent["daily_analyses"] == 999999 and ent["docking_credits"] == 999999
         assert ent["features"]["sso"] is True
@@ -231,7 +235,7 @@ class TestAdminApi:
         body = r.get_json()
         assert body["success"] is True and body["subscription"]["effective_plan"] == "pro"
         assert body["limits"]["daily_analyses"] == 100
-        assert body["limits"]["docking_credits"] == 1000
+        assert body["limits"]["docking_credits"] == 0  # docking is Lab-only
         row = _db_row(app, email)
         assert row["plan"] == "pro" and row["billing_cycle"] == "yearly"
         assert row["plan_expires_at"] > time.time() + 29 * 86400

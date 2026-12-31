@@ -111,7 +111,7 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_sla=False,
         has_custom_tool_dev=False,
         period="lifetime",
-        description="All 10 tools, basic limits, community support"
+        description="Pro-tier tools with free trial runs, basic limits, community support"
     ),
     # ── Pro Monthly ────────────────────────────────────────────────────────
     "pro-monthly": PlanConfig(
@@ -127,9 +127,9 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_export_pdf=True,
         has_export_ppt=True,
         has_saved_results=True,
-        has_advanced_docking=True,
+        has_advanced_docking=False,
         has_msa_large=True,
-        has_crispr_offtarget=True,
+        has_crispr_offtarget=False,
         has_collaboration=False,
         has_admin_panel=False,
         has_lims_hooks=False,
@@ -140,8 +140,8 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_sla=False,
         has_custom_tool_dev=False,
         period="monthly",
-        description="100 analyses/day, batch processing, API access, PDF/PPT export",
-        docking_credits=1000
+        description="100 analyses/day, batch processing, API access, PDF/PPT export; CRISPR & docking on Lab",
+        docking_credits=0
     ),
     # ── Pro Yearly ─────────────────────────────────────────────────────────
     "pro-yearly": PlanConfig(
@@ -157,9 +157,9 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_export_pdf=True,
         has_export_ppt=True,
         has_saved_results=True,
-        has_advanced_docking=True,
+        has_advanced_docking=False,
         has_msa_large=True,
-        has_crispr_offtarget=True,
+        has_crispr_offtarget=False,
         has_collaboration=False,
         has_admin_panel=False,
         has_lims_hooks=False,
@@ -171,7 +171,7 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_custom_tool_dev=False,
         period="yearly",
         description="Same as Pro monthly — save 26% with annual billing",
-        docking_credits=1000
+        docking_credits=0
     ),
     # ── Lab Monthly ────────────────────────────────────────────────────────
     "lab-monthly": PlanConfig(
@@ -200,7 +200,7 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_sla=False,
         has_custom_tool_dev=False,
         period="monthly",
-        description="Team collaboration, admin panel, LIMS webhooks, 5 seats",
+        description="Everything in Pro plus CRISPR, molecular docking, team collaboration, admin panel, LIMS webhooks, 5 seats",
         docking_credits=5000
     ),
     # ── Lab Yearly ─────────────────────────────────────────────────────────
@@ -278,7 +278,7 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_export_pdf=True,
         has_export_ppt=False,
         has_saved_results=True,
-        has_advanced_docking=True,
+        has_advanced_docking=False,
         has_msa_large=True,
         has_crispr_offtarget=False,
         has_collaboration=False,
@@ -291,8 +291,8 @@ PLAN_REGISTRY: dict[str, PlanConfig] = {
         has_sla=False,
         has_custom_tool_dev=False,
         period="trial",
-        description="30-day Pro trial with autopay — verify with $1, cancel anytime",
-        docking_credits=1000
+        description="30-day Pro trial with autopay — Pro tools only (CRISPR & docking require Lab)",
+        docking_credits=0
     ),
 }
 
