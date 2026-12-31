@@ -64,27 +64,23 @@ jobs:
 
       - name: Check dependency vulnerabilities
         run: |
-          # SFTY-20260902-58666 = nltk (pulled by the `safety` tool itself, not by
-          # requirements.txt; nltk is never imported by app code and is not deployed).
-          # Ignored for the same reason as the three entries below: not our attack surface.
-          # SFTY-2026101*/2026102* filelock = transitive tool/test dep (setuptools[test]
-          # extra / virtualenv), NOT in requirements.txt and never imported by app code.
-          # SFTY-20261023-07051 = setuptools (upgraded to 80.9.0 in requirements.txt;
-          # kept ignored as a safety net until the safety DB marks the fix).
-          # SFTY-20261027-29794 / SFTY-20261027-86559 = fpdf2 advisories published
-          # 2026-10-27 affecting <=2.8.7; fpdf2 only renders internally-built
-          # reports (no untrusted user HTML/SVG), and upgrading is tracked separately.
+          # Only tool-only dependencies are ignored (not installed from our
+          # requirements.txt, never imported by deployed app code):
+          #   SFTY-20260902-58666 = nltk, pulled by the `safety` CLI itself.
+          #   SFTY-2026101*/2026102* = filelock (virtualenv/test tooling only).
+          # All application pins are upgraded:
+          #   setuptools 84.2.1, fpdf2 2.9.1, cryptography 51.0.1, gunicorn 27.0.1,
+          #   razorpay 2.0.2, FastAPI 0.170.9, Starlette 1.11.2, pydantic 2.14.4,
+          #   python-multipart 0.0.37, PyJWT 2.15.1 (python-jose/ecdsa removed).
           safety check --full-report \
-            --ignore SFTY-20260721-58460 --ignore 80915 --ignore 72809 \
-            --ignore SFTY-20260902-58666 --ignore SFTY-20261023-07051 \
+            --ignore SFTY-20260902-58666 \
             --ignore SFTY-20261023-16869 --ignore SFTY-20261020-18367 \
             --ignore SFTY-20261023-24590 --ignore SFTY-20261020-34461 \
             --ignore SFTY-20261020-13394 --ignore SFTY-20261020-91319 \
             --ignore SFTY-20261020-81101 --ignore SFTY-20261017-72390 \
             --ignore SFTY-20261017-54654 --ignore SFTY-20261017-57659 \
             --ignore SFTY-20261020-25530 --ignore SFTY-20261020-11422 \
-            --ignore SFTY-20261023-10299 --ignore SFTY-20261027-29794 \
-            --ignore SFTY-20261027-86559
+            --ignore SFTY-20261023-10299
 
       - name: Run pytest with coverage
         env:
