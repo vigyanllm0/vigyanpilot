@@ -421,6 +421,7 @@ def gate_payload(tool: str, plan: str, code: str, used: int, limit: int) -> tupl
         # 402 (not 403) so the JSON upgrade payload reaches the browser:
         # CloudFront's distribution-wide custom error response rewrites 403/404
         # responses to the static HTML 404 page, which would hide this payload.
+        # (Verified live: origin 402 LAB_REQUIRED JSON passes through CF as-is.)
         status = 402
     elif code == "PRO_REQUIRED":
         message = (
