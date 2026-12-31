@@ -120,7 +120,7 @@ def test_crispr_is_lab_only_for_anonymous(client):
         {"sequence": "ACGTACGTACGTACGTACGT", "enzyme": "spcas9_wt", "genome": "none"},
     ):
         r = client.post("/api/crispr/design", json=payload)
-        assert r.status_code == 403
+        assert r.status_code == 402
         body = r.get_json()
         assert body["code"] == "LAB_REQUIRED"
         assert body["action"] == "show_upgrade"
@@ -136,11 +136,11 @@ def test_crispr_is_lab_only_for_anonymous(client):
         ("/api/crispr/export", {"format": "csv", "guides": []}),
     ):
         r = client.post(path, json=payload)
-        assert r.status_code == 403, path
+        assert r.status_code == 402, path
         assert r.get_json()["code"] == "LAB_REQUIRED", path
 
     r = client.post("/api/trials/consume", json={"tool": "crispr"})
-    assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+    assert r.status_code == 402 and r.get_json()["code"] == "LAB_REQUIRED"
     st = _status(client, "crispr")
     assert st["used"] == 0 and st["remaining"] == 0
 
@@ -153,14 +153,14 @@ def test_docking_is_lab_only_for_anonymous(client):
     assert st["upgrade_url"].startswith("/pricing?plan=lab&ref=lab&tool=docking_analysis")
 
     r = client.post("/api/trials/consume", json={"tool": "docking_analysis"})
-    assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+    assert r.status_code == 402 and r.get_json()["code"] == "LAB_REQUIRED"
 
     r = client.post(
         "/api/primer/docking/consensus",
         json={"sequence": "MKTDEFAVLK", "ligand_smiles_list": ["CCO"]},
         headers={"X-Forwarded-For": "203.0.113.71"},
     )
-    assert r.status_code == 403
+    assert r.status_code == 402
     body = r.get_json()
     assert body["code"] == "LAB_REQUIRED"
     assert body["required_plan"] == "lab"
@@ -172,7 +172,7 @@ def test_docking_is_lab_only_for_anonymous(client):
               "ligands": ["CCO", "CC(=O)O"]},
         headers={"X-Forwarded-For": "203.0.113.72"},
     )
-    assert r.status_code == 403
+    assert r.status_code == 402
     assert r.get_json()["code"] == "LAB_REQUIRED"
 
 
@@ -182,7 +182,7 @@ def test_pro_and_trial_cannot_use_lab_tools(client):
         h = _plan_user(client, email, plan)
         for tool in ("crispr", "docking_analysis"):
             r = client.post("/api/trials/consume", json={"tool": tool}, headers=h)
-            assert r.status_code == 403, (plan, tool, r.status_code, r.get_json())
+            assert r.status_code == 402, (plan, tool, r.status_code, r.get_json())
             assert r.get_json()["code"] == "LAB_REQUIRED"
             st = _status(client, tool, headers=h)
             assert st["code"] == "LAB_REQUIRED"
@@ -190,10 +190,10 @@ def test_pro_and_trial_cannot_use_lab_tools(client):
             assert st["entitled"] is False
         r = client.post("/api/crispr/design", json={
             "sequence": "ACGTACGTACGTACGTACGT", "enzyme": "spcas9_wt", "genome": "none"}, headers=h)
-        assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+        assert r.status_code == 402 and r.get_json()["code"] == "LAB_REQUIRED"
         r = client.post("/api/primer/docking/consensus", json={
             "sequence": "MKTDEFAVLK", "ligand_smiles_list": ["CCO"]}, headers=h)
-        assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+        assert r.status_code == 402 and r.get_json()["code"] == "LAB_REQUIRED"
 
         # Pro and Trial remain entitled to all other (Pro-tier) tools.
         st = _status(client, "primer", headers=h)
@@ -283,6 +283,6 @@ def test_gating_disabled_escape_hatch(app):
     c = app.test_client()
     r = c.post("/api/crispr/design", json={
         "sequence": "ACGTACGTACGTACGTACGT", "enzyme": "spcas9_wt", "genome": "none"})
-    # with gating disabled the custom query is processed (not 403 LAB_REQUIRED)
+    # with gating disabled the custom query is processed (not LAB_REQUIRED)
     assert r.status_code != 403
-    assert r.status_code != 402 or r.get_json().get("code") != "TRIAL_EXHAUSTED"
+    assert r.status_code != 402 or r.get_json().get("code") not in ("TRIAL_EXHAUSTED", "LAB_REQUIRED")

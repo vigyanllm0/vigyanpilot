@@ -135,7 +135,7 @@ def test_crispr_workflow_requires_lab_subscription(env):
     client, _dq, _app = env
     custom = {"sequence": "ATGGCT" * 60}
     r = client.post("/api/crispr/workflow", json=custom)
-    assert r.status_code == 403, r.get_data(as_text=True)[:200]
+    assert r.status_code == 402, r.get_data(as_text=True)[:200]
     body = r.get_json()
     assert body["code"] == "LAB_REQUIRED"
     assert body["required_plan"] == "lab"
@@ -143,7 +143,7 @@ def test_crispr_workflow_requires_lab_subscription(env):
 
     from primerforge.tool_access import CRISPR_EXAMPLE_SEQ
     r = client.post("/api/crispr/workflow", json={"sequence": CRISPR_EXAMPLE_SEQ})
-    assert r.status_code == 403 and r.get_json()["code"] == "LAB_REQUIRED"
+    assert r.status_code == 402 and r.get_json()["code"] == "LAB_REQUIRED"
 
     # Admin bypasses the Lab gate; the built-in example still executes.
     r = client.post("/api/crispr/workflow", json={"sequence": CRISPR_EXAMPLE_SEQ},

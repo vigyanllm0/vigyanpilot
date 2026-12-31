@@ -341,7 +341,7 @@ def create_order():
                 "tool": "docking_analysis",
                 "tool_label": "Docking analysis",
                 "upgrade_url": "/pricing?plan=lab&ref=lab&tool=docking_analysis",
-            }), 403
+            }), 402  # 402 keeps the JSON payload out of CloudFront's 403→404 rewrite
 
     is_plan = product_id in PLAN_REGISTRY
     plan = PLAN_REGISTRY.get(product_id)

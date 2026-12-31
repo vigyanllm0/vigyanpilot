@@ -863,7 +863,7 @@ def create_order():
                 "tool": "docking_analysis",
                 "tool_label": "Docking analysis",
                 "upgrade_url": "/pricing?plan=lab&ref=lab&tool=docking_analysis",
-            }), 403
+            }), 402  # 402 keeps the JSON payload out of CloudFront's 403→404 rewrite
 
     # Calculate amount from server-side registry (NEVER from client) —
     # USD cents (minor units of CURRENCY). Integer arithmetic only.

@@ -2581,7 +2581,7 @@ async function runDocking() {
       openAuthModal();
       return;
     }
-    if (r.status === 403 && (submitResult.code === 'LAB_REQUIRED' || submitResult.required_plan === 'lab')) {
+    if (submitResult.code === 'LAB_REQUIRED' || submitResult.required_plan === 'lab') {
       setStage(1, 'fail', 'Lab subscription required');
       resetRunUI();
       return;
@@ -4364,7 +4364,7 @@ async function startScreening() {
     });
     var d = await r.json();
     if (!r.ok) {
-      if (r.status === 403 && (d.code === 'LAB_REQUIRED' || d.required_plan === 'lab')) {
+      if (d.code === 'LAB_REQUIRED' || d.required_plan === 'lab') {
         btn.disabled = false;
         $('screen-run-text').textContent = 'Start Virtual Screening';
         return;

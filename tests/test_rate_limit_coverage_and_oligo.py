@@ -263,7 +263,7 @@ def test_dock_top_up_purchase_blocked_for_free_and_pro(app, client):
         r = client.post("/api/payments/create-order", json={
             "product_id": "dock_top_up", "quantity": 1,
         }, headers={"Authorization": "Bearer " + tok, "X-Forwarded-For": ip})
-        assert r.status_code == 403, (plan, r.status_code, r.get_data(as_text=True)[:300])
+        assert r.status_code == 402, (plan, r.status_code, r.get_data(as_text=True)[:300])
         body = r.get_json()
         assert body["code"] == "LAB_REQUIRED" and body["required_plan"] == "lab"
         assert body["upgrade_url"].startswith("/pricing?plan=lab&ref=lab&tool=docking_analysis")
@@ -284,4 +284,4 @@ def test_dock_top_up_purchase_blocked_for_free_and_pro(app, client):
     r = client.post("/api/payments/create-order", json={
         "product_id": "dock_top_up", "quantity": 1,
     }, headers={"Authorization": "Bearer " + tok, "X-Forwarded-For": ip})
-    assert r.status_code != 403, (r.status_code, r.get_data(as_text=True)[:300])
+    assert r.status_code not in (402, 403), (r.status_code, r.get_data(as_text=True)[:300])

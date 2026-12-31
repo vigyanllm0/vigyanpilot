@@ -9,7 +9,7 @@ payload the frontend renders as an "Upgrade to Pro" popup.
 
 CRISPR guide design and molecular docking are available only on the Lab (and
 Enterprise) plans: requests from Free, Trial or Pro accounts are rejected with
-HTTP 403 ``LAB_REQUIRED`` without consuming a trial. All other tools are
+HTTP 402 ``LAB_REQUIRED`` without consuming a trial. All other tools are
 available on Pro (and Lab/Enterprise); Free accounts get a small lifetime trial
 before the Pro upgrade prompt.
 
@@ -418,7 +418,10 @@ def gate_payload(tool: str, plan: str, code: str, used: int, limit: int) -> tupl
             f"{label} is available on the Lab subscription. "
             "Upgrade to Lab to continue."
         )
-        status = 403
+        # 402 (not 403) so the JSON upgrade payload reaches the browser:
+        # CloudFront's distribution-wide custom error response rewrites 403/404
+        # responses to the static HTML 404 page, which would hide this payload.
+        status = 402
     elif code == "PRO_REQUIRED":
         message = (
             f"{label} with custom or uploaded inputs requires a Pro subscription. "
