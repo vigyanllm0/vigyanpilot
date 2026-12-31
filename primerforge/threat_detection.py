@@ -311,7 +311,11 @@ def init_threat_detection(app):
     # Admin endpoints for threat management. In local development/test
     # environments the PostgreSQL auth stack may be intentionally absent.
     try:
-        from .pg_auth import require_admin
+        import os as _os
+        if _os.environ.get("DATABASE_URL"):
+            from .pg_auth import require_admin
+        else:
+            from .auth import require_admin
     except Exception as exc:
         logger.warning("Threat admin endpoints disabled: %s", exc)
         logger.info("Threat detection engine initialized")

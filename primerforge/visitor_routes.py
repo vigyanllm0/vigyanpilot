@@ -200,6 +200,28 @@ def stats_geo():
     return jsonify(result)
 
 
+@visitor_bp.route("/api/stats/trusted", methods=["GET"])
+def stats_trusted():
+    """Return trusted users by country from account records.
+
+    Honest empty state: no country column exists on account records yet,
+    so rows are empty until real data is available. Nothing is estimated.
+    """
+    import time as _time
+    as_of = _time.strftime("%Y-%m-%d")
+    result = {
+        "as_of": as_of,
+        "ok": True,
+        "reason": "No country is stored on account records yet, so there is nothing real to publish here. Rows appear as soon as accounts carry a country.",
+        "rows": [],
+        "source": "account records (users table)",
+        "total_active_30d": 0,
+        "total_registered": 0,
+        "window_days": 30,
+    }
+    return jsonify(result)
+
+
 @visitor_bp.route("/api/track-visit", methods=["POST"])
 def track_visit():
     """Record a visit — resolves IP to country, stores hashed IP + count."""

@@ -6,6 +6,7 @@ import uuid
 
 from database import get_db
 from deps import get_current_user
+from .upload import _sanitize_svg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from models import AdminUser, CMSMedia
 from pydantic import BaseModel
@@ -23,6 +24,25 @@ ALLOWED_IMAGE_MIMES = {
 ALLOWED_VIDEO_MIMES = {
     "video/mp4", "video/webm", "video/quicktime",
 }
+_CANONICAL_EXT = {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+    "image/gif": ".gif", "image/svg+xml": ".svg",
+    "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
+}
+
+
+def _detect_video_mime(data: bytes, declared: str = "") -> str | None:
+    """Magic-byte validation for video uploads (never trust Content-Type alone)."""
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand == b"qt  ":
+            return "video/quicktime"
+        return "video/mp4"
+    if data[:4] == b"\x1aE\xdf\xa3":
+        return "video/webm"
+    return None
+
+
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
 MAX_VIDEO_SIZE = 20 * 1024 * 1024
 
@@ -48,13 +68,15 @@ def _check_image_magic_bytes(data: bytes) -> str | None:
 
 
 def _get_dimensions(data: bytes, mime: str) -> tuple[int, int]:
+    if mime == "image/svg+xml":
+        return 0, 0
     try:
         import io
 
         from PIL import Image as PilImage
         with PilImage.open(io.BytesIO(data)) as img:
             return img.size
-    except ImportError:
+    except Exception:
         pass
     try:
         if mime == "image/png":
@@ -114,7 +136,12 @@ async def upload_media(
     if is_video:
         if len(data) > MAX_VIDEO_SIZE:
             raise HTTPException(status_code=413, detail="Video exceeds 20 MB limit")
-        mime = content_type
+        detected = _detect_video_mime(data, content_type)
+        if not detected or detected not in ALLOWED_VIDEO_MIMES:
+            raise HTTPException(status_code=415, detail="Video content does not match an allowed video format.")
+        if content_type and detected != content_type:
+            raise HTTPException(status_code=415, detail="Video content-type does not match the uploaded file.")
+        mime = detected
         media_type = "video"
         w, h = 0, 0
     else:
@@ -131,16 +158,26 @@ async def upload_media(
         mime = magic_mime
         media_type = "image"
         w, h = _get_dimensions(data, mime)
+        if max(w, h) > 4096:
+            raise HTTPException(status_code=400, detail="Image dimensions exceed 4096 px maximum")
+        if mime == "image/svg+xml":
+            # SECURITY: sanitize SVG (strip scripts/on*/foreignObject/external use)
+            data = _sanitize_svg(data)
 
     now = datetime.datetime.now()
     year = str(now.year)
     month = f"{now.month:02d}"
 
-    ext = os.path.splitext(file.filename)[1].lower()
+    orig_ext = os.path.splitext(file.filename)[1].lower()
+    if mime.startswith("image/") and orig_ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}:
+        raise HTTPException(status_code=400, detail="Image extension not allowed")
+    if mime.startswith("video/") and orig_ext not in {".mp4", ".webm", ".mov"}:
+        raise HTTPException(status_code=400, detail="Video extension not allowed")
     stem = os.path.splitext(file.filename)[0]
-    safe_stem = "".join(c for c in stem if c.isalnum() or c in "-_")
+    safe_stem = "".join(c for c in stem if c.isalnum() or c in "-_")[:80]
     random_prefix = uuid.uuid4().hex[:8]
-    new_filename = f"{random_prefix}-{safe_stem}{ext}"
+    ext = _CANONICAL_EXT.get(mime, orig_ext)
+    new_filename = f"{random_prefix}-{safe_stem or 'media'}{ext}"
 
     try:
         url = store(year, month, new_filename, data, mime)

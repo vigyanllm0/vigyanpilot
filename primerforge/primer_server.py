@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-VigyanLLM API Server — 22-Step Industry Pipeline
+VigyanLLM API Server — 24-Step Industry Pipeline
 ====================================================
 Steps:
   1. Gene/Transcript Selection (NCBI/Ensembl)
@@ -51,7 +51,9 @@ if _env_path.exists():
     load_dotenv(_env_path, override=True)
     logger.info("Loaded environment from %s", _env_path)
 
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, g, jsonify, request
+
+from primerforge.tool_access import require_trial
 
 # ── Configuration: .env loaded above, additional env vars override ──
 
@@ -788,6 +790,17 @@ def _plip_for_pose(receptor_pdb: str, ligand_text: str) -> dict:
 def create_app() -> Flask:
     app = Flask(__name__)
 
+    # Trust exactly one reverse-proxy hop (on-box nginx appends the viewer IP
+    # to X-Forwarded-For as the LAST entry). Makes request.remote_addr,
+    # login-lockout/IP-uniqueness, audit logs and URL generation see the real
+    # client instead of 127.0.0.1 in production. x_for=1 uses the last hop,
+    # which nginx sets and a remote client cannot forge.
+    try:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    except Exception:
+        logger.warning("ProxyFix unavailable — remote_addr may be the proxy address")
+
     # ── Session security ──
     secret_key = os.environ.get("PRIMERFORGE_SECRET")
     if not secret_key:
@@ -853,6 +866,8 @@ def create_app() -> Flask:
 
     # ── Database Setup: PostgreSQL (production) or SQLite (fallback) ───────
     USE_POSTGRES = bool(os.environ.get("DATABASE_URL"))
+    # tool_access reads this flag (instead of re-reading DATABASE_URL).
+    app.config["USE_POSTGRES"] = USE_POSTGRES
 
     # Bound to auth.increment_docking_usage in the SQLite branch below; stays
     # None under PostgreSQL (where consume_docking_token is the only credit
@@ -969,6 +984,15 @@ def create_app() -> Flask:
         from primerforge.price_registry import CONSENSUS_RUN_CREDITS
         consensus_credit_cost = CONSENSUS_RUN_CREDITS
 
+    # Trial-access blueprint (status/consume). Must be registered before
+    # apply_rate_limits so its endpoint names can be rate limited.
+    from primerforge.tool_access import trial_bp
+    app.register_blueprint(trial_bp)
+
+    # GOI workflow workspace API (server-side Gene of Interest state).
+    from primerforge.workflow_routes import workflow_bp
+    app.register_blueprint(workflow_bp)
+
     # Apply endpoint-specific rate limits (must be after blueprint registration)
     from primerforge.security import apply_rate_limits
     apply_rate_limits(app)
@@ -997,6 +1021,37 @@ def create_app() -> Flask:
     def err(msg, code, status):
         return jsonify({"error": msg, "code": code}), status
 
+    def _admin_only():
+        """Guard for internal/admin-only endpoints (no open access)."""
+        user = get_current_user()
+        if not user:
+            return err("Authentication required.", "AUTH_REQUIRED", 401)
+        if user.get("role") != "admin":
+            return err("Admin access required.", "FORBIDDEN", 403)
+        return None
+
+    def _can_access_owned(owner_value):
+        """Owner/admin check for jobs that record an owner email.
+
+        Legacy jobs without an owner remain accessible by job-id capability.
+        New jobs created by signed-in users are restricted to that user (or admin).
+        """
+        owner = (owner_value or "").strip().lower()
+        if not owner:
+            return True
+        user = get_current_user()
+        if not user:
+            return False
+        if user.get("role") == "admin":
+            return True
+        return (user.get("email") or "").strip().lower() == owner
+
+    def _can_access_docking_job(job):
+        return _can_access_owned((job or {}).get("user_email"))
+
+    def _can_access_msa_job(job):
+        return _can_access_owned((job or {}).get("owner"))
+
     # Route-level rate limiter (flask-limiter instance or None in dev).
     # Admins bypass every limit via security.admin_rate_exempt().
     _route_limiter = app.extensions.get("limiter")
@@ -1017,7 +1072,7 @@ def create_app() -> Flask:
         except Exception as e:
             payload["status"] = "degraded"
             payload["sqlite_schema_ok"] = False
-            payload["sqlite_schema_error"] = str(e)[:200]
+            logger.warning("Health schema probe failed: %s", e)
         return jsonify(payload), 200
 
     @app.route("/api/config/public", methods=["GET"])
@@ -1029,6 +1084,7 @@ def create_app() -> Flask:
         }), 200
 
     @app.route("/api/cookie-consent", methods=["POST"])
+    @(_route_limiter.limit("20 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     def cookie_consent():
         import sqlite3
 
@@ -1120,6 +1176,7 @@ def create_app() -> Flask:
 
         @app.route("/api/pipeline/submit", methods=["POST"])
         @(_route_limiter.limit("5 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+        @require_trial("primer")
         def dev_submit_pipeline():
             import uuid as _uuid
 
@@ -1129,17 +1186,6 @@ def create_app() -> Flask:
                 user, auth_error = _dev_user_or_error()
                 if auth_error:
                     return auth_error
-
-                if user:
-                    from .auth import check_daily_usage
-                    usage = check_daily_usage(user["email"], "primer")
-                    if not usage["can_analyze"] and user.get("role") != "admin":
-                        return jsonify({
-                            "error": "Daily analysis limit reached. Upgrade to Pro for more analyses or wait until midnight IST.",
-                            "code": "PAYMENT_REQUIRED",
-                            "action": "show_payment",
-                            "usage": usage,
-                        }), 402
 
                 data = request.get_json(silent=True) or {}
                 sequence = data.get("sequence", "")
@@ -1266,13 +1312,13 @@ def create_app() -> Flask:
                     increment_usage(user["email"])
                     try: record_daily_usage(user["email"], "primer", 1)
                     except: pass
-                    log_action(user["email"], "pipeline_run", f"22-step dev pipeline, {duration_ms}ms")
+                    log_action(user["email"], "pipeline_run", f"24-step dev pipeline, {duration_ms}ms")
 
                 return jsonify({
                     "job_id": job_id,
                     "status": status,
                     "mode": mode,
-                    "total_steps": 22,
+                    "total_steps": 24,
                     "message": f"Pipeline job completed in development mode. Status: {status}",
                 }), 202
 
@@ -1300,8 +1346,8 @@ def create_app() -> Flask:
                     "job_id": job_id,
                     "status": job["status"],
                     "mode": job["mode"],
-                    "current_step": 22,
-                    "total_steps": 22,
+                    "current_step": 24,
+                    "total_steps": 24,
                     "error": job["error"],
                     "steps": [
                         {
@@ -1352,7 +1398,6 @@ def create_app() -> Flask:
                         }
                         for o in job["steps"]
                     ],
-                    "compliance_status": "biosecurity_cleared" if job["status"] == "completed" else None,
                 }), 200
             except Exception as exc:
                 logger.error("Pipeline result failed: %s", exc, exc_info=True)
@@ -1371,9 +1416,13 @@ def create_app() -> Flask:
 
     @app.route("/api/v1/cms/<path:cms_path>", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
     def proxy_cms(cms_path):
+        # Reject path traversal attempts before forwarding to the CMS backend.
+        if "\\" in cms_path or any(seg == ".." for seg in cms_path.split("/")):
+            return jsonify({"detail": "Not found."}), 404
         body = request.get_data()
-        logger.info("CMS proxy: %s /api/v1/cms/%s (body_len=%d, body_start=%s, ct=%s, cl=%s)",
-                     request.method, cms_path, len(body), body[:50].decode('utf-8','replace'),
+        # Never log request bodies here: CMS login carries credentials in the body.
+        logger.info("CMS proxy: %s /api/v1/cms/%s (body_len=%d, ct=%s, cl=%s)",
+                     request.method, cms_path, len(body),
                      request.content_type, request.content_length)
         target = f"{CMS_BACKEND}/api/v1/cms/{cms_path}"
         if request.query_string:
@@ -1408,6 +1457,8 @@ def create_app() -> Flask:
     @app.route("/api/v1/pages", methods=["GET", "POST", "OPTIONS"])
     @app.route("/api/v1/pages/<path:public_path>", methods=["GET", "POST", "OPTIONS"])
     def proxy_cms_public(public_path=""):
+        if "\\" in public_path or any(seg == ".." for seg in public_path.split("/")):
+            return jsonify({"detail": "Not found."}), 404
         target = f"{CMS_BACKEND}/api/v1/pages/{public_path}" if public_path else f"{CMS_BACKEND}/api/v1/pages"
         if request.query_string:
             target += "?" + request.query_string.decode("utf-8", "replace")
@@ -1498,7 +1549,7 @@ def create_app() -> Flask:
 
     @app.route("/<path:filename>")
     def serve_static(filename):
-        if filename.endswith((".html", ".css", ".js", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".svg", ".json", ".xml", ".txt", ".mp4")):
+        if filename.endswith((".html", ".css", ".js", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".svg", ".json", ".xml", ".txt", ".mp4", ".woff2", ".woff", ".ttf")):
             filepath = os.path.join(STATIC_DIR, filename)
             if os.path.isfile(filepath):
                 return send_from_directory(STATIC_DIR, filename)
@@ -1515,6 +1566,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/auto-design", methods=["POST"])
     @(_route_limiter.limit("5 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("primer")
     def auto_design():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -1548,25 +1600,6 @@ def create_app() -> Flask:
         # ── Auth & Usage Check ────────────────────────────────────────────
         user = get_current_user()
         is_anon = not user
-
-        # Anonymous rate limit: 1/day
-        if is_anon:
-            if USE_POSTGRES:
-                from .pg_auth import check_anon_usage
-            else:
-                from .auth import check_anon_usage
-            anon_chk = check_anon_usage()
-            if not anon_chk["can_analyze"]:
-                return jsonify({"error": "Daily limit reached for anonymous users. Sign up for 5 free analyses per day.",
-                                "code": "DAILY_LIMIT", "usage": anon_chk}), 402
-
-        if user:
-            from .auth import check_daily_usage
-            usage = check_daily_usage(user['email'], "primer")
-            if not usage['can_analyze'] and user.get('role') != 'admin':
-                return jsonify({"error": "Daily analysis limit reached. Upgrade to Pro for more analyses or wait until midnight IST.",
-                               "code": "PAYMENT_REQUIRED", "action": "show_payment",
-                               "usage": usage}), 402
 
         # Consume token BEFORE running pipeline (PostgreSQL mode)
         if user and USE_POSTGRES and consume_token:
@@ -1822,23 +1855,10 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/manual-analysis", methods=["POST"])
     @(_route_limiter.limit("20 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("primer")
     def manual_analysis():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
-        user = get_current_user()
-        is_anon = not user
-
-        # Anonymous rate limit: 1/day
-        if is_anon:
-            if USE_POSTGRES:
-                from .pg_auth import check_anon_usage
-            else:
-                from .auth import check_anon_usage
-            anon_chk = check_anon_usage()
-            if not anon_chk["can_analyze"]:
-                return jsonify({"error": "Daily limit reached for anonymous users. Sign up for 5 free analyses per day.",
-                                "code": "DAILY_LIMIT", "usage": anon_chk}), 402
-
         data = request.get_json(silent=True) or {}
         forward = data.get("forward", "").strip()
         reverse = data.get("reverse", "").strip()
@@ -1914,16 +1934,32 @@ def create_app() -> Flask:
             return err("Analysis failed due to an internal error.", "DESIGN_FAILED", 500)
 
     def _record_usage_for_route(user, tool_key, seq_count=1):
-        """Record usage for logged-in users."""
-        if user:
-            if USE_POSTGRES:
-                _record_usage(user, tool_key, seq_count)
-            else:
-                try:
-                    from .auth import record_daily_usage
-                    record_daily_usage(user["email"], tool_key, seq_count)
-                except:
-                    pass
+        """Record usage for logged-in users (SQLite and Postgres).
+
+        Top-level helper shared by routes that are not nested inside
+        ``blast_route`` (whose local ``_record_usage`` is not in scope there).
+        """
+        if not user:
+            return
+        if USE_POSTGRES:
+            from .database import execute as pg_execute
+            from .database import fetch_one as pg_fetch_one
+            try:
+                uid_row = pg_fetch_one("SELECT id FROM users WHERE email = %s", (user["email"],))
+                if uid_row:
+                    pg_execute(
+                        """INSERT INTO agent_work_logs (user_id, tool, completed_at)
+                           VALUES (%s, %s, NOW())""",
+                        (uid_row["id"], tool_key)
+                    )
+            except Exception:
+                pass
+            return
+        try:
+            from .auth import record_daily_usage
+            record_daily_usage(user["email"], tool_key, seq_count)
+        except Exception:
+            pass
 
     def _log_fetch(acc, source, description=""):
         """Log a sequence fetch to the audit log."""
@@ -1948,7 +1984,21 @@ def create_app() -> Flask:
         accession = (data.get("accession") or "").strip()
         if not accession:
             return err("Accession is required.", "VALIDATION_ERROR", 400)
+        # Optional explicit repository (the primer and CRISPR pages both use this
+        # route): ncbi | ncbi_gene | ensembl | ensembl_region | ena | ddbj | ucsc.
+        # "auto" keeps the format-based detection below.
+        source = (data.get("source") or "auto").strip().lower()
+        genome = (data.get("genome") or "hg38").strip()
         try:
+            if source != "auto":
+                from primerforge.engine.sequence_retrieval import fetch_sequence as fetch_any
+                r = fetch_any(accession, source=source, genome=genome)
+                usable = _auto_design_usability(r.sequence)
+                _log_fetch(accession, r.source, r.description)
+                return jsonify({"sequence": r.sequence, "accession": r.accession,
+                                "description": r.description, "length": r.length,
+                                "source": r.source, "molecule_type": "DNA",
+                                "metadata": r.metadata, "unit": "bp", **usable}), 200
             if re.match(r"^(NM_|NC_|NG_|NR_|NT_|NW_|XM_|XR_)", accession, re.I):
                 r = fetch_ncbi_nucleotide(accession)
                 usable = _auto_design_usability(r["sequence"])
@@ -2119,13 +2169,12 @@ def create_app() -> Flask:
             # requests exceptions are this route's expected failure mode and
             # carry upstream-facing text (NCBI/Ensembl/ENA) worth surfacing;
             # anything else keeps its type only, so internals never leak out.
-            if type(exc).__module__.startswith("requests"):
-                return err(f"Search failed: {type(exc).__name__}: {str(exc)[:160]}",
-                           "SEARCH_FAILED", 500)
-            return err(f"Search failed: {type(exc).__name__}", "SEARCH_FAILED", 500)
+            return err("Search failed while contacting the sequence database. Please try again.",
+                       "SEARCH_FAILED", 500)
 
     @app.route("/api/primer/blast", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("blast")
     def blast_route():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2152,10 +2201,15 @@ def create_app() -> Flask:
                         return {}
                     uid = uid_row["id"]
                     sub_row = pg_fetch_one(
-                        "SELECT plan_id FROM subscriptions WHERE user_id = %s AND is_active = TRUE",
+                        "SELECT plan_id FROM subscriptions WHERE user_id = %s AND is_active = TRUE "
+                        "AND (expires_at IS NULL OR expires_at > NOW())",
                         (uid,)
                     )
-                    plan_key = (sub_row["plan_id"] or "free").split("-")[0] if sub_row else "free"
+                    if sub_row and sub_row.get("plan_id"):
+                        plan_key = (sub_row["plan_id"] or "free").split("-")[0]
+                    else:
+                        from .pg_auth import get_user_plan as _pg_effective_plan
+                        plan_key = _pg_effective_plan(user.get("email", ""))
                     limit = get_tier_limits(plan_key)["daily_analyses"]
                     today_count = pg_fetch_one(
                         """SELECT COUNT(*) AS cnt FROM agent_work_logs
@@ -2222,23 +2276,10 @@ def create_app() -> Flask:
         # Allow anonymous BLAST — no auth required for basic searches
         is_anon = bool(auth_err)
 
-        # Anonymous rate limit: 1/day
-        if is_anon:
-            if USE_POSTGRES:
-                from .pg_auth import check_anon_usage
-            else:
-                from .auth import check_anon_usage
-            anon_chk = check_anon_usage()
-            if not anon_chk["can_analyze"]:
-                return jsonify({"error": "Daily limit reached for anonymous users. Sign up for 5 free analyses per day.",
-                                "code": "DAILY_LIMIT", "usage": anon_chk}), 402
-
         if sequences:
             # Batch mode
             n_seqs = len(sequences)
             if not is_anon:
-                chk = _daily_check(user, "blast")
-                if chk.get("code") == "DAILY_LIMIT": return jsonify(chk), 402
                 if not USE_POSTGRES:
                     from .auth import check_daily_usage
                     usage = check_daily_usage(user["email"], "blast")
@@ -2266,9 +2307,6 @@ def create_app() -> Flask:
             return err("Invalid sequence. Only DNA/RNA letters allowed.", "VALIDATION_ERROR", 400)
 
         # Single sequence
-        if not is_anon:
-            chk = _daily_check(user, "blast")
-            if chk.get("code") == "DAILY_LIMIT": return jsonify(chk), 402
 
         try:
             result, blast_err = _blast_one(query_sequence)
@@ -2289,49 +2327,37 @@ def create_app() -> Flask:
     @app.route("/api/primer/fetch-sequences", methods=["POST"])
     @(_route_limiter.limit("20 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     def fetch_sequences_route():
-        """Fetch full sequences from NCBI in parallel for BLAST hits."""
+        """Real-time accession → sequence resolver for selected search/BLAST hits.
+
+        Resolution order per accession (see primerforge/sequence_fetch_service.py):
+        local SQLite cache → local genome-bundle database (spliced RefSeq MANE /
+        Ensembl transcripts) → NCBI efetch → Ensembl / UniProt / ENA / DDBJ.
+        Successful fetches are persisted to the local cache table.
+        """
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
         data = request.get_json(silent=True) or {}
         accessions = data.get("accessions", [])
+        if isinstance(accessions, str):
+            accessions = [accessions]
+        if not isinstance(accessions, list) or not accessions:
+            return err("Accession list is required.", "VALIDATION_ERROR", 400)
+        accessions = [str(a or "").strip() for a in accessions if str(a or "").strip()]
         if not accessions:
             return err("Accession list is required.", "VALIDATION_ERROR", 400)
         if len(accessions) > 200:
             return err("Maximum 200 sequences per request.", "VALIDATION_ERROR", 400)
+        organism = (data.get("organism") or "").strip() or None
         try:
-            import io
-            from concurrent.futures import ThreadPoolExecutor, as_completed
-
-            from Bio import Entrez, SeqIO
-
-            Entrez.email = os.environ.get("NCBI_EMAIL", "user@example.com")
-            ncbi_key = os.environ.get("NCBI_API_KEY", "")
-            if ncbi_key:
-                Entrez.api_key = ncbi_key
-
-            def _fetch_one(acc):
-                try:
-                    handle = Entrez.efetch(db="nucleotide", id=acc, rettype="fasta", retmode="text", timeout=30)
-                    raw = handle.read()
-                    handle.close()
-                    record = SeqIO.read(io.StringIO(raw), "fasta")
-                    return {
-                        "accession": acc,
-                        "sequence": str(record.seq).upper(),
-                        "description": record.description,
-                        "length": len(record.seq),
-                    }
-                except Exception as e:
-                    logger.error("Fetch sequence %s failed: %s", acc, e, exc_info=True)
-                    return {"accession": acc, "error": "Fetch failed"}
-
-            results = []
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                futures = {pool.submit(_fetch_one, acc): acc for acc in accessions}
-                for future in as_completed(futures):
-                    results.append(future.result())
-
-            return jsonify({"results": results, "total": len(results)}), 200
+            from .sequence_fetch_service import resolve_sequences_realtime
+            results = resolve_sequences_realtime(accessions, max_workers=6, organism=organism)
+            fetched = sum(1 for r in results if r.get("sequence"))
+            return jsonify({
+                "results": results,
+                "total": len(results),
+                "fetched": fetched,
+                "failed": len(results) - fetched,
+            }), 200
         except Exception as exc:
             logger.error("Fetch sequences error: %s", exc, exc_info=True)
             return err("Fetch failed.", "FETCH_FAILED", 500)
@@ -2537,6 +2563,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/batch-analysis", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("batch_analysis")
     def batch_oligo_analysis():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2606,6 +2633,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/check-primers", methods=["POST"])
     @(_route_limiter.limit("30 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("primer")
     def check_primers_route():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2704,6 +2732,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/msa", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("msa")
     def msa_route():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2718,31 +2747,7 @@ def create_app() -> Flask:
         is_anon = not user
         n = len(sequences)
 
-        # Anonymous rate limit: 1/day
-        if is_anon:
-            if USE_POSTGRES:
-                from .pg_auth import check_anon_usage
-            else:
-                from .auth import check_anon_usage
-            anon_chk = check_anon_usage()
-            if not anon_chk["can_analyze"]:
-                return jsonify({"error": "Daily limit reached for anonymous users. Sign up for 5 free analyses per day.",
-                                "code": "DAILY_LIMIT", "usage": anon_chk}), 402
 
-        if user:
-            if USE_POSTGRES:
-                # Use the PG daily check helper
-                chk = _daily_check(user, "msa")
-                if chk.get("code") == "DAILY_LIMIT":
-                    return jsonify(chk), 402
-            else:
-                from .auth import check_daily_usage
-                usage = check_daily_usage(user["email"], "msa")
-                if not usage["can_analyze"] and user.get("role") != "admin":
-                    return jsonify({"error": "Daily limit reached.", "code": "DAILY_LIMIT", "usage": usage}), 402
-                max_batch = usage.get("batch_max_seq", 50)
-                if n > max_batch:
-                    return jsonify({"error": f"Batch limit is {max_batch} sequences for your plan.", "code": "BATCH_LIMIT", "batch_max_seq": max_batch}), 402
 
         try:
             from primerforge.engine.msa_viewer import (
@@ -2756,7 +2761,7 @@ def create_app() -> Flask:
                 process_job,
             )
             if n > 500:
-                job_id = create_job(sequences, reference_id)
+                job_id = create_job(sequences, reference_id, owner=(user or {}).get("email", ""))
                 process_job(job_id)
                 job = get_job(job_id)
                 if job["status"] == "DONE":
@@ -2767,7 +2772,7 @@ def create_app() -> Flask:
                             from .auth import record_anon_usage
                         record_anon_usage(n)
                     else:
-                        _record_usage(user, "msa", n)
+                        _record_usage_for_route(user, "msa", n)
                     return jsonify({
                         "job_id": job_id,
                         "total_sequences": n,
@@ -2789,7 +2794,7 @@ def create_app() -> Flask:
                     from .auth import record_anon_usage
                 record_anon_usage(n)
             else:
-                _record_usage(user, "msa", n)
+                _record_usage_for_route(user, "msa", n)
             return jsonify(viewer), 200
         except Exception as exc:
             logger.error("MSA error: %s", exc, exc_info=True)
@@ -2797,6 +2802,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/msa/submit", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("msa")
     def msa_submit_route():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2809,33 +2815,10 @@ def create_app() -> Flask:
         is_anon = not user
         n = len(sequences)
 
-        # Anonymous rate limit: 1/day
-        if is_anon:
-            if USE_POSTGRES:
-                from .pg_auth import check_anon_usage
-            else:
-                from .auth import check_anon_usage
-            anon_chk = check_anon_usage()
-            if not anon_chk["can_analyze"]:
-                return jsonify({"error": "Daily limit reached for anonymous users. Sign up for 5 free analyses per day.",
-                                "code": "DAILY_LIMIT", "usage": anon_chk}), 402
 
-        if user:
-            if USE_POSTGRES:
-                chk = _daily_check(user, "msa")
-                if chk.get("code") == "DAILY_LIMIT":
-                    return jsonify(chk), 402
-            else:
-                from .auth import check_daily_usage
-                usage = check_daily_usage(user["email"], "msa")
-                if not usage["can_analyze"] and user.get("role") != "admin":
-                    return jsonify({"error": "Daily limit reached.", "code": "DAILY_LIMIT", "usage": usage}), 402
-                max_batch = usage.get("batch_max_seq", 50)
-                if n > max_batch:
-                    return jsonify({"error": f"Batch limit is {max_batch} sequences for your plan.", "code": "BATCH_LIMIT", "batch_max_seq": max_batch}), 402
 
         from primerforge.engine.msa_viewer import create_job, process_job
-        job_id = create_job(sequences, reference_id)
+        job_id = create_job(sequences, reference_id, owner=(user or {}).get("email", ""))
         import threading
         threading.Thread(target=process_job, args=(job_id,), daemon=True).start()
 
@@ -2846,7 +2829,7 @@ def create_app() -> Flask:
                 from .auth import record_anon_usage
             record_anon_usage(n)
         else:
-            _record_usage(user, "msa", n)
+            _record_usage_for_route(user, "msa", n)
 
         return jsonify({
             "job_id": job_id,
@@ -2860,6 +2843,8 @@ def create_app() -> Flask:
         job = get_job(job_id)
         if not job:
             return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_msa_job(job):
+            return err("Job not found.", "NOT_FOUND", 404)
         resp = {
             "job_id": job_id,
             "status": job["status"],
@@ -2872,7 +2857,12 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/msa/view/<job_id>", methods=["GET"])
     def msa_view_route(job_id):
-        from primerforge.engine.msa_viewer import get_paginated_alignment
+        from primerforge.engine.msa_viewer import get_job, get_paginated_alignment
+        _job = get_job(job_id)
+        if not _job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_msa_job(_job):
+            return err("Job not found.", "NOT_FOUND", 404)
         offset = request.args.get("offset", 0, type=int)
         limit = min(request.args.get("limit", 50, type=int), 200)
         col_start = request.args.get("col_start", 0, type=int)
@@ -2884,7 +2874,12 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/msa/download/<job_id>", methods=["GET"])
     def msa_download_route(job_id):
-        from primerforge.engine.msa_viewer import format_clustal_from_job, format_fasta_from_job
+        from primerforge.engine.msa_viewer import format_clustal_from_job, format_fasta_from_job, get_job
+        _job = get_job(job_id)
+        if not _job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_msa_job(_job):
+            return err("Job not found.", "NOT_FOUND", 404)
         fmt = request.args.get("format", "fasta")
         if fmt == "clustal":
             content = format_clustal_from_job(job_id)
@@ -2900,6 +2895,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/msa/upload", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("msa")
     def msa_upload_route():
         if not READY:
             return err("Core not available.", "DESIGN_FAILED", 503)
@@ -2935,8 +2931,9 @@ def create_app() -> Flask:
         if len(seqs) < 2:
             return err("FASTA file must contain at least 2 sequences.", "VALIDATION_ERROR", 400)
         reference_id = request.form.get("reference_id") or None
+        _msa_user = get_current_user()
         from primerforge.engine.msa_viewer import create_job, process_job
-        job_id = create_job(seqs, reference_id)
+        job_id = create_job(seqs, reference_id, owner=(_msa_user or {}).get("email", ""))
         import threading
         threading.Thread(target=process_job, args=(job_id,), daemon=True).start()
         return jsonify({
@@ -3133,13 +3130,9 @@ def create_app() -> Flask:
 
             # ── Auth & Docking Usage Check ────────────────────────────────────
             user = get_current_user()
-            if user:
-                from .auth import check_daily_usage
-                dock_usage = check_daily_usage(user['email'], "docking")
-                if not dock_usage['can_analyze'] and user.get('role') != 'admin':
-                    return jsonify({"error": "Daily docking analysis limit reached. Upgrade to Pro for more analyses or wait until midnight IST.",
-                                   "code": "PAYMENT_REQUIRED", "action": "show_docking_payment",
-                                   "usage": dock_usage}), 402
+            if not user:
+                return jsonify({"error": "Docking is a paid service. Sign in and add docking credits to run it.",
+                                "code": "AUTH_REQUIRED", "action": "show_auth"}), 401
 
             # ── Queue-depth guard: one identity can't monopolise the serial
             # worker.5 live (pending/running) runs is far beyond any real
@@ -3186,14 +3179,16 @@ def create_app() -> Flask:
 
             return jsonify({"job_id": job_id, "status": "queued"}), 202
         except Exception as e:
-            logger.error("docking_consensus error: %s", e)
-            return jsonify({"error": f"Server error: {str(e)}", "code": "SERVER_ERROR"}), 500
+            logger.error("docking_consensus error: %s", e, exc_info=True)
+            return jsonify({"error": "Server error. Please try again.", "code": "SERVER_ERROR"}), 500
 
     @app.route("/api/primer/docking/status/<job_id>", methods=["GET"])
     def docking_status(job_id):
         try:
             job = get_job(job_id)
             if not job:
+                return err("Job not found.", "NOT_FOUND", 404)
+            if not _can_access_docking_job(job):
                 return err("Job not found.", "NOT_FOUND", 404)
             # Cleanup runs in background worker, not on status poll
             resp = {
@@ -3235,7 +3230,7 @@ def create_app() -> Flask:
             return jsonify(resp), 200
         except Exception as e:
             logger.error("docking_status error for %s: %s", job_id, e)
-            return jsonify({"job_id": job_id, "status": "unknown", "error": str(e)}), 200
+            return jsonify({"job_id": job_id, "status": "unknown", "error": "Status check failed."}), 200
 
     @app.route("/api/primer/docking/cancel/<job_id>", methods=["POST"])
     @(_docking_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
@@ -3248,6 +3243,9 @@ def create_app() -> Flask:
         """
         try:
             from primerforge.docking_queue import cancel_job
+            _job = get_job(job_id)
+            if _job is not None and not _can_access_docking_job(_job):
+                return err("Job not found.", "NOT_FOUND", 404)
             outcome = cancel_job(job_id)
         except Exception as e:
             logger.error("docking_cancel error for %s: %s", job_id, e)
@@ -3266,6 +3264,8 @@ def create_app() -> Flask:
     def docking_structure(job_id, rank):
         job = get_job(job_id)
         if not job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_docking_job(job):
             return err("Job not found.", "NOT_FOUND", 404)
         result = job.get("result") or {}
         ranked = result.get("ranked_results") or []
@@ -3289,6 +3289,8 @@ def create_app() -> Flask:
     def docking_structure_batch(job_id):
         job = get_job(job_id)
         if not job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_docking_job(job):
             return err("Job not found.", "NOT_FOUND", 404)
         result = job.get("result") or {}
         ranked = result.get("ranked_results") or []
@@ -3333,6 +3335,8 @@ def create_app() -> Flask:
             if os.path.exists(path):
                 with open(path) as f:
                     job = jmod.load(f)
+                if not _can_access_docking_job(job):
+                    return err("Job not found.", "NOT_FOUND", 404)
                 result = job.get("result") or {}
                 ranked = result.get("ranked_results") or []
                 if 1 <= rank <= len(ranked):
@@ -3340,8 +3344,8 @@ def create_app() -> Flask:
                         return jsonify({"status": "already_exists"}), 200
                     ranked[rank - 1]["structure"] = data
                     job["result"] = result
-                    with open(path, "w") as f:
-                        jmod.dump(job, f)
+                    from primerforge.docking_queue import _atomic_dump as _write_job_json
+                    _write_job_json(job, path)
                     return jsonify({"status": "stored"}), 200
                 return err("Invalid rank.", "NOT_FOUND", 404)
         return err("Job not found.", "NOT_FOUND", 404)
@@ -3352,6 +3356,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/analyze", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def analyze_protein_structure():
         """
         Run Broken Protein Analysis Engine on a PDB structure.
@@ -3377,10 +3382,11 @@ def create_app() -> Flask:
             return jsonify(result), 200
         except Exception as exc:
             logger.error("Broken protein analysis error: %s", exc, exc_info=True)
-            return err(f"Analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Analysis failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/analyze/file", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def analyze_protein_file():
         """
         Accept uploaded PDB file and run Broken Protein Analysis.
@@ -3403,7 +3409,7 @@ def create_app() -> Flask:
             return jsonify(result), 200
         except Exception as exc:
             logger.error("PDB file analysis error: %s", exc, exc_info=True)
-            return err(f"File analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("File analysis failed.", "ANALYSIS_FAILED", 500)
 
     # ════════════════════════════════════════════════════════════════════
     # Interaction Analysis Engine
@@ -3411,6 +3417,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/interactions", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def analyze_docking_interactions():
         """
         Analyze protein-ligand interactions from docked structures.
@@ -3440,7 +3447,7 @@ def create_app() -> Flask:
             return jsonify(result), 200
         except Exception as exc:
             logger.error("Interaction analysis error: %s", exc, exc_info=True)
-            return err(f"Interaction analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Interaction analysis failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/interactions/<job_id>", methods=["GET"])
     def get_docking_interactions(job_id):
@@ -3452,6 +3459,8 @@ def create_app() -> Flask:
 
         job = get_job(job_id)
         if not job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_docking_job(job):
             return err("Job not found.", "NOT_FOUND", 404)
 
         result = job.get("result") or {}
@@ -3481,7 +3490,7 @@ def create_app() -> Flask:
             return jsonify(result_dict), 200
         except Exception as exc:
             logger.error("Interaction analysis error for job %s: %s", job_id, exc, exc_info=True)
-            return err(f"Analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Analysis failed.", "ANALYSIS_FAILED", 500)
 
     # ════════════════════════════════════════════════════════════════════
     # Binding Site Control — Pocket Detection + Protein Preparation
@@ -3489,6 +3498,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/pockets", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def detect_binding_pockets():
         """
         Detect binding pockets in a protein structure.
@@ -3514,10 +3524,11 @@ def create_app() -> Flask:
             }), 200
         except Exception as exc:
             logger.error("Pocket detection error: %s", exc, exc_info=True)
-            return err(f"Pocket detection failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Pocket detection failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/prepare", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def prepare_protein_structure():
         """
         Prepare a protein structure for docking.
@@ -3538,10 +3549,11 @@ def create_app() -> Flask:
             return jsonify(result), 200
         except Exception as exc:
             logger.error("Protein preparation error: %s", exc, exc_info=True)
-            return err(f"Preparation failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Preparation failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/gridbox", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def calculate_gridbox():
         """
         Calculate AutoDock Vina grid box.
@@ -3670,6 +3682,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/redock-validate", methods=["POST"])
     @(_docking_limiter.limit("4 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def redock_validate():
         """
         Redock the co-crystal ligand and report RMSD vs the crystal pose.
@@ -3722,8 +3735,7 @@ def create_app() -> Flask:
                 exhaustiveness=exh)
         except Exception as exc:  # belt & braces: the contract is never-raise
             logger.error("Redock validation error: %s", exc, exc_info=True)
-            return err(f"Redocking validation failed: {exc}",
-                       "ANALYSIS_FAILED", 500)
+            return err("Redocking validation failed.", "ANALYSIS_FAILED", 500)
         return jsonify(result), 200
 
     # ════════════════════════════════════════════════════════════════════
@@ -3732,6 +3744,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/regenerate", methods=["POST"])
     @(_docking_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def regenerate_protein():
         """
         Run regenerative folding on a protein structure.
@@ -3754,10 +3767,11 @@ def create_app() -> Flask:
             return err(str(exc), "VALIDATION_ERROR", 400)
         except Exception as exc:
             logger.error("Regenerative folding error: %s", exc, exc_info=True)
-            return err(f"Regeneration failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Regeneration failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/full-prep", methods=["POST"])
     @(_docking_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def full_docking_prep():
         """
         Full docking preparation pipeline:
@@ -3810,7 +3824,7 @@ def create_app() -> Flask:
             }), 200
         except Exception as exc:
             logger.error("Full prep error: %s", exc, exc_info=True)
-            return err(f"Full preparation failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Full preparation failed.", "ANALYSIS_FAILED", 500)
 
     # ════════════════════════════════════════════════════════════════════
     # Advanced Scoring & Caching
@@ -3818,6 +3832,7 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/analyze-poses", methods=["POST"])
     @(_docking_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _docking_limiter else lambda f: f)
+    @require_trial("docking_analysis")
     def analyze_docking_poses():
         """
         Run advanced pose analysis: clustering, ligand efficiency, binding modes.
@@ -3840,7 +3855,7 @@ def create_app() -> Flask:
             return jsonify(result), 200
         except Exception as exc:
             logger.error("Pose analysis error: %s", exc, exc_info=True)
-            return err(f"Analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Analysis failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/analyze-poses/<job_id>", methods=["GET"])
     def analyze_job_poses(job_id):
@@ -3849,6 +3864,8 @@ def create_app() -> Flask:
 
         job = get_job(job_id)
         if not job:
+            return err("Job not found.", "NOT_FOUND", 404)
+        if not _can_access_docking_job(job):
             return err("Job not found.", "NOT_FOUND", 404)
 
         result = job.get("result") or {}
@@ -3876,10 +3893,13 @@ def create_app() -> Flask:
             return jsonify(result_dict), 200
         except Exception as exc:
             logger.error("Job pose analysis error: %s", exc, exc_info=True)
-            return err(f"Analysis failed: {str(exc)}", "ANALYSIS_FAILED", 500)
+            return err("Analysis failed.", "ANALYSIS_FAILED", 500)
 
     @app.route("/api/primer/docking/cache/stats", methods=["GET"])
     def esm_cache_stats():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Get ESMFold cache statistics."""
         from .pipelines.esm_cache import cache_stats
         return jsonify(cache_stats()), 200
@@ -3887,6 +3907,9 @@ def create_app() -> Flask:
     @app.route("/api/primer/docking/cache/clear", methods=["POST"])
     @(_route_limiter.limit("5 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     def esm_cache_clear():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Clear ESMFold cache."""
         from .pipelines.esm_cache import clear_cache
         n = clear_cache()
@@ -3895,6 +3918,9 @@ def create_app() -> Flask:
     @app.route("/api/primer/docking/cache/store", methods=["POST"])
     @(_route_limiter.limit("30 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     def esm_cache_store():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Store an ESMFold result in cache."""
         from .pipelines.esm_cache import cache_structure
 
@@ -3913,6 +3939,9 @@ def create_app() -> Flask:
     @app.route("/api/primer/docking/cache/lookup", methods=["POST"])
     @(_route_limiter.limit("60 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     def esm_cache_lookup():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Check if a sequence has a cached ESMFold result."""
         from .pipelines.esm_cache import get_cached_structure
 
@@ -3949,15 +3978,6 @@ def create_app() -> Flask:
                 return err("Virtual screening requires an account. Sign in to start a campaign.",
                            "AUTH_REQUIRED", 401)
 
-            # Daily docking usage check (screening consumes docking credits)
-            from .auth import check_daily_usage
-            dock_usage = check_daily_usage(user["email"], "docking")
-            if not dock_usage["can_analyze"] and user.get("role") != "admin":
-                return jsonify({
-                    "error": "Daily docking analysis limit reached. Upgrade for more or wait until midnight IST.",
-                    "code": "PAYMENT_REQUIRED", "action": "show_docking_payment",
-                    "usage": dock_usage,
-                }), 402
 
             data = request.get_json(silent=True) or {}
             proteins = data.get("proteins", [])
@@ -4057,15 +4077,16 @@ def create_app() -> Flask:
             # Spawn detached screening worker (fire-and-forget)
             spawn_err = _spawn_screening_worker(campaign_id)
             if spawn_err:
+                logger.error("Failed to start screening worker for %s: %s", campaign_id, spawn_err)
                 update_campaign(campaign_id, {
                     "status": "failed",
-                    "progress": {"stage": "failed", "message": f"Failed to start worker: {spawn_err}"},
+                    "progress": {"stage": "failed", "message": "Failed to start worker. Please try again."},
                 })
                 # Nothing ran — hand the whole charge back (admin/SQLite: no-op)
                 from .pipelines.virtual_screening import get_campaign as _gc
                 _screening_refund(_gc(campaign_id) or {}, user.get("user_id"),
                                   refund_docking_credits, mode="full")
-                return err(f"Failed to start screening worker: {spawn_err}", "SCREENING_FAILED", 500)
+                return err("Failed to start screening worker.", "SCREENING_FAILED", 500)
 
             from .pipelines.virtual_screening import get_campaign
             campaign = get_campaign(campaign_id) or {}
@@ -4080,7 +4101,7 @@ def create_app() -> Flask:
 
         except Exception as exc:
             logger.error("start_screening error: %s", exc, exc_info=True)
-            return err(f"Screening failed: {str(exc)}", "SCREENING_FAILED", 500)
+            return err("Screening failed.", "SCREENING_FAILED", 500)
 
     @app.route("/api/primer/docking/screen", methods=["GET"])
     def list_screening_campaigns():
@@ -4184,6 +4205,22 @@ def create_app() -> Flask:
             # Rank by the score being displayed. rank_hits() treats a 0.0
             # score as real data (the old `or`-chain read it as missing).
             hits = rank_hits(hits)
+
+        # Optional filters/sort for the campaign dashboard: score_source
+        # (vina|consensus), free-text q on SMILES/name, sort by score field.
+        score_source = (request.args.get("score_source") or "").strip().lower()
+        if score_source in ("vina", "consensus"):
+            hits = [h for h in hits if (h.get("score_source") or "vina") == score_source]
+        q = (request.args.get("q") or "").strip().lower()
+        if q:
+            hits = [h for h in hits
+                    if q in (h.get("smiles") or "").lower()
+                    or q in str(h.get("name") or "").lower()]
+        sort_by = (request.args.get("sort") or "").strip().lower()
+        if sort_by in ("vina", "gnina", "consensus"):
+            field = {"vina": "vina_score", "gnina": "gnina_score",
+                     "consensus": "consensus_score"}[sort_by]
+            hits = sorted(hits, key=lambda h: (h.get(field) if h.get(field) is not None else 999.0))
 
         total = len(hits)
         pages = max(1, _math.ceil(total / per_page))
@@ -4299,7 +4336,8 @@ def create_app() -> Flask:
 
         spawn_err = _spawn_screening_worker(campaign_id)
         if spawn_err:
-            return err(f"Failed to resume: {spawn_err}", "SCREENING_FAILED", 500)
+            logger.error("Failed to spawn screening worker for %s: %s", campaign_id, spawn_err)
+            return err("Failed to start screening worker.", "SCREENING_FAILED", 500)
 
         return jsonify({"campaign_id": campaign_id, "status": "pending"}), 202
 
@@ -4316,9 +4354,17 @@ def create_app() -> Flask:
         if not user and campaign.get("user_email"):
             return err("Campaign not found.", "NOT_FOUND", 404)
 
+        if user and user.get("role") != "admin":
+            from .auth import check_export_usage, record_export_usage
+            _exp = check_export_usage(user["email"])
+            if not _exp["can_export"]:
+                return err("Your free download limit is used up. Upgrade to increase your download limit or try again after 24 hours.",
+                           "PAYMENT_REQUIRED", 402)
         csv_data = export_campaign_csv(campaign_id)
         if csv_data is None:
             return err("Export failed.", "EXPORT_FAILED", 500)
+        if user and user.get("role") != "admin":
+            record_export_usage(user["email"], "screening_csv")
         return csv_data, 200, {
             "Content-Type": "text/csv",
             "Content-Disposition": f'attachment; filename="screening_{campaign_id}.csv"',
@@ -4337,16 +4383,56 @@ def create_app() -> Flask:
         if not user and campaign.get("user_email"):
             return err("Campaign not found.", "NOT_FOUND", 404)
 
+        if user and user.get("role") != "admin":
+            from .auth import check_export_usage, record_export_usage
+            _exp = check_export_usage(user["email"])
+            if not _exp["can_export"]:
+                return err("Your free download limit is used up. Upgrade to increase your download limit or try again after 24 hours.",
+                           "PAYMENT_REQUIRED", 402)
         sdf_data = export_campaign_sdf(campaign_id)
         if sdf_data is None:
             return err("Export failed (no results or RDKit unavailable).", "EXPORT_FAILED", 500)
+        if user and user.get("role") != "admin":
+            record_export_usage(user["email"], "screening_sdf")
         return sdf_data, 200, {
             "Content-Type": "chemical/x-mdl-sdfile",
             "Content-Disposition": f'attachment; filename="screening_{campaign_id}_top100.sdf"',
         }
 
+    @app.route("/api/primer/docking/screen/<campaign_id>/export/json", methods=["GET"])
+    def export_screening_json(campaign_id):
+        """Export the full campaign (metadata + ranked top hits) as JSON."""
+        import json as _json
+
+        from .pipelines.virtual_screening import export_campaign_json, get_campaign
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return err("Campaign not found.", "NOT_FOUND", 404)
+        user = get_current_user()
+        if user and user.get("role") != "admin" and campaign.get("user_email") != user.get("email"):
+            return err("Campaign not found.", "NOT_FOUND", 404)
+        if not user and campaign.get("user_email"):
+            return err("Campaign not found.", "NOT_FOUND", 404)
+        if user and user.get("role") != "admin":
+            from .auth import check_export_usage, record_export_usage
+            _exp = check_export_usage(user["email"])
+            if not _exp["can_export"]:
+                return err("Your free download limit is used up. Upgrade to increase your download limit or try again after 24 hours.",
+                           "PAYMENT_REQUIRED", 402)
+        payload = export_campaign_json(campaign_id)
+        if payload is None:
+            return err("Export failed.", "EXPORT_FAILED", 500)
+        if user and user.get("role") != "admin":
+            record_export_usage(user["email"], "screening_json")
+        return Response(_json.dumps(payload, indent=1), status=200,
+                        mimetype="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="screening_{campaign_id}.json"'})
+
     @app.route("/api/primer/docking/health", methods=["GET"])
     def docking_health():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """System health check for docking infrastructure."""
         from .pipelines.monitoring import health_check, health_to_dict
 
@@ -4362,6 +4448,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/metrics", methods=["GET"])
     def docking_metrics():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Quick metrics for monitoring dashboards."""
         from .pipelines.monitoring import check_docking_queue, check_memory, check_recent_jobs
 
@@ -4385,6 +4474,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/enqueue", methods=["POST"])
     def queue_enqueue():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Add a job to the persistent queue."""
         from .pipelines.persistent_queue import PRIORITY_BATCH, PRIORITY_NORMAL, PRIORITY_URGENT, get_queue
 
@@ -4402,6 +4494,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/claim", methods=["POST"])
     def queue_claim():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Claim the next pending job."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4424,6 +4519,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/complete", methods=["POST"])
     def queue_complete():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Mark a job as complete."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4441,6 +4539,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/fail", methods=["POST"])
     def queue_fail():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Mark a job as failed."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4459,6 +4560,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/stats", methods=["GET"])
     def queue_stats():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Get queue statistics."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4469,6 +4573,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/recover", methods=["POST"])
     def queue_recover():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Recover stale claimed/running jobs."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4479,6 +4586,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/queue/cleanup", methods=["POST"])
     def queue_cleanup():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         """Remove old completed/failed jobs."""
         from .pipelines.persistent_queue import get_queue
 
@@ -4500,6 +4610,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/pending", methods=["GET"])
     def docking_pending():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         from primerforge.docking_queue import release_stale_jobs
         release_stale_jobs(max_age_minutes=10.0)
         jobs = list_pending_jobs()
@@ -4507,18 +4620,27 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/running", methods=["GET"])
     def docking_running():
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         from primerforge.docking_queue import list_running_jobs
         jobs = list_running_jobs()
         return jsonify({"running": len(jobs), "jobs": jobs}), 200
 
     @app.route("/api/primer/docking/reset/<job_id>", methods=["POST"])
     def docking_reset(job_id):
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         from primerforge.docking_queue import release_stale_jobs
         n = release_stale_jobs(max_age_minutes=0)
         return jsonify({"status": "ok", "released": n}), 200
 
     @app.route("/api/primer/docking/claim/<job_id>", methods=["POST"])
     def docking_claim(job_id):
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         from primerforge.docking_queue import claim_job
         if claim_job(job_id):
             return jsonify({"status": "claimed"}), 200
@@ -4526,6 +4648,9 @@ def create_app() -> Flask:
 
     @app.route("/api/primer/docking/complete/<job_id>", methods=["POST"])
     def docking_complete(job_id):
+        _deny = _admin_only()
+        if _deny:
+            return _deny
         from primerforge.docking_queue import complete_job
         data = request.get_json(silent=True) or {}
         complete_job(job_id, data.get("result"), data.get("error"))
@@ -4553,8 +4678,9 @@ def create_app() -> Flask:
         pipeline_results (if PostgreSQL mode).
         """
         # ── Auth ──────────────────────────────────────────────────────
+        import hmac as _hmac
         token = request.headers.get("X-Callback-Token", "")
-        if not CALLBACK_SECRET_TOKEN or token != CALLBACK_SECRET_TOKEN:
+        if not CALLBACK_SECRET_TOKEN or not _hmac.compare_digest(token, CALLBACK_SECRET_TOKEN):
             logger.warning("Callback rejected: invalid token (got len=%d)", len(token))
             return jsonify({"error": "Unauthorized", "code": "AUTH_FAILED"}), 401
 
@@ -4719,6 +4845,12 @@ def create_app() -> Flask:
     @require_auth
     def export_pdf():
         import json as _json
+        from .auth import check_export_usage, record_export_usage
+        _exp = check_export_usage(g.user["email"])
+        if not _exp["can_export"] and g.user.get("role") != "admin":
+            return jsonify({"error": ("Your free download limit is used up. Upgrade to increase your download limit "
+                                      "or try again after 24 hours."),
+                            "code": "PAYMENT_REQUIRED", "action": "show_upgrade", "usage": _exp}), 402
         data = request.get_json(silent=True) or {}
         tool = (data.get("tool") or "analysis").strip()
         inputs = data.get("inputs", {})
@@ -4755,12 +4887,19 @@ def create_app() -> Flask:
                         if isinstance(v, (dict, list)):
                             v = _json.dumps(v)[:200]
                         pdf.multi_cell(0, 5, f"{k}: {v}")
+        record_export_usage(g.user["email"], "pdf")
         return Response(bytes(pdf.output()), mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename={tool}_report.pdf"}), 200
 
     @app.route("/api/export/pptx", methods=["POST"])
     @(_route_limiter.limit("10 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)
     @require_auth
     def export_pptx():
+        from .auth import check_export_usage, record_export_usage
+        _exp = check_export_usage(g.user["email"])
+        if not _exp["can_export"] and g.user.get("role") != "admin":
+            return jsonify({"error": ("Your free download limit is used up. Upgrade to increase your download limit "
+                                      "or try again after 24 hours."),
+                            "code": "PAYMENT_REQUIRED", "action": "show_upgrade", "usage": _exp}), 402
         data = request.get_json(silent=True) or {}
         tool = (data.get("tool") or "analysis").strip()
         outputs = data.get("outputs", {})
@@ -4785,6 +4924,7 @@ def create_app() -> Flask:
         buf = io.BytesIO()
         prs.save(buf)
         buf.seek(0)
+        record_export_usage(g.user["email"], "pptx")
         return Response(buf.read(), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                        headers={"Content-Disposition": f"attachment; filename={tool}_report.pptx"}), 200
 
@@ -4826,6 +4966,28 @@ def create_app() -> Flask:
                 return start_response(status, headers, exc_info)
             return self.wsgi_app(environ, _start_response)
 
+    # CRISPR Analysis suite (guide design, region cards, off-target, HDR,
+    # base/prime editors, multiplex, jobs, reports, exports).
+    try:
+        from primerforge.crispr.api import crispr_bp
+        app.register_blueprint(crispr_bp)
+        logger.info("CRISPR routes registered (/api/crispr/*, aliased /v1/crispr/*)")
+    except Exception as exc:
+        logger.warning("CRISPR routes disabled: %s", exc)
+
+    # Trial gating defaults:
+    #   * TRIAL_GATING_ENABLED=1/0 explicitly enables/disables (1 = enabled)
+    #   * Inside pytest, legacy suites run ungated by default; gating tests
+    #     opt in with TRIAL_GATING_ENABLED=1
+    #   * Any real server process (local dev launcher / prod) is gated by default
+    _tg_env = os.environ.get("TRIAL_GATING_ENABLED")
+    if _tg_env is not None:
+        _gating_disabled = str(_tg_env).strip().lower() in ("0", "false", "no", "off", "")
+    else:
+        import sys as _sys
+        _gating_disabled = ("pytest" in _sys.modules) or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    app.config["TRIAL_GATING_DISABLED"] = _gating_disabled
+
     return _ServerHeaderMiddleware(app)
 
 
@@ -4840,5 +5002,5 @@ if __name__ == "__main__":
     wsgi_app = create_app()
     # create_app() returns a _ServerHeaderMiddleware wrapper; unwrap to get the Flask app for .run()
     flask_app = wsgi_app.wsgi_app if hasattr(wsgi_app, "wsgi_app") else wsgi_app
-    logger.info("VigyanLLM 22-step pipeline server on http://%s:%s", host, port)
+    logger.info("VigyanLLM 24-step pipeline server on http://%s:%s", host, port)
     flask_app.run(host=host, port=port, debug=debug)

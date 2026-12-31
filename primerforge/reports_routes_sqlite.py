@@ -26,7 +26,11 @@ import time
 
 from flask import Blueprint, g, jsonify, make_response, request
 
-from .auth import get_db, require_auth
+from .auth import get_db, require_admin, require_auth
+from .report_extract import (
+    LEGACY_CSV_HEADER, PROBE_CSV_HEADER, extract_pairs_and_probes,
+    pair_csv_row,
+)
 
 logger = logging.getLogger("primerforge.reports")
 
@@ -189,16 +193,35 @@ def download_report_csv(report_id):
     if not row:
         return jsonify({"error": "Report not found."}), 404
 
+    full_result = row["full_result"] if "full_result" in row.keys() else "{}"
+    if isinstance(full_result, str):
+        try:
+            full_result = json.loads(full_result)
+        except Exception:
+            full_result = {}
+    if not isinstance(full_result, dict):
+        full_result = {}
+
+    pairs = full_result.get("pairs") if isinstance(full_result.get("pairs"), list) else []
+    if not pairs and isinstance(full_result.get("steps"), list):
+        pairs, _probe_results = extract_pairs_and_probes(full_result["steps"])
+
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Field", "Value"])
-    writer.writerow(["Report ID", row["id"]])
-    writer.writerow(["Title", row["title"]])
-    writer.writerow(["Forward Sequence", row["forward_seq"]])
-    writer.writerow(["Reverse Sequence", row["reverse_seq"]])
-    writer.writerow(["Top Score", row["top_score"]])
-    writer.writerow(["Sequence Length", row["sequence_length"]])
-    writer.writerow(["Created At", row["created_at"]])
+    if pairs:
+        writer.writerow(LEGACY_CSV_HEADER + PROBE_CSV_HEADER)
+        for i, p in enumerate(pairs):
+            writer.writerow(pair_csv_row(p, i, row["created_at"], row["job_id"]))
+    else:
+        # Legacy reports without pair data keep the Field/Value fallback.
+        writer.writerow(["Field", "Value"])
+        writer.writerow(["Report ID", row["id"]])
+        writer.writerow(["Title", row["title"]])
+        writer.writerow(["Forward Sequence", row["forward_seq"]])
+        writer.writerow(["Reverse Sequence", row["reverse_seq"]])
+        writer.writerow(["Top Score", row["top_score"]])
+        writer.writerow(["Sequence Length", row["sequence_length"]])
+        writer.writerow(["Created At", row["created_at"]])
 
     resp = make_response(output.getvalue())
     resp.headers["Content-Type"] = "text/csv"
@@ -256,6 +279,53 @@ def claim_academic():
         "message": f"Academic access approved! {ACADEMIC_TOKENS} free design runs have been credited.",
         "tokens_granted": ACADEMIC_TOKENS
     }), 200
+
+
+_EMAIL_TLD_COUNTRY = {
+    "in": "IN", "au": "AU", "uk": "GB", "ca": "CA", "de": "DE", "fr": "FR", "jp": "JP",
+    "sg": "SG", "pk": "PK", "bd": "BD", "np": "NP", "lk": "LK", "br": "BR", "mx": "MX",
+    "za": "ZA", "ng": "NG", "ke": "KE", "cn": "CN", "kr": "KR", "my": "MY", "id": "ID",
+    "ph": "PH", "th": "TH", "vn": "VN", "eg": "EG", "sa": "SA", "ae": "AE", "tr": "TR",
+    "ir": "IR", "il": "IL", "ru": "RU", "pl": "PL", "it": "IT", "es": "ES", "nl": "NL",
+    "se": "SE", "ch": "CH", "be": "BE", "at": "AT", "dk": "DK", "no": "NO", "fi": "FI",
+    "ie": "IE", "nz": "NZ", "ar": "AR", "cl": "CL", "co": "CO", "pe": "PE", "pt": "PT",
+    "gr": "GR", "cz": "CZ", "hu": "HU", "ro": "RO", "ua": "UA", "et": "ET", "gh": "GH",
+}
+
+
+def _country_from_email(addr: str):
+    """Best-effort country from an academic email domain (ccTLD, else .edu -> US)."""
+    dom = (addr or "").rsplit("@", 1)[-1].lower().strip()
+    if not dom or "." not in dom:
+        return None
+    tld = dom.rsplit(".", 1)[-1]
+    if tld in _EMAIL_TLD_COUNTRY:
+        return _EMAIL_TLD_COUNTRY[tld]
+    if dom.endswith(".edu"):
+        return "US"
+    return None
+
+
+@reports_bp.route("/api/stats/institutions", methods=["GET"])
+def public_institutions():
+    """Approved academic institutions (public): count, country and account count."""
+    db = get_db()
+    rows = db.execute(
+        """SELECT MIN(institution) AS name, COUNT(*) AS accounts, MIN(email_edu) AS email_edu
+           FROM academic_claims
+           WHERE status = 'approved' AND TRIM(institution) <> ''
+           GROUP BY LOWER(TRIM(institution))
+           ORDER BY accounts DESC, name ASC
+           LIMIT 60"""
+    ).fetchall()
+    institutions = [{"name": r["name"], "accounts": r["accounts"],
+                     "country": _country_from_email(r["email_edu"])} for r in rows]
+    by_country = {}
+    for inst in institutions:
+        if inst["country"]:
+            by_country[inst["country"]] = by_country.get(inst["country"], 0) + 1
+    return jsonify({"count": len(institutions), "institutions": institutions,
+                    "by_country": by_country}), 200
 
 
 @reports_bp.route("/api/academic/status", methods=["GET"])
@@ -410,7 +480,7 @@ def check_review_status():
 
 
 @reports_bp.route("/api/reviews/pending", methods=["GET"])
-@require_auth
+@require_admin
 def get_pending_reviews():
     """Admin: List unapproved reviews."""
     db = get_db()
@@ -425,7 +495,7 @@ def get_pending_reviews():
 
 
 @reports_bp.route("/api/admin/reviews/<int:review_id>/approve", methods=["POST"])
-@require_auth
+@require_admin
 def toggle_review_approval(review_id):
     """Admin: Toggle review approval status."""
     db = get_db()
@@ -445,7 +515,7 @@ def toggle_review_approval(review_id):
 
 
 @reports_bp.route("/api/admin/reviews/<int:review_id>/feature", methods=["POST"])
-@require_auth
+@require_admin
 def toggle_review_featured(review_id):
     """Admin: Toggle review featured status."""
     db = get_db()

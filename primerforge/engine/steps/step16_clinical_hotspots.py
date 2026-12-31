@@ -14,6 +14,7 @@ Strategy:
   - Handle missing databases gracefully
 """
 
+import concurrent.futures
 import logging
 import os
 from typing import Any
@@ -31,98 +32,180 @@ CLINVAR_SIGNIFICANCE_FILTER = {"Pathogenic", "Likely_pathogenic", "Pathogenic/Li
 # Public API
 # ---------------------------------------------------------------------------
 
-def execute(input_data: dict[str, Any]) -> dict[str, Any]:
-    """
-    Step 16: Check primers against ClinVar clinical hotspots.
+def _remote_clinvar_check(pairs: list[dict[str, Any]], input_data: dict[str, Any]) -> dict[str, Any]:
+    """Real ClinVar pathogenic-variant check via UCSC clinvarMain track."""
+    try:
+        from .. import external_services as ext
+        from .step15_dbsnp_filter import _ensure_primer_genomics, _primer_template_positions
+        info = ext.organism_info(input_data.get("organism", "human"))
+        genome = info.get("genome", "")
+        mapping = input_data.get("genomic_mapping")
+        target = (input_data.get("consensus_sequence") or input_data.get("target_sequence") or input_data.get("sequence") or "")
+        if mapping is None and input_data.get("genomic_coordinates"):
+            mapping = ext.mapping_from_coordinates(str(input_data["genomic_coordinates"]), len(target))
+            if mapping:
+                mapping["genome"] = genome
+        if not genome or not mapping:
+            return _mark_clinvar_unverified(pairs, "ClinVar unverified — no genomic mapping/coordinates available.")
+    except Exception as exc:
+        return _mark_clinvar_unverified(pairs, f"ClinVar unverified — {exc}")
 
-    Input keys:
-        - variant_filtered (list): Pairs from Step 15
-        - organism (str): Organism identifier
-        - clinvar_path (str, optional): Override ClinVar VCF path
+    tasks = []
+    for idx, pair in enumerate(pairs):
+        pair.setdefault("penalties", {})
+        for direction in ("forward", "reverse"):
+            segments = _ensure_primer_genomics(pair, direction, mapping, target)
+            if not segments:
+                pair.setdefault(direction, {})["clinvar_status"] = "unmapped"
+                continue
+            pos = _primer_template_positions(pair, target).get(direction, {})
+            tasks.append((idx, direction, dict(pos), segments))
+    intervals: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
+    for _, _, _, segments in tasks:
+        for seg in segments:
+            intervals.setdefault((seg["chrom"], int(seg["start"]), int(seg["end"])), [])
+    def _q(key):
+        chrom, st, en = key
+        try:
+            return key, ext.query_clinvar_region(genome, chrom, st, en), None
+        except Exception as exc:
+            return key, [], str(exc)
+    errs = []
+    if intervals:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+            for key, variants, err in ex.map(_q, list(intervals.keys())):
+                intervals[key] = variants
+                if err:
+                    errs.append(err)
+    if errs and all(not v for v in intervals.values()):
+        return _mark_clinvar_unverified(pairs, f"ClinVar unverified — UCSC request failed: {errs[0]}")
 
-    Output keys:
-        - clinical_checked (list): Pairs with clinical annotations
-        - clinvar_available (bool): Whether ClinVar was queryable
-        - clinical_note (str): Summary
-    """
-    pairs = input_data.get("variant_filtered", [])
-    if not pairs:
-        return {
-            "clinical_checked": [],
-            "clinical_note": "No pairs to check",
-            "clinvar_available": False,
-        }
+    by_pair: dict[int, list[dict[str, Any]]] = {}
+    for idx, direction, pos, segments in tasks:
+        for seg in segments:
+            for v in intervals.get((seg["chrom"], int(seg["start"]), int(seg["end"])), []):
+                off = ext.genomic_pos_to_seq_offset(mapping, seg["chrom"], int(v.get("position", 0)))
+                if off is None or not (pos.get("start", 0) <= off < pos.get("end", 0)):
+                    continue
+                item = dict(v)
+                item["direction"] = direction
+                item["relative_position"] = off - pos.get("start", 0) + 1
+                by_pair.setdefault(idx, []).append(item)
 
-    clinvar_path = input_data.get("clinvar_path", DEFAULT_CLINVAR_PATH)
-
-    # ── Check database availability ────────────────────────────────────────
-    clinvar_available = _check_vcf_available(clinvar_path)
-
-    if not clinvar_available:
-        logger.info("ClinVar not available locally — skipping clinical hotspot check.")
-        for pair in pairs:
-            pair["clinvar_overlaps"] = []
-            pair["clinical_hotspot_overlap"] = False
-            pair["clinical_pass"] = True
-            pair.setdefault("penalties", {})
-        return {
-            "clinical_checked": pairs,
-            "clinvar_available": False,
-            "clinical_note": (
-                "ClinVar not available — clinical hotspot check skipped. "
-                "Install a local ClinVar VCF for clinical assay design."
-            ),
-        }
-
-    # ── Open database readers ──────────────────────────────────────────────
-    clinvar_reader = _open_vcf(clinvar_path)
-
-    # ── Query each primer pair ─────────────────────────────────────────────
     clinical_checked = []
     hotspot_count = 0
-
-    for pair in pairs:
+    checked_count = 0
+    for idx, pair in enumerate(pairs):
         pair.setdefault("penalties", {})
-
-        fwd = pair.get("forward", {})
-        rev = pair.get("reverse", {})
-
-        # ClinVar query
-        fwd_clinvar = _query_clinvar(fwd, clinvar_reader) if clinvar_reader else []
-        rev_clinvar = _query_clinvar(rev, clinvar_reader) if clinvar_reader else []
-
-        all_clinvar = fwd_clinvar + rev_clinvar
-
-        pair["clinvar_overlaps"] = all_clinvar
-        pair["forward"]["clinvar_hits"] = len(fwd_clinvar)
-        pair["reverse"]["clinvar_hits"] = len(rev_clinvar)
-
-        # ── Flag clinical hotspot overlap ──────────────────────────────────
-        has_overlap = len(all_clinvar) > 0
+        overlaps = by_pair.get(idx, [])
+        pair["clinvar_overlaps"] = overlaps
+        pair["forward"]["clinvar_hits"] = sum(1 for v in overlaps if v.get("direction") == "forward")
+        pair["reverse"]["clinvar_hits"] = sum(1 for v in overlaps if v.get("direction") == "reverse")
+        if idx not in by_pair and not any(t[0] == idx and t[2] for t in tasks):
+            pair["clinical_pass"] = None
+            pair["clinical_hotspot_overlap"] = None
+            pair["clinical_status"] = "unverified_unmapped"
+            clinical_checked.append(pair)
+            continue
+        checked_count += 1
+        has_overlap = len(overlaps) > 0
         pair["clinical_hotspot_overlap"] = has_overlap
         pair["clinical_pass"] = not has_overlap
-
+        pair["clinical_status"] = "checked_ucsc_clinvar"
+        pair["clinvar_source"] = "UCSC clinvarMain (ClinVar)"
         if has_overlap:
             hotspot_count += 1
             pair["penalties"]["clinical_hotspot"] = CLINICAL_PENALTY
-            # Add details for reporting
-            pair["clinical_details"] = _build_clinical_details(all_clinvar)
-
+            pair["clinical_details"] = _build_clinical_details(overlaps)
         clinical_checked.append(pair)
-
-    # ── Close readers ──────────────────────────────────────────────────────
-    _safe_close(clinvar_reader)
-
-    passed = len(clinical_checked) - hotspot_count
-
-    # Ensure pair_id is preserved for all pairs
     for i, pair in enumerate(clinical_checked):
         if not pair.get("pair_id"):
             pair["pair_id"] = i + 1
-
+    passed = sum(1 for p in clinical_checked if p.get("clinical_pass") is True)
     return {
         "clinical_checked": clinical_checked,
-        "clinvar_available": clinvar_available,
+        "clinvar_available": True,
+        "clinvar_source": "UCSC clinvarMain (ClinVar)",
+        "clinical_note": (
+            f"Real ClinVar check: {passed}/{checked_count} mapped pairs avoid pathogenic/likely pathogenic hotspots; "
+            f"{hotspot_count} flagged (soft penalty). "
+            + (f"{len(clinical_checked) - checked_count} pairs unverified (unmapped)." if len(clinical_checked) > checked_count else "")
+        ),
+    }
+
+
+def _mark_clinvar_unverified(pairs: list[dict[str, Any]], note: str) -> dict[str, Any]:
+    for pair in pairs:
+        pair.setdefault("penalties", {})
+        pair["clinvar_overlaps"] = []
+        pair["clinical_hotspot_overlap"] = None
+        pair["clinical_pass"] = None
+        pair["clinical_status"] = "unverified"
+        for d in ("forward", "reverse"):
+            if isinstance(pair.get(d), dict):
+                pair[d].setdefault("clinvar_hits", 0)
+    return {
+        "clinical_checked": pairs,
+        "clinvar_available": False,
+        "clinvar_source": "unavailable",
+        "clinical_note": note,
+    }
+
+
+def execute(input_data: dict[str, Any]) -> dict[str, Any]:
+    """Step 19: Clinical hotspot filtering using local ClinVar VCF or UCSC ClinVar."""
+    pairs = input_data.get("variant_filtered") or input_data.get("amplicon_checked") or input_data.get("refined_pairs") or []
+    if not pairs:
+        return {"clinical_checked": [], "clinical_note": "No pairs to check", "clinvar_available": False}
+
+    clinvar_path = input_data.get("clinvar_path", DEFAULT_CLINVAR_PATH)
+    clinvar_available = _check_vcf_available(clinvar_path)
+    if not clinvar_available:
+        return _remote_clinvar_check(pairs, input_data)
+
+    mapping = input_data.get("genomic_mapping")
+    target = (input_data.get("consensus_sequence") or input_data.get("target_sequence") or input_data.get("sequence") or "")
+    if mapping:
+        try:
+            from .step15_dbsnp_filter import _ensure_primer_genomics
+            for pair in pairs:
+                for direction in ("forward", "reverse"):
+                    if not (pair.get(direction, {}) or {}).get("chromosome"):
+                        _ensure_primer_genomics(pair, direction, mapping, target)
+        except Exception:
+            pass
+    clinvar_reader = _open_vcf(clinvar_path)
+    if clinvar_reader is None:
+        return _remote_clinvar_check(pairs, input_data)
+    clinical_checked = []
+    hotspot_count = 0
+    for pair in pairs:
+        pair.setdefault("penalties", {})
+        fwd, rev = pair.setdefault("forward", {}), pair.setdefault("reverse", {})
+        fwd_clinvar = _query_clinvar(fwd, clinvar_reader)
+        rev_clinvar = _query_clinvar(rev, clinvar_reader)
+        all_clinvar = fwd_clinvar + rev_clinvar
+        pair["clinvar_overlaps"] = all_clinvar
+        fwd["clinvar_hits"] = len(fwd_clinvar)
+        rev["clinvar_hits"] = len(rev_clinvar)
+        has_overlap = len(all_clinvar) > 0
+        pair["clinical_hotspot_overlap"] = has_overlap
+        pair["clinical_pass"] = not has_overlap
+        pair["clinical_status"] = "checked_local_clinvar_vcf"
+        if has_overlap:
+            hotspot_count += 1
+            pair["penalties"]["clinical_hotspot"] = CLINICAL_PENALTY
+            pair["clinical_details"] = _build_clinical_details(all_clinvar)
+        clinical_checked.append(pair)
+    _safe_close(clinvar_reader)
+    passed = len(clinical_checked) - hotspot_count
+    for i, pair in enumerate(clinical_checked):
+        if not pair.get("pair_id"):
+            pair["pair_id"] = i + 1
+    return {
+        "clinical_checked": clinical_checked,
+        "clinvar_available": True,
+        "clinvar_source": f"local VCF ({clinvar_path})",
         "clinical_note": (
             f"{passed}/{len(clinical_checked)} pairs avoid clinical hotspots. "
             f"{hotspot_count} flagged with clinical_hotspot_overlap (soft penalty)."

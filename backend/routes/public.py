@@ -113,10 +113,19 @@ def track_page_view(
     try:
         page = db.query(CMSPage).filter(CMSPage.slug == slug, CMSPage.status == "published").first()
         if page:
+            import hashlib
+            import hmac
+
+            from config import JWT_SECRET
+            raw_ip = request.client.host if request.client else ""
+            ip_hash = (
+                hmac.new(JWT_SECRET.encode(), raw_ip.encode(), hashlib.sha256).hexdigest()[:32]
+                if raw_ip else None
+            )
             view = CMSPageView(
                 page_id=page.id,
-                ip_address=request.client.host if request.client else None,
-                user_agent=request.headers.get("user-agent"),
+                ip_address=ip_hash,
+                user_agent=(request.headers.get("user-agent") or "")[:512] or None,
             )
             db.add(view)
             db.commit()

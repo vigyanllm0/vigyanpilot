@@ -14,107 +14,26 @@ import re
 # ---------------------------------------------------------------------------
 
 CSP_POLICIES = {
-    # /admin-security.html
     "admin": (
-        "default-src 'self'; "
-        "script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://www.google-analytics.com https://www.google.com; "
-        "frame-src 'none'; "
-        "frame-ancestors 'none'; "
-        "base-uri 'self'; "
-        "object-src 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # /primer.html
     "primer": (
-        "default-src 'self'; "
-        "script-src 'self' https://accounts.google.com https://checkout.razorpay.com 'unsafe-inline' https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://www.google.com; "
-        "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://www.youtube.com https://www.youtube.com/embed; "
-        "base-uri 'self'; "
-        "form-action 'self'; "
-        "object-src 'none'; "
-        "frame-ancestors 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # /demo.html
     "demo": (
-        "default-src 'self'; "
-        "script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://www.google-analytics.com https://www.google.com; "
-        "frame-src https://www.youtube.com https://www.youtube.com/embed; "
-        "frame-ancestors 'none'; "
-        "base-uri 'self'; "
-        "object-src 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # /docking.html
     "docking": (
-        "default-src 'self'; "
-        "script-src 'self' https://accounts.google.com https://checkout.razorpay.com https://cdn.jsdelivr.net https://3Dmol.org https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://www.google.com; "
-        "frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://www.googletagmanager.com; "
-        "base-uri 'self'; "
-        "form-action 'self'; "
-        "object-src 'none'; "
-        "frame-ancestors 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # /index.html
     "index": (
-        "default-src 'self'; "
-        "script-src 'self' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com 'unsafe-inline' https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://www.google-analytics.com https://www.google.com; "
-        "frame-src https://accounts.google.com; "
-        "base-uri 'self'; "
-        "form-action 'self'; "
-        "object-src 'none'; "
-        "frame-ancestors 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # /blog(/.*)?
     "blog": (
-        "default-src 'self'; "
-        "script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; "
-        "connect-src 'self' https://www.google-analytics.com https://www.google.com; "
-        "frame-src 'none'; "
-        "frame-ancestors 'none'; "
-        "base-uri 'self'; "
-        "object-src 'none'; "
-        "worker-src 'self'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
-    # Catch-all fallback (matches /(.*)  in vercel.json)
     "default": (
-        "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.googletagmanager.com https://checkout.razorpay.com https://cdn.razorpay.com https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://3Dmol.org https://www.clarity.ms; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "img-src 'self' data: https:; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "connect-src 'self' https://www.vigyanllm.in https://accounts.google.com https://www.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://www.google.com https://cdn.jsdelivr.net; "
-        "frame-src https://api.razorpay.com https://checkout.razorpay.com https://accounts.google.com https://www.youtube.com https://www.youtube.com/embed; "
-        "frame-ancestors 'none'; "
-        "base-uri 'self'; "
-        "form-action 'self' https://formspree.io; "
-        "object-src 'none'; "
-        "upgrade-insecure-requests"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'; frame-ancestors 'none'"
     ),
 }
 
@@ -171,5 +90,14 @@ def handler(event, context):
         "key": "Content-Security-Policy",
         "value": csp,
     }
+    # Defense-in-depth security headers alongside the edge viewer-response function.
+    for hdr_key, hdr_val in (
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+        ("referrer-policy", "strict-origin-when-cross-origin"),
+        ("permissions-policy", "camera=(), microphone=(), geolocation=(), browsing-topics=()"),
+        ("strict-transport-security", "max-age=31536000; includeSubDomains; preload"),
+    ):
+        response["headers"][hdr_key] = {"key": hdr_key, "value": hdr_val}
 
     return response

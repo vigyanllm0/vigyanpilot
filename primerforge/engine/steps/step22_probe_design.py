@@ -19,6 +19,19 @@ from primerforge.engine.thermodynamics import (
 logger = logging.getLogger(__name__)
 
 
+def _probe_hairpin_dg(seq: str, buffer: BufferConditions) -> float:
+    """Hairpin ΔG using primer3-py when available, else internal engine."""
+    try:
+        import primer3 as p3
+        res = p3.calc_hairpin(
+            seq, mv_conc=buffer.monovalent_mm, dv_conc=buffer.divalent_mm,
+            dntp_conc=buffer.dntp_mm, dna_conc=buffer.oligo_conc_nm,
+        )
+        return round(res.dg / 1000.0, 2)
+    except Exception:
+        return round(predict_hairpin(seq, buffer).delta_g, 2)
+
+
 class ProbeDesignStep(PipelineStep):
     """
     Designs dual-labeled TaqMan probes positioned between primer pairs.
@@ -282,10 +295,10 @@ class ProbeDesignStep(PipelineStep):
             )
 
         # Check hairpin ΔG
-        hairpin = predict_hairpin(seq, buffer)
-        if hairpin.delta_g < self._hairpin_limit:
+        hp_dg = _probe_hairpin_dg(seq, buffer)
+        if hp_dg < self._hairpin_limit:
             return False, (
-                f"Hairpin ΔG {hairpin.delta_g:.2f} kcal/mol < {self._hairpin_limit:.1f} kcal/mol "
+                f"Hairpin ΔG {hp_dg:.2f} kcal/mol < {self._hairpin_limit:.1f} kcal/mol "
                 f"(stable secondary structure)"
             )
 
@@ -356,13 +369,13 @@ class ProbeDesignStep(PipelineStep):
                 gc_count = probe_seq.count("G") + probe_seq.count("C")
                 gc_percent = (gc_count / length) * 100.0
                 labels = self._assign_labels(length)
-                hairpin = predict_hairpin(probe_seq, buffer)
+                hp_dg = _probe_hairpin_dg(probe_seq, buffer)
 
                 target_mid = (target_low + target_high) / 2.0
                 tm_dev = abs(thermo.tm_salt_adjusted - target_mid)
                 gc_dev = abs(gc_percent - 50.0)
                 len_score = (length - 18) * 0.5
-                hp_score = max(0, -(hairpin.delta_g + 2.0)) * 2.0
+                hp_score = max(0, -(hp_dg + 2.0)) * 2.0
                 score = tm_dev + gc_dev * 0.1 + len_score + hp_score
 
                 pass1.append({
@@ -370,7 +383,7 @@ class ProbeDesignStep(PipelineStep):
                     "length": length,
                     "tm": round(thermo.tm_salt_adjusted, 2),
                     "gc_percent": round(gc_percent, 1),
-                    "hairpin_dg": round(hairpin.delta_g, 2),
+                    "hairpin_dg": round(hp_dg, 2),
                     "reporter_5prime": labels["reporter_5prime"],
                     "quencher_3prime": labels["quencher_3prime"],
                     "mod5": self._mod5,
@@ -409,8 +422,8 @@ class ProbeDesignStep(PipelineStep):
                 except ValueError:
                     continue
 
-                hairpin = predict_hairpin(probe_seq, buffer)
-                if hairpin.delta_g < self._hairpin_limit:
+                hp_dg = _probe_hairpin_dg(probe_seq, buffer)
+                if hp_dg < self._hairpin_limit:
                     continue
 
                 labels = self._assign_labels(length)
@@ -420,7 +433,7 @@ class ProbeDesignStep(PipelineStep):
                 tm_dev = abs(thermo.tm_salt_adjusted - target_mid)
                 gc_dev = abs(gc_percent - 50.0)
                 len_score = (length - 18) * 0.5
-                hp_score = max(0, -(hairpin.delta_g + 2.0)) * 2.0
+                hp_score = max(0, -(hp_dg + 2.0)) * 2.0
                 score = tm_dev + gc_dev * 0.1 + len_score + hp_score
 
                 pass2.append({
@@ -428,7 +441,7 @@ class ProbeDesignStep(PipelineStep):
                     "length": length,
                     "tm": round(thermo.tm_salt_adjusted, 2),
                     "gc_percent": round(gc_percent, 1),
-                    "hairpin_dg": round(hairpin.delta_g, 2),
+                    "hairpin_dg": round(hp_dg, 2),
                     "reporter_5prime": labels["reporter_5prime"],
                     "quencher_3prime": labels["quencher_3prime"],
                     "mod5": self._mod5,

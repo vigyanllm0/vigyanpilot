@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'">
+<link rel="preload" href="/assets/fonts/montserrat-normal-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+
+<!-- Consent Mode default (dataLayer) -->
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('consent', 'default', {
+    'ad_storage': 'denied',
+    'ad_user_data': 'denied',
+    'ad_personalization': 'denied',
+    'analytics_storage': 'denied',
+    'region': ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH']
+  });
+  try {
+    var vlcs = JSON.parse(localStorage.getItem('vigyanllm_cookie_consent') || 'null');
+    if (vlcs && vlcs.consent === 'accepted') {
+      gtag('consent', 'update', { 'ad_storage': 'granted', 'ad_user_data': 'granted', 'ad_personalization': 'granted', 'analytics_storage': 'granted' });
+    } else if (vlcs && vlcs.consent === 'declined') {
+      gtag('consent', 'update', { 'ad_storage': 'denied', 'ad_user_data': 'denied', 'ad_personalization': 'denied', 'analytics_storage': 'denied' });
+    }
+  } catch (e) {}
+
+</script>
+
+
+
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KRP5LLPR');</script>
+<!-- End Google Tag Manager -->
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>Prime Editing pegRNA Design: PBS, RTT and Nick Guide (2026)</title>
+  <link rel="stylesheet" href="/design-tokens.css">
+  <link rel="stylesheet" href="/tools.css">
+<link rel="manifest" href="/manifest.json" />
+<link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+<link rel="alternate" type="application/rss+xml" title="VigyanLLM Blog RSS" href="/blog/rss.xml" />
+<meta name="theme-color" content="#0F172A" />
+<meta name="twitter:image" content="https://www.vigyanllm.in/assets/og-crispr.png">
+<meta name="twitter:description" content="How prime editing works and how to design pegRNAs: primer binding site length, reverse-transcriptase template, the edit position relative to the nick, and the nicking guide. Start with the free guide designer.">
+<meta name="twitter:title" content="Prime Editing pegRNA Design: PBS, RTT and Nick Guide (2026)">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:site_name" content="VigyanLLM">
+<meta property="og:image" content="https://www.vigyanllm.in/assets/og-crispr.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+<meta name="keywords" content="CRISPR guide RNA design, gRNA design tool, CRISPR Cas9 design, sgRNA design online, off-target analysis CRISPR, CRISPR knockout guide, CRISPR library design, guide RNA specificity" />
+<meta name="author" content="VigyanLLM Private Limited" />
+<meta name="description" content="How prime editing works and how to design pegRNAs: primer binding site length, reverse-transcriptase template, the edit position relative to the nick, and the nicking guide. Start with the free guide designer.">
+<link rel="canonical" href="https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design">
+<meta property="article:published_time" content="2026-12-20T00:00:00Z">
+<meta name="author" content="VigyanLLM Research Team">
+<link rel="alternate" hreflang="en" href="https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design" />
+<link rel="alternate" hreflang="x-default" href="https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design" />
+<meta property="og:title" content="Prime Editing pegRNA Design: PBS, RTT and Nick Guide (2026)">
+<meta property="og:description" content="How prime editing works and how to design pegRNAs: primer binding site length, reverse-transcriptase template, the edit position relative to the nick, and the nicking guide. Start with the free guide designer.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design">
+<meta name="robots" content="index, follow">
+
+<style>
+    html { overflow-x: hidden; }
+:root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--surface);color:var(--text);font-family:var(--font-b);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{text-decoration:none;color:inherit}
+img{max-width:100%}
+.container{max-width:1100px;margin:0 auto;padding:0 24px}
+@media(max-width:768px){}
+
+.nav-links{display:flex;gap:8px;align-items:center;margin-left:24px}
+
+
+@media(max-width:480px){}
+
+.hero{padding:80px 0 40px;text-align:center}
+.hero h1{font-family:'Montserrat',sans-serif;font-size:clamp(2rem,4vw,2.8rem);font-weight:800;margin-bottom:16px}
+.hero p{font-size:17px;color:#475569;max-width:720px;margin:0 auto 32px}
+.btn{display:inline-block;padding:12px 32px;background:#2563EB;color:#fff;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none}
+.btn:hover{background:#1d4ed8}
+.features{padding:60px 0;border-top:1px solid #E2E8F0}
+.features h2{font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;margin-bottom:32px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:24px}
+.card{border:1px solid #E2E8F0;border-radius:12px;padding:24px}
+.card h3{font-size:13px;font-weight:700;margin-bottom:8px}
+.card p{font-size:13px;color:#475569}
+.card ul{list-style:none;padding:0;margin-top:12px}
+.card li{font-size:12px;color:#64748B;padding:4px 0;border-bottom:1px solid #f1f5f9}
+.card li:before{content:"✓ ";color:#059669;font-weight:700}
+.cta-section{background:#F8FAFC;padding:60px 0;text-align:center}
+.cta-section h2{font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;margin-bottom:12px}
+.cta-section p{color:#475569;margin-bottom:24px}
+.footer-grid a{display:block;color:#94A3B8;text-decoration:none;font-size:13px;margin-bottom:10px}
+.footer-grid h5{font-size:12px;text-transform:uppercase;letter-spacing:0.1em;color:#fff;margin-bottom:20px;font-weight:700}
+@media(max-width:768px){.grid{grid-template-columns:1fr}}
+.auth-modal{background:#fff;border-radius:16px;padding:36px;width:100%;max-width:400px;box-shadow:0 24px 64px rgba(0,0,0,.25);position:relative;max-height:90vh;overflow-y:auto}
+.auth-modal .close-btn{position:absolute;top:14px;right:16px;background:none;border:none;font-size:13px;cursor:pointer;color:var(--muted);line-height:1}
+.auth-modal h2{font-family:var(--font-h);font-size:13px;font-weight:800;color:var(--text);margin-bottom:2px}
+.auth-modal .sub{font-size:13px;color:var(--muted);margin-bottom:24px}
+.auth-modal .field{margin-bottom:14px}
+.auth-modal .field label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin-bottom:5px}
+.auth-modal .field input{width:100%;padding:11px 13px;border:1px solid var(--outline);border-radius:8px;font-family:var(--font-b);font-size:14px;color:var(--text);transition:border-color .15s}
+.auth-modal .field input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,101,192,.1)}
+.auth-modal .auth-btn{width:100%;padding:12px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-family:var(--font-b);font-size:13px;font-weight:700;cursor:pointer;transition:opacity .15s}
+.auth-modal .auth-btn:hover{opacity:.9}
+.auth-modal .toggle-link{text-align:center;font-size:12px;color:var(--muted);margin-top:14px}
+.auth-modal .toggle-link a{color:var(--blue);font-weight:600;cursor:pointer}
+.auth-modal .auth-err{color:#DC2626;font-size:12px;text-align:center;margin-top:8px;display:none}
+
+.skip-link:focus{top:0;outline:none}
+</style>
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vigyanllm.in"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://www.vigyanllm.in/blog"}, {"@type": "ListItem", "position": 3, "name": "Prime Editing pegRNA Design", "item": "https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design"}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Prime Editing pegRNA Design: PBS Length, RTT and the Nicking Guide", "description": "How prime editing works and how to design pegRNAs: primer binding site length, reverse-transcriptase template, the edit position relative to the nick, and the nicking guide. Start with the free guide designer.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "author": {"@type": "Organization", "name": "VigyanLLM Research Team"}, "publisher": {"@type": "Organization", "name": "VigyanLLM Private Limited"}, "mainEntityOfPage": "https://www.vigyanllm.in/blog/crispr-pegrna-prime-editing-design", "image": "https://www.vigyanllm.in/assets/og-crispr.png"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the PBS in a pegRNA?", "acceptedAnswer": {"@type": "Answer", "text": "The primer binding site is the segment of the pegRNA 3′ extension that anneals to the nicked genomic DNA flap, priming reverse transcription. Lengths of 8–17 nt are used, with ~13 nt a common optimisation starting point."}}, {"@type": "Question", "name": "How long should the RTT be?", "acceptedAnswer": {"@type": "Answer", "text": "The reverse-transcriptase template encodes the edit plus flanking homology, commonly 10–20 nt of homology. Edits far from the nick or with very long RTTs copy less efficiently, so several lengths are usually tested."}}, {"@type": "Question", "name": "What does the PE3 nicking guide do?", "acceptedAnswer": {"@type": "Answer", "text": "It nicks the unedited strand, biasing cellular repair to use the edited flap as template. Properly placed, it can roughly double prime-editing efficiency compared with PE2 alone."}}, {"@type": "Question", "name": "Can the free VigyanLLM CRISPR tool design pegRNAs yet?", "acceptedAnswer": {"@type": "Answer", "text": "Yes — the Prime Editor tab of the free CRISPR tool designs pegRNAs (PBS lengths 10/13/16 nt, RTT encoding your SNV, insertion or deletion) from a pasted sequence and edit position, with the PE3 nicking strategy noted on every result."}}, {"@type": "Question", "name": "Base editing or prime editing — which first?", "acceptedAnswer": {"@type": "Answer", "text": "If your edit is a single C→T or A→G change with tolerable bystanders, base editing is simpler. For other substitutions, small insertions/deletions, or zero tolerance for bystanders, prime editing is the better tool."}}]}</script>
+<script src="/cookie-banner.js" defer></script>
+
+</head>
+<body><main id="main-content">
+
+
+
+<div id="vl-header"><!--vl-header-bake-start--><a href="#main-content" class="skip-link">Skip to content</a><header>
+<nav aria-label="Main navigation">
+
+<!-- ═══ TOP BAR: logo + search + language + mail + sign-up ═══ -->
+<div class="nav-top-bar">
+  <div class="nav-top-inner">
+    <a href="/" class="nav-brand">
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="130" height="90" style="width:auto;object-fit:contain" decoding="async">
+    </a>
+    <div class="nav-top-right">
+      <div class="nav-search-wrap">
+        <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
+        <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+        <div class="nav-search-results" id="navSearchResults"></div>
+      </div>
+      <div class="nav-lang-wrap">
+        <button type="button" class="nav-lang-btn" aria-haspopup="true" aria-expanded="false" data-toggle-lang>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>EN</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="lang-dropdown" id="langDropdown">
+          <a href="#" class="lang-option active" data-select-lang="EN">English</a>
+        </div>
+      </div>
+      <a href="mailto:contact@vigyanllm.in" class="nav-mail-btn" aria-label="Email us" title="Email us">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
+      </a>
+      <div class="nav-btns" id="navBtns">
+        <button type="button" class="btn-nav-outline" data-open-auth>Sign in</button>
+        <button type="button" class="btn-nav-fill" data-open-register>Sign up</button>
+      </div>
+      <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+        <span></span><span></span><span></span>
+      </button>
+    
+      <p class="nav-update-note">We're updating the website, so you may experience some changes during the upgrade.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BOTTOM BAR: centered nav links on dark background ═══ -->
+<div class="nav-bottom-bar">
+  <div class="nav-bottom-inner">
+  <div class="nav-links">
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products &#9662;</span>
+      <div class="drop-menu dm-panel dm-products" style="--dm-cols:4">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Primer &amp; PCR</p><a href="/primer">Primer Design</a><a href="/pcr-analysis">PCR Analysis</a><a href="/pcr-product-calculator">PCR Product Calculator</a><a href="/tm-calculator">Tm Calculator</a><a href="/gc-calculator">GC Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Sequence Analysis</p><a href="/search">Sequence Search</a><a href="/blast">BLAST</a><a href="/msa">Multiple Sequence Alignment</a><a href="/dna-to-rna">DNA &#8594; RNA</a><a href="/reverse-complement">Reverse Complement</a><a href="/dna-to-protein">DNA &#8594; Protein</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Genome Engineering</p><a href="/crispr-analysis">CRISPR Analysis</a><a href="/restriction-enzyme-finder">Restriction Enzyme Finder</a><a href="/cloning-simulator">Cloning Simulator</a></div><div class="dm-group"><p class="dm-h">Lab &amp; Stats</p><a href="/biostatistics-calculator">Biostatistics Calculator</a><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Structural Biology</p><a href="/docking">Molecular Docking</a><a href="/protein-quality">Protein Quality</a><a href="/interactions">Interactions</a><a href="/binding-site">Binding Site</a><a href="/regenerate">Regenerate</a><a href="/dna-3d">3D DNA Viewer</a></div></div></div><div class="dm-foot"><a href="/hub/bioinformatics-tools">Browse the full tool index <span aria-hidden="true">&#8594;</span></a></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services &#9662;</span>
+      <div class="drop-menu dm-panel dm-services" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Work with us</p><a href="/custom-pipeline-development">Custom Pipeline Development</a><a href="/support">Scoping &amp; Support</a><a href="mailto:contact@vigyanllm.in">Talk to our team</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Solutions by domain</p><a href="/solutions/primer-pcr-design">Primer &amp; PCR Design</a><a href="/solutions/sequence-analysis">Sequence Analysis</a><a href="/solutions/genome-engineering">Genome Engineering</a><a href="/solutions/structural-biology">Structural Biology</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pharma &amp; Lab &#9662;</span>
+      <div class="drop-menu dm-panel dm-pharma" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Calculators</p><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a><a href="/pharma-calculators">Pharma Calculators</a><a href="/biostatistics-calculator">Biostatistics Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Explore</p><a href="/hub/drug-discovery">Drug Discovery Hub</a><a href="/hub/bioinformatics-tools">Bioinformatics Tools Hub</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap" id="dmLatestWrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Learning &#9662;</span>
+      <div class="drop-menu dm-panel dm-learning" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Learn</p><a href="/primer-design">Primer Design Guide</a><a href="/learning-vigyanllm">Learning Hub</a><a href="/glossary">Glossary</a><a href="/validation">Validation Benchmark</a><a href="/faq">FAQ</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Latest from the blog</p><div class="dm-latest" id="dmLatestBlog"><a href="/blog/vigyanllm-explained">VigyanLLM Explained: A Quick Overview for Molecular Biology Researchers</a><a href="/blog/biostatistics-calculator-guide">Biostatistics Calculator Guide: 20+ Tests in Your Browser</a><a href="/blog/best-free-primer-design-tool-2026">Best Free Primer Design Tool 2026</a></div><a class="dm-more" href="/blog">All posts <span aria-hidden="true">&#8594;</span></a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Partnership &#9662;</span>
+      <div class="drop-menu dm-panel dm-partner dm-right" style="--dm-cols:1">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Partner with us</p><a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Academic Partnership</a><a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a><a href="mailto:partnerships@vigyanllm.in">Verified Partner</a><a href="/support">Contact &amp; Support</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pricing &#9662;</span>
+      <div class="drop-menu dm-panel dm-pricing dm-right" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Plans</p><a href="/pricing">Plans &amp; Pricing</a><a href="/trial">Free Trial</a><a href="/docking">Docking Credits</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Help</p><a href="/support">Billing &amp; Support</a><a href="/faq">FAQ</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Developer &#9662;</span>
+      <div class="drop-menu dm-panel dm-developer dm-right" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Build</p><a href="/developer">API Overview</a><a href="/developer-webhooks">Webhooks</a><a href="/platform">Platform</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Trust</p><a href="/architecture">Architecture</a><a href="/security">Security &amp; Data Handling</a></div></div></div>
+      </div>
+    </div>
+  </div>
+    <div class="nav-profile" id="navProfile" style="display:none">
+      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" data-toggle-user-menu>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span class="nav-avatar-letter" id="navAvatarLetter"></span>
+      </div>
+      <div class="user-dropdown" id="userDropdown">
+        <div class="user-dropdown-header">
+          <div class="ud-name" id="udName"></div>
+          <div class="ud-email" id="udEmail"></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px">
+            <span class="ud-plan" id="udPlan"></span>
+            <span class="ud-expiry" id="udExpiry" style="font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div class="ud-usage" id="udUsage" style="margin-top:6px;display:none">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:2px">
+              <span id="udUsageLabel">Today's analyses</span>
+              <span id="udUsageCount"></span>
+            </div>
+            <div style="height:4px;background:var(--outline);border-radius:2px;overflow:hidden">
+              <div id="udUsageBar" style="height:100%;border-radius:2px;transition:width .3s"></div>
+            </div>
+          </div>
+        </div>
+        <a class="ud-item" href="/dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </a>
+        <a class="ud-item" href="/usage-billing">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          Usage &amp; Billing
+        </a>
+
+        <a class="ud-item ud-manage" href="/pricing" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          Manage Subscription
+        </a>
+        <a class="ud-item ud-upgrade" href="/pricing" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Upgrade to Pro
+        </a>
+        <div class="ud-item logout" role="button" tabindex="0" data-logout>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </div>
+      </div>
+    </div>
+  </div>
+  </div><!-- /nav-bottom-bar -->
+<div class="mobile-menu" id="mobile-menu">
+  <div class="mm-user" id="mmUser" style="display:none;padding:12px 16px;background:rgba(255,255,255,.05);border-radius:12px;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div id="mmAvatar" style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#3B82F6,#1D4ED8);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:13px"></div>
+      <div>
+        <div id="mmName" style="font-weight:600;color:#fff;font-size:14px"></div>
+        <div id="mmPlan" style="font-size:11px;color:rgba(255,255,255,.5)"></div>
+      </div>
+    </div>
+  </div>
+  <div class="mm-group"><div class="mm-hdr">Products</div>
+    <a href="/primer" aria-label="Primer Design (menu)">Primer Design</a>
+    <a href="/search" aria-label="Sequence Search (menu)">Sequence Search</a>
+    <a href="/blast" aria-label="BLAST (menu)">BLAST</a>
+    <a href="/msa" aria-label="MSA (menu)">MSA</a>
+    <a href="/pcr-analysis" aria-label="PCR Analysis (menu)">PCR Analysis</a>
+    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis</a>
+    <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
+    <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
+    <a href="/docking" aria-label="Molecular Docking (menu)">Molecular Docking</a>
+    <a href="/protein-quality" aria-label="Protein Quality (menu)">Protein Quality</a>
+    <a href="/interactions" aria-label="Interactions (menu)">Interactions</a>
+    <a href="/binding-site" aria-label="Binding Site (menu)">Binding Site</a>
+    <a href="/regenerate" aria-label="Regenerate (menu)">Regenerate</a>
+        <a href="/dna-3d" aria-label="3D DNA Viewer (menu)">3D DNA Viewer</a>
+        <a href="/dna-to-rna" style="display:flex;align-items:center;gap:6px" aria-label="DNA to RNA Converter (menu)">DNA → RNA Converter</a>
+        <a href="/reverse-complement" aria-label="Reverse Complement (menu)">Reverse Complement</a>
+        <a href="/dna-to-protein" aria-label="DNA to Protein (menu)">DNA → Protein</a>
+        <a href="/pcr-product-calculator" aria-label="PCR Product Calculator (menu)">PCR Product Calculator</a>
+        <a href="/restriction-enzyme-finder" aria-label="Restriction Enzyme Finder (menu)">Restriction Enzyme Finder</a>
+        <a href="/cloning-simulator" aria-label="Cloning Simulator (menu)">Cloning Simulator</a>
+        <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics Calculator</a>
+  </div>
+  <div class="mm-group"><div class="mm-hdr">Services</div>
+    <a href="/custom-pipeline-development" aria-label="Customised Pipeline (menu)">Customised Pipeline</a>
+  </div>
+  <div class="mm-group"><div class="mm-hdr">Pharma &amp; Lab</div>
+    <a href="/antibiotic-stock-calculator" aria-label="Antibiotic Stock Calculator (menu)">Antibiotic Stock Calculator</a>
+    <a href="/pharma-calculators" aria-label="Pharma Calculators (menu)">Pharma Calculators</a>
+  </div>
+  <div class="mm-group">
+    <a href="/learning-vigyanllm" aria-label="Learning (menu)">Learning</a>
+    <a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer" aria-label="Academic Partnership (menu)">Academic Partnership</a>
+    <a href="/pricing" aria-label="Pricing (menu)">Pricing</a>
+    <a href="/developer" aria-label="Developer API (menu)">Developer</a>
+    <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
+  </div>
+  <a href="#" data-mobile-search class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
+  <a href="#" class="mm-cta" data-open-auth>Sign in</a>
+</div>
+</nav>
+
+<script>
+(function () {
+  var loaded = false;
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function load() {
+    if (loaded) return;
+    loaded = true;
+    var box = document.getElementById('dmLatestBlog');
+    if (!box || !window.fetch || !window.DOMParser) return;
+    fetch('/blog/rss.xml', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        if (!t) return;
+        var doc = new DOMParser().parseFromString(t, 'application/xml');
+        var items = [].slice.call(doc.querySelectorAll('item')).slice(0, 3);
+        var html = items.map(function (it) {
+          var ti = it.querySelector('title'), li = it.querySelector('link');
+          if (!ti || !li) return '';
+          var href = (li.textContent || '').trim().replace(/^https?:\/\/[^\/]+/, '');
+          if (href.charAt(0) !== '/') return '';
+          return '<a href="' + esc(href) + '">' + esc((ti.textContent || '').trim()) + '</a>';
+        }).join('');
+        if (html) box.innerHTML = html;
+      })
+      .catch(function () {});
+  }
+  var wrap = document.getElementById('dmLatestWrap');
+  if (wrap) {
+    wrap.addEventListener('pointerenter', load, { once: true });
+    wrap.addEventListener('focusin', load, { once: true });
+  }
+})();
+</script>
+<script src="/devtools-guard.js" defer></script>
+</header><!--vl-header-bake-end--></div>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KRP5LLPR"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<section class="homecard"><div class="hc-text">
+    <nav class="hc-crumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="hc-sep" aria-hidden="true">›</span><a href="/blog">Blog</a><span class="hc-sep" aria-hidden="true">›</span><span aria-current="page">Prime Editing pegRNA Design</span></nav>
+    <h1 class="hc-title" style="font-size:clamp(1.7rem,3.4vw,2.5rem)">Prime Editing pegRNA Design: PBS Length, RTT and the Nicking Guide</h1>
+<!-- vl-tool-funnel -->
+<aside class="vl-tool-funnel" aria-label="Related tools" style="margin:16px 0;padding:12px 16px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+<strong style="font-size:13px;color:#0f172a">Try the tools:</strong> <a href="/ai-crispr-analysis">AI CRISPR Analysis</a> <a href="/crispr-analysis">CRISPR Analysis</a>
+</aside>
+<!-- /vl-tool-funnel -->
+    <p class="hc-lead">Prime editors write new sequence directly into DNA: a nickase Cas9 fused to a reverse transcriptase copies the pegRNA's template into the genome. Designing a pegRNA means choosing how much of that template the cell can actually use.</p>
+    <div style="background:linear-gradient(135deg,#0d9488,#0f766e);border-radius:12px;padding:18px 20px;margin:20px 0;max-width:640px">
+      <p style="color:#fff;font-size:14px;margin:0 0 10px">Start from a scored guide:</p>
+      <a href="/crispr-analysis" style="color:#fff;font-weight:800;text-decoration:underline">Try the free CRISPR tool — find and score your spacer with the free CRISPR designer →</a>
+    </div>
+    <p style="font-size:12px;color:var(--muted)">Published: December 20, 2026 · By VigyanLLM Research Team · Research use only — validate experimentally.</p>
+  </div></section>
+<section style="max-width:900px;margin:8px auto;padding:0 24px">
+<h2 style="font-family:var(--font-h);font-size:20px;font-weight:700;margin:28px 0 12px">Anatomy of a pegRNA</h2>
+<p style="color:var(--text2);font-size:14px;line-height:1.7;margin-bottom:16px">A pegRNA is a guide RNA with a 3′ extension: a primer binding site (PBS) that anneals to the nicked DNA flap, followed by a reverse-transcriptase template (RTT) that encodes the edit. After the nickase cuts one strand, the freed 3′ flap anneals to the PBS and reverse transcription extends it using the RTT as template, writing the edit into the flap. Cellular repair then installs it permanently.</p>
+<p style="color:var(--text2);font-size:14px;line-height:1.7;margin-bottom:16px">Three lengths dominate design: the PBS (typically 8–17 nt, ~13 nt is a common starting point), the RTT (typically 10–20 nt of homology plus the edit), and the distance from the nick to the edit, which should stay short — edits far from the nick copy poorly.</p>
+<h2 style="font-family:var(--font-h);font-size:20px;font-weight:700;margin:28px 0 12px">PBS and RTT length trade-offs</h2>
+<p style="color:var(--text2);font-size:14px;line-height:1.7;margin-bottom:16px">A longer PBS binds more stably but too much complementarity can trap the flap; a longer RTT can encode bigger edits but long templates fold and reverse-transcribe less reliably. Treat published ranges as starting points and test 2–3 PBS/RTT lengths per edit — prime editing efficiency is notoriously pegRNA-specific. Secondary structure that sequesters the PBS or RTT against the spacer scaffold also reduces activity, so check the folded pegRNA, not just the spacer.</p>
+<h2 style="font-family:var(--font-h);font-size:20px;font-weight:700;margin:28px 0 12px">The nicking guide (PE3) and what to avoid</h2>
+<p style="color:var(--text2);font-size:14px;line-height:1.7;margin-bottom:16px">In PE3, a second nicking guide cuts the unedited strand to bias repair toward the edited flap, roughly doubling efficiency in many systems. Place the nick guide so its cut falls outside the RTT homology so it does not overwrite the edit. As with any guide, avoid poly-T runs in the spacer, keep GC content in the usual 40–65% band, and check both spacers for ≤3–4-mismatch off-targets.</p>
+<h2 style="font-family:var(--font-h);font-size:20px;font-weight:700;margin:28px 0 12px">Design checklist</h2><ul style="color:var(--text2);font-size:14px;line-height:1.7;padding-left:22px">
+<li style="margin-bottom:8px">Edit within ~15 nt of the nick site; shorten RTT rather than stretching distance.</li>
+<li style="margin-bottom:8px">PBS sampled at 2–3 lengths (e.g. 10, 13, 16 nt) instead of trusting one default.</li>
+<li style="margin-bottom:8px">RTT = edit plus ~10–20 nt of homology; longer edits tested as separate pegRNAs.</li>
+<li style="margin-bottom:8px">pegRNA secondary structure checked so the PBS/RTT are not sequestered by the scaffold.</li>
+<li style="margin-bottom:8px">PE3 nicking guide placed so its nick cannot erase the RTT-encoded edit.</li>
+<li style="margin-bottom:8px">Both spacers screened for poly-T, low complexity and ≤4-mismatch off-targets.</li>
+</ul>
+<div style="background:#F0F7FF;border:1px solid #DBEAFE;border-radius:12px;padding:20px 24px;margin:28px 0">
+      <p style="font-weight:700;margin-bottom:8px">Ready to design?</p>
+      <p style="font-size:14px;color:var(--text2);margin-bottom:12px">Knockout, HDR, base-editor and prime-editor design are all live in the free tool — open the matching tab and paste your target sequence.</p>
+      <a href="/crispr-analysis" style="font-weight:800;color:#1565C0">Open the CRISPR gRNA design tool →</a>
+    </div>
+<h2 style="font-family:var(--font-h);font-size:20px;font-weight:700;margin:28px 0 14px">Frequently Asked Questions</h2>
+<div class="faq-item" style="margin-bottom:20px"><h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:6px">What is the PBS in a pegRNA?</h3><p style="font-size:14px;color:var(--text2);line-height:1.7">The primer binding site is the segment of the pegRNA 3′ extension that anneals to the nicked genomic DNA flap, priming reverse transcription. Lengths of 8–17 nt are used, with ~13 nt a common optimisation starting point.</p></div>
+<div class="faq-item" style="margin-bottom:20px"><h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:6px">How long should the RTT be?</h3><p style="font-size:14px;color:var(--text2);line-height:1.7">The reverse-transcriptase template encodes the edit plus flanking homology, commonly 10–20 nt of homology. Edits far from the nick or with very long RTTs copy less efficiently, so several lengths are usually tested.</p></div>
+<div class="faq-item" style="margin-bottom:20px"><h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:6px">What does the PE3 nicking guide do?</h3><p style="font-size:14px;color:var(--text2);line-height:1.7">It nicks the unedited strand, biasing cellular repair to use the edited flap as template. Properly placed, it can roughly double prime-editing efficiency compared with PE2 alone.</p></div>
+<div class="faq-item" style="margin-bottom:20px"><h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:6px">Can the free VigyanLLM CRISPR tool design pegRNAs yet?</h3><p style="font-size:14px;color:var(--text2);line-height:1.7">Yes — the Prime Editor tab of the free CRISPR tool designs pegRNAs (PBS lengths 10/13/16 nt, RTT encoding your SNV, insertion or deletion) from a pasted sequence and edit position, with the PE3 nicking strategy noted on every result.</p></div>
+<div class="faq-item" style="margin-bottom:20px"><h3 style="font-family:var(--font-h);font-size:15px;font-weight:700;margin-bottom:6px">Base editing or prime editing — which first?</h3><p style="font-size:14px;color:var(--text2);line-height:1.7">If your edit is a single C→T or A→G change with tolerable bystanders, base editing is simpler. For other substitutions, small insertions/deletions, or zero tolerance for bystanders, prime editing is the better tool.</p></div>
+</section>
+</main>
+<div id="vl-footer"><!--vl-footer-bake-start--><footer>
+
+<div class="footer-grid">
+  <div class="footer-col">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:56px;width:auto;object-fit:contain" width="482" height="334" decoding="async">
+      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:rgba(255,255,255,.6)">VigyanLLM</span>
+    </div>
+    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.45);line-height:1.6">A sovereign biomedical AI and bioinformatics platform.<br>Built in India. For the world.</p>
+    <a href="mailto:contact@vigyanllm.in" style="color:rgba(255,255,255,.5);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
+    <div class="footer-social">
+      <a href="https://github.com/vigyanllm" rel="me" aria-label="GitHub"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg></a>
+      <a href="https://www.linkedin.com/company/vigyanllm/" rel="me" aria-label="LinkedIn"><svg aria-hidden="true" fill="#0077B5" viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
+      <a href="https://www.facebook.com/vigyanllm" rel="me" aria-label="Facebook"><svg aria-hidden="true" fill="#1877F2" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
+      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
+    </div>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Products</p>
+    <a href="/primer">Primer Design</a>
+    <a href="/search">Sequence Search</a>
+    <a href="/blast">BLAST</a>
+    <a href="/msa">MSA</a>
+    <a href="/pcr-analysis">PCR Analysis</a>
+    <a href="/crispr-analysis">CRISPR</a>
+    <a href="/docking">Docking</a>
+    <a href="/biostatistics-calculator">Biostatistics</a>
+    <a href="/antibiotic-stock-calculator">Antibiotic Stocks</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Platform</p>
+    <a href="/platform">Overview</a>
+    <a href="/architecture">Architecture</a>
+    <a href="/problem">Problem</a>
+    <a href="/solution">Solution</a>
+    <a href="/compare">Compare</a>
+    <a href="/roadmap">Roadmap</a>
+    <a href="/about/sovereign-ai">Sovereign AI</a>
+    <a href="/features/on-premises">On-Premises</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Resources</p>
+    <a href="/blog">Blog</a>
+    <a href="/faq">FAQ</a>
+    <a href="/about">About</a>
+    <a href="/demo">Demo</a>
+    <a href="/learning-vigyanllm">Learning</a>
+    <a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Academic Partnership</a>
+    <a href="/pricing">Pricing</a>
+  </div>
+  <div class="footer-col">
+    <p class="footer-col-title">Contact</p>
+    <a href="/custom-pipeline-development">Custom Pipeline Development</a>
+    <a href="mailto:contact@vigyanllm.in">contact@vigyanllm.in</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+    <a href="/cookies">Cookies</a>
+    <a href="/refund">Refund</a>
+    <a href="/security">Security</a>
+    <a href="/cite-vigyanllm">Cite Us</a>
+    <a href="/support">Support</a>
+  </div>
+</div>
+<div class="footer-bottom"> <span>&copy; 2026 VigyanLLM Private Limited · Sovereign Research AI</span>
+  <div style="display:flex;align-items:center;gap:16px">
+    <span>www.vigyanllm.in</span>
+  </div>
+</div>
+
+</footer><!--vl-footer-bake-end--></div>
+<script defer src="/review-modal.js"></script>
+<script src="/includes.js"></script>
+<script defer src="/analytics.js"></script>
+  <script defer src="/auth-shared.js"></script>
+<script>
+(function(){
+  "use strict";
+  var EXAMPLE = ">demo TP53-like target (synthetic example)\nATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAGCCCCGGGGCAGGGCACAGGCAGAGGGGCCTGGGCAGGGAGTCTTCCCATGTCAGGGAGAGAAGGGCTTCACTGACAGACACGGGGAGTGTCTGTCTCT\nTTCTTTGGTTAGAAACTGGGATGATTTGTTACTACTTCTGCATCTCACTTCTGACATTAAAGGCTAAAGCAAAGCTGACTTGCAGGCCTCTGGGGTAAAAGAAAAGAGGAGTATTGGCTGATTGCAGT";
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { guides: [], seqLen: 0, preview: false, enzyme: "spcas9_wt" };
+  var ENZ = {
+    spcas9_wt:[/[ACGT]GG/,20,"cas9"], spcas9_hf1:[/[ACGT]GG/,20,"cas9"],
+    spcas9_ng:[/[ACGT]G[ACGT]/,20,"cas9"], spcas9_vqr:[/[ACGT]GA|[ACGT]AG/,20,"cas9"],
+    sacas9:[/[ACGT][ACGT]G[AG][AG]T/,21,"cas9"], stcas9:[/[ACGT][ACGT]AGAA/,20,"cas9"],
+    ascas12a:[/TTT[ACG]/,23,"cas12a"], lbcas12a:[/TTT[ACG]/,23,"cas12a"], cas13a:[null,28,"cas13a"]
+  };
+  function revcomp(s){ var m={A:"T",C:"G",G:"C",T:"A",U:"A",N:"N"}; return s.split("").map(function(c){return m[c]||"N";}).reverse().join(""); }
+  function cleanSeq(raw){
+    var t = String(raw||"");
+    if (t.trim().indexOf(">") === 0) t = t.split("\n").filter(function(l){return l[0] !== ">";}).join("");
+    return t.replace(/[\s\d]/g,"").toUpperCase().replace(/U/g,"T");
+  }
+  function gcOf(s){ return Math.round((s.split("G").length-1 + s.split("C").length-1) / s.length * 1000)/10; }
+  function localDesign(seq, enzyme){
+    var cfg = ENZ[enzyme] || ENZ.spcas9_wt, out = [], L = seq.length;
+    function scan(oriented, strand){
+      var res = [];
+      if (cfg[2] === "cas13a"){
+        for (var i=0;i+cfg[1]<=oriented.length;i++){
+          var sp = oriented.slice(i,i+cfg[1]); if (sp.indexOf("N")>=0) continue;
+          var a = strand==="+" ? i+1 : L-(i+cfg[1])+1;
+          res.push({spacer:sp,pam:"",strand:strand,start:a,end:a+cfg[1]-1,cut_site:null});
+        }
+        return res;
+      }
+      var re = new RegExp(cfg[0].source, "g"), m;
+      while ((m = re.exec(oriented))){
+        var ps = m.index, pe = ps + m[0].length, sp2, cut0;
+        if (cfg[2] === "cas9"){ if (ps-cfg[1] < 0) continue; sp2 = oriented.slice(ps-cfg[1],ps); cut0 = ps-3; }
+        else { if (pe+cfg[1] > oriented.length) continue; sp2 = oriented.slice(pe,pe+cfg[1]); cut0 = pe+18; }
+        if (sp2.indexOf("N")>=0) continue;
+        var s0 = cfg[2]==="cas9" ? ps-cfg[1] : pe;
+        var a2 = strand==="+" ? s0+1 : L-(s0+cfg[1])+1;
+        res.push({spacer:sp2,pam:m[0],strand:strand,start:a2,end:a2+cfg[1]-1,cut_site: strand==="+"?cut0+1:L-cut0,pam_start: strand==="+"?ps+1:L-pe+1});
+      }
+      return res;
+    }
+    scan(seq,"+").forEach(function(g){out.push(g);});
+    scan(revcomp(seq),"-").forEach(function(g){out.push(g);});
+    return out.slice(0,200).map(function(g,i){
+      var gc = gcOf(g.spacer), polyT = /T{4,}/.test(g.spacer);
+      var base = Math.max(0, 1 - Math.abs(gc-55)/60) - (polyT?0.35:0);
+      var ai = Math.round(Math.max(0,Math.min(1,base))*1000)/1000;
+      return { id:"PREVIEW-"+(i+1), spacer:g.spacer, pam:g.pam||"", enzyme:enzyme, strand:g.strand,
+        start:g.start, end:g.end, cut_site:g.cut_site, gc_content:gc,
+        scores:{ vigyanllm_ai_score:{score:ai}, doench_2016:null, doench_2014:null, moreno_mateos_2015:null,
+          azimuth_2_0:null, azimuth_status:"preview_local", cfd_score:null, hsu_2013:null, mit_score:null },
+        secondary_structure:{ gc_content:gc, hairpin_dg:null, poly_t:{has_poly_t:polyT} },
+        off_targets:[], off_target_search:{search_mode:"preview_local_no_offtarget_search"},
+        variant_status:{status:"not_available", variant_free:null},
+        oligos:{ forward_oligo:"CACC"+(g.spacer[0]!=="G"?"G":"")+g.spacer, reverse_oligo:"AAAC"+revcomp(g.spacer)+"C", vector:"px330" } };
+    });
+  }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function aiOf(g){ var s=g.scores && g.scores.vigyanllm_ai_score; return s && typeof s.score==="number" ? s.score : null; }
+  function aiClass(a){ return a==null?"ai-bad":(a>=0.80?"ai-good":(a>=0.60?"ai-mid":"ai-bad")); }
+  function fmt(v,d){ return (v==null||v==="") ? "—" : (typeof v==="number" ? v.toFixed(d==null?2:d) : String(v)); }
+  function showError(msg){ var e=$("crispr-error"); e.style.display="block"; e.textContent=msg; }
+  function hideMsgs(){ $("crispr-error").style.display="none"; $("crispr-warn").style.display="none"; }
+
+  document.querySelectorAll('input[name="crispr-input-mode"]').forEach(function(r){
+    r.addEventListener("change", function(){
+      ["sequence","gene","coordinates"].forEach(function(m2){ $("crispr-mode-"+m2).style.display = (m2===r.value?"block":"none"); });
+    });
+  });
+  $("crispr-example").addEventListener("click", function(){ $("crispr-seq").value = EXAMPLE; });
+
+  function filteredGuides(){
+    var gcmin = parseFloat($("crispr-gcmin").value||"0"), gcmax = parseFloat($("crispr-gcmax").value||"100");
+    var otmax = parseInt($("crispr-otmax").value||"10",10);
+    var exonOnly = $("crispr-exon-only").checked, varFree = $("crispr-variant-free").checked;
+    var list = state.guides.filter(function(g){
+      if (g.gc_content < gcmin || g.gc_content > gcmax) return false;
+      if ((g.off_targets||[]).length > otmax && otmax >= 0 && state.preview===false && g.off_target_search && g.off_target_search.status==="ok") return false;
+      if (exonOnly && !(g.off_targets||[]).every(function(){return true;}) && g.region && g.region!=="exon") return false;
+      if (exonOnly && g.region && g.region!=="exon") return false;
+      if (varFree && g.variant_status && g.variant_status.variant_free === false) return false;
+      return true;
+    });
+    var sort = $("crispr-sort").value;
+    list.sort(function(a,b){
+      if (sort==="doench2016") return (b.scores.doench_2016||0)-(a.scores.doench_2016||0);
+      if (sort==="offtarget") return (a.off_targets||[]).length-(b.off_targets||[]).length;
+      if (sort==="gc") return Math.abs((b.gc_content||0)-55)-Math.abs((a.gc_content||0)-55);
+      return (aiOf(b)||0)-(aiOf(a)||0);
+    });
+    return list;
+  }
+
+  function renderViewer(list){
+    var svg = $("crispr-viewer"), W = 1000, H = 86, L = Math.max(state.seqLen,1);
+    var parts = ['<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>',
+      '<line x1="20" y1="44" x2="'+(W-20)+'" y2="44" stroke="#94A3B8" stroke-width="3"/>'];
+    list.slice(0,60).forEach(function(g){
+      var x = 20 + ((g.start||1)-1)/L*(W-40), w = Math.max(4, ((g.end||g.start)- (g.start||1) +1)/L*(W-40));
+      var a = aiOf(g), col = a==null?"#DC2626":(a>=0.8?"#16A34A":(a>=0.6?"#D97706":"#DC2626"));
+      parts.push('<rect x="'+x.toFixed(1)+'" y="34" width="'+w.toFixed(1)+'" height="20" rx="3" fill="'+col+'" opacity="0.85"><title>'+esc(g.id)+' AI '+(a==null?"—":a)+'</title></rect>');
+    });
+    svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.innerHTML = parts.join("");
+  }
+
+  function render(){
+    var list = filteredGuides();
+    $("crispr-results").style.display = "block";
+    var mode = list.length && list[0].off_target_search ? (list[0].off_target_search.search_mode||"") : "";
+    $("crispr-summary").textContent = list.length + " guide(s) shown of " + state.guides.length +
+      (state.preview ? " · PREVIEW (local scoring — server unreachable)" : "") +
+      (mode ? " · Search: " + mode : "");
+    renderViewer(list);
+    var html = "";
+    list.forEach(function(g, idx){
+      var sc = g.scores||{}, ai = aiOf(g);
+      var ss = g.secondary_structure||{};
+      var varTxt = "Variant status unknown (no data loaded)";
+      if (g.variant_status && g.variant_status.variant_free === true) varTxt = "No known SNP/ClinVar overlap in loaded data";
+      if (g.variant_status && g.variant_status.variant_free === false) varTxt = "⚠ Variant overlap flagged — see details";
+      var ots = (g.off_targets||[]).slice(0,5).map(function(o){
+        return "<li>"+esc(o.target_sequence||"")+" — "+(o.mismatch_count==null?"?":o.mismatch_count)+" mismatches"+
+          (o.mismatch_positions&&o.mismatch_positions.length?" @ "+o.mismatch_positions.join(", "):"")+
+          (o.start?" · pos "+o.start+" ("+(o.strand||"")+")":"")+"</li>";
+      }).join("");
+      html += '<article class="guide-card"><div class="guide-head">'+
+        '<span class="ai-badge '+aiClass(ai)+'">VigyanLLM AI: '+(ai==null?"—":ai.toFixed(2))+'</span>'+
+        '<span class="guide-seq">'+esc(g.spacer)+(g.pam?' <span style="color:#1565C0">['+esc(g.pam)+']</span>':'')+'</span></div>'+
+        '<div class="guide-meta">Position: '+(g.start||"—")+'–'+(g.end||"—")+' ('+esc(g.strand||"") +') · Cut site: '+(g.cut_site||"—")+
+        ' · GC: '+fmt(g.gc_content,1)+'% · Off-targets shown: '+(g.off_targets||[]).length+
+        ' · Hairpin ΔG: '+fmt(ss.hairpin_dg,2)+' · Tm: '+fmt(ss.tm_nn,1)+'°C<br>'+esc(varTxt)+
+        (ss.poly_t&&ss.poly_t.has_poly_t?' · <strong style="color:#DC2626">Poly-T run (Pol III termination risk)</strong>':'')+'</div>'+
+        '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:700">Score breakdown &amp; evidence</summary>'+
+        '<table class="score-table">'+
+        '<tr><th>Score</th><th>Value</th><th>Source</th></tr>'+
+        '<tr><td>Doench 2014 (on-target)</td><td>'+fmt(sc.doench_2014,1)+'</td><td>Doench et al. 2014</td></tr>'+
+        '<tr><td>Doench 2016 Rule Set 2</td><td>'+fmt(sc.doench_2016,3)+'</td><td>Doench et al. 2016</td></tr>'+
+        '<tr><td>Moreno-Mateos 2015</td><td>'+fmt(sc.moreno_mateos_2015,3)+'</td><td>Moreno-Mateos et al. 2015 (zebrafish/C. elegans-trained)</td></tr>'+
+        '<tr><td>Azimuth 2.0</td><td>'+(sc.azimuth_2_0==null?"pending weights":fmt(sc.azimuth_2_0,3))+'</td><td>Chuai et al. 2018</td></tr>'+
+        '<tr><td>Hsu 2013 / MIT specificity</td><td>'+fmt(sc.hsu_2013,3)+' / '+fmt(sc.mit_score,1)+'</td><td>Hsu et al. 2013</td></tr>'+
+        '<tr><td>CFD off-target</td><td>'+fmt(sc.cfd_score,3)+'</td><td>Doench et al. 2016 (CFD)</td></tr>'+
+        '<tr><td>Structure score</td><td>'+fmt(sc.structure_score,3)+'</td><td>Hairpin ΔG + poly-T + homopolymers</td></tr></table>'+
+        (ots?'<p style="font-size:13px;font-weight:700;margin-top:10px">Top off-targets (up to 4 mismatches, '+(esc((g.off_target_search||{}).search_mode||"provided sequence"))+')</p><ul class="ot-list">'+ots+'</ul>':'<p class="ot-list">No off-targets found within the searched space (≤ selected mismatches).</p>')+
+        (g.oligos&&g.oligos.forward_oligo?'<div class="oligo-box">Forward oligo: '+esc(g.oligos.forward_oligo)+'<br>Reverse oligo: '+esc(g.oligos.reverse_oligo)+'<br><span style="color:#64748B">Vector: '+esc(g.oligos.vector||"px330")+' · cloning enzyme: '+esc(g.oligos.cloning_enzyme||"BbsI")+'</span></div>':'')+
+        '</details>'+
+        '<div class="guide-actions"><a class="gchip" href="/primer">→ Verification primers</a><a class="gchip" href="/cloning-simulator">→ Cloning Sim</a><a class="gchip" href="/tm-calculator">→ Tm Calculator</a>'+
+        '<button type="button" class="gchip" data-copy="'+esc(g.spacer)+'">Copy spacer</button></div>'+
+        '<div class="feedback-row"><span>Ran this guide? (saved locally — closed-loop learning in Phase 4)</span>'+
+        '<button type="button" class="gchip" data-fb="worked" data-gid="'+esc(g.id)+'">Worked</button>'+
+        '<button type="button" class="gchip" data-fb="partial" data-gid="'+esc(g.id)+'">Partial</button>'+
+        '<button type="button" class="gchip" data-fb="failed" data-gid="'+esc(g.id)+'">Failed</button></div></article>';
+    });
+    $("crispr-cards").innerHTML = html || '<p style="color:#475569;font-size:14px;margin-top:14px">No guides match the current filters. Widen the GC range or clear filters.</p>';
+    document.querySelectorAll("[data-copy]").forEach(function(b){ b.addEventListener("click", function(){ if(navigator.clipboard) navigator.clipboard.writeText(b.getAttribute("data-copy")); b.textContent="Copied"; }); });
+    document.querySelectorAll("[data-fb]").forEach(function(b){ b.addEventListener("click", function(){
+      var fb = JSON.parse(localStorage.getItem("vl_crispr_feedback")||"{}");
+      fb[b.getAttribute("data-gid")] = {outcome:b.getAttribute("data-fb"), at:new Date().toISOString()};
+      localStorage.setItem("vl_crispr_feedback", JSON.stringify(fb)); b.textContent = "Saved — thank you";
+    });});
+  }
+
+  function saveRecent(enzyme, n){
+    var rec = JSON.parse(localStorage.getItem("vl_crispr_recent")||"[]");
+    rec.unshift({enzyme:enzyme, guides:n, at:new Date().toISOString().slice(0,10)});
+    localStorage.setItem("vl_crispr_recent", JSON.stringify(rec.slice(0,5)));
+    $("crispr-recent").innerHTML = "<p style='font-size:13px;color:#64748B'>Recent designs (this browser): "+rec.slice(0,5).map(function(r){return esc(r.enzyme)+" · "+r.guides+" guides · "+esc(r.at);}).join(" &nbsp;|&nbsp; ")+"</p>";
+  }
+
+  function download(name, text, type){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type:type||"text/plain"}));
+    a.download = name; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);}, 500);
+  }
+
+  $("crispr-run").addEventListener("click", function(){
+    hideMsgs();
+    var mode = document.querySelector('input[name="crispr-input-mode"]:checked').value;
+    var enzyme = $("crispr-enzyme").value, genome = $("crispr-genome").value;
+    var payload = { enzyme:enzyme, genome:genome, vector:$("crispr-vector").value,
+      max_mismatches:parseInt($("crispr-mm").value,10), top_n:50 };
+    var rawSeq = "";
+    if (mode === "sequence"){ rawSeq = $("crispr-seq").value; payload.sequence = rawSeq; }
+    else if (mode === "gene"){ payload.gene = $("crispr-gene").value.trim(); rawSeq = $("crispr-seq").value; }
+    else { payload.coordinates = $("crispr-coords").value.trim(); rawSeq = $("crispr-seq").value; }
+    var btn = $("crispr-run"); btn.disabled = true; btn.textContent = "Designing…";
+    fetch("/api/crispr/design", {method:"POST", headers:{"Content-Type":"application/json"},
+      credentials:"include", body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
+      .then(function(res){
+        btn.disabled = false; btn.textContent = "Design guides";
+        if (!res.ok){
+          if (mode === "sequence" && rawSeq){
+            state.guides = localDesign(cleanSeq(rawSeq), enzyme); state.seqLen = cleanSeq(rawSeq).length;
+            state.preview = true; state.enzyme = enzyme;
+            var w = $("crispr-warn"); w.style.display="block";
+            w.textContent = "Server design unavailable (" + (res.j.error||res.status) + "). Showing local preview scoring (PAM + GC only) — reconnect for full published-model scores.";
+            render(); saveRecent(enzyme, state.guides.length);
+          } else { showError(res.j.error || "Design failed. Paste a sequence to use preview mode."); }
+          return;
+        }
+        state.guides = res.j.guides||[]; state.seqLen = res.j.input_length_bp||0; state.preview=false; state.enzyme=enzyme;
+        render(); saveRecent(enzyme, state.guides.length);
+      })
+      .catch(function(){
+        btn.disabled = false; btn.textContent = "Design guides";
+        if (mode === "sequence" && rawSeq){
+          state.guides = localDesign(cleanSeq(rawSeq), enzyme); state.seqLen = cleanSeq(rawSeq).length;
+          state.preview = true; state.enzyme = enzyme;
+          var w2 = $("crispr-warn"); w2.style.display="block";
+          w2.textContent = "Server unreachable. Showing local preview scoring (PAM + GC only) — full scores need the backend.";
+          render(); saveRecent(enzyme, state.guides.length);
+        } else { showError("Could not reach the design server. Paste a sequence for local preview, or try again."); }
+      });
+  });
+
+  ["crispr-sort","crispr-gcmin","crispr-gcmax","crispr-otmax","crispr-exon-only","crispr-variant-free"].forEach(function(id){
+    $(id).addEventListener("change", render);
+  });
+
+  $("crispr-export-fasta").addEventListener("click", function(){
+    var lines = [];
+    filteredGuides().forEach(function(g){
+      lines.push(">"+g.id+" spacer enzyme="+g.enzyme+" gc="+g.gc_content);
+      lines.push(g.spacer);
+      if (g.oligos && g.oligos.forward_oligo){ lines.push(">"+g.id+" forward_oligo"); lines.push(g.oligos.forward_oligo); lines.push(">"+g.id+" reverse_oligo"); lines.push(g.oligos.reverse_oligo); }
+    });
+    download("crispr-guides.fasta", lines.join("\n")+"\n");
+  });
+  $("crispr-export-csv").addEventListener("click", function(){
+    var rows = [["guide_id","spacer","pam","enzyme","strand","start","end","cut_site","gc_content","ai_score","doench_2016","cfd_score","forward_oligo","reverse_oligo"]];
+    filteredGuides().forEach(function(g){ var sc=g.scores||{};
+      rows.push([g.id,g.spacer,g.pam||"",g.enzyme,g.strand,g.start,g.end,g.cut_site||"",g.gc_content, aiOf(g)||"", sc.doench_2016||"", sc.cfd_score||"", (g.oligos||{}).forward_oligo||"", (g.oligos||{}).reverse_oligo||""]); });
+    download("crispr-guides.csv", rows.map(function(r){return r.join(",");}).join("\n")+"\n", "text/csv");
+  });
+  $("crispr-export-pdf").addEventListener("click", function(){
+    var w = window.open("", "_blank");
+    var rows = filteredGuides().map(function(g){ var sc=g.scores||{};
+      return "<tr><td>"+esc(g.spacer)+"</td><td>"+esc(g.pam||"")+"</td><td>"+(aiOf(g)==null?"—":aiOf(g).toFixed(2))+"</td><td>"+fmt(sc.doench_2016,3)+"</td><td>"+fmt(sc.cfd_score,3)+"</td><td>"+esc((g.oligos||{}).forward_oligo||"")+"</td></tr>"; }).join("");
+    w.document.write("<html><head><title>CRISPR Guide Report</title><style>body{font-family:sans-serif}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;font-size:12px}</style></head><body><h1>VigyanLLM CRISPR Guide Report</h1><p>Research use only. Scores are computational predictions.</p><table><tr><th>Spacer</th><th>PAM</th><th>AI</th><th>Doench2016</th><th>CFD</th><th>Forward oligo</th></tr>"+rows+"</table></body></html>");
+    w.document.close(); w.focus(); w.print();
+  });
+})();
+</script>
+
+
+<!-- vl-tool-funnel-footer -->
+<aside class="vl-tool-funnel vl-tool-funnel-footer" aria-label="Tool shortcuts" style="margin:24px auto;max-width:900px;padding:0 24px;font-size:13px"><a href="/ai-crispr-analysis">AI CRISPR Analysis</a> &#183; <a href="/crispr-analysis">CRISPR Analysis</a>
+</aside>
+<!-- /vl-tool-funnel-footer --></body>
+</html>

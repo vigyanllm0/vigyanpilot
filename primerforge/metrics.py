@@ -5,6 +5,8 @@ and active-connection gauges. Uses the prometheus_client library
 if available, otherwise falls back to a stub that returns empty metrics.
 """
 
+import hmac
+import os
 import time
 from functools import wraps
 
@@ -36,11 +38,36 @@ else:
     ACTIVE_CONNECTIONS = None
 
 
+def _metrics_authorized() -> bool:
+    """Allow admin sessions or a METRICS_TOKEN bearer/header token."""
+    from flask import request
+
+    token = (os.environ.get("METRICS_TOKEN") or "").strip()
+    if token:
+        supplied = (request.headers.get("X-Metrics-Token") or "").strip()
+        auth = request.headers.get("Authorization") or ""
+        bearer = auth[7:].strip() if auth.startswith("Bearer ") else ""
+        if (supplied and hmac.compare_digest(supplied, token)) or (
+                bearer and hmac.compare_digest(bearer, token)):
+            return True
+    try:
+        if os.environ.get("DATABASE_URL"):
+            from .pg_auth import get_current_user
+        else:
+            from .auth import get_current_user
+        user = get_current_user()
+        return bool(user and user.get("role") == "admin")
+    except Exception:
+        return False
+
+
 def init_metrics(app):
-    """Register the /metrics endpoint on a Flask app."""
+    """Register the /metrics endpoint on a Flask app (authenticated)."""
 
     @app.route("/metrics", methods=["GET"])
     def metrics_view():
+        if not _metrics_authorized():
+            return "# forbidden\n", 403, {"Content-Type": "text/plain"}
         if not PROMETHEUS_AVAILABLE:
             return "# prometheus_client not installed\n", 200, {"Content-Type": "text/plain"}
         return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}

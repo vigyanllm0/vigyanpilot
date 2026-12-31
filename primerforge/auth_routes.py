@@ -16,6 +16,13 @@ import time
 import bcrypt
 from flask import Blueprint, g, jsonify, request
 
+from .admin_subscription import (
+    effective_plan_from_fields,
+    lock_state,
+    parse_subscription_update,
+    plan_limits_for,
+    subscription_meta,
+)
 from .auth import (
     ADMIN_EMAIL,
     FREE_RUNS,
@@ -23,6 +30,7 @@ from .auth import (
     check_usage,
     create_token,
     get_db,
+    get_user_plan,
     log_action,
     optional_auth,
     require_admin,
@@ -94,7 +102,7 @@ def register():
     )
     db.commit()
 
-    token = create_token(email, "user")
+    token = create_token(email, "user", pw_hash)
     log_action(email, "register", f"New account created{' (academic)' if is_acad else ''}")
 
     resp = jsonify({
@@ -118,38 +126,58 @@ LOCKOUT_THRESHOLDS = [
 ]
 
 
-def _apply_login_lockout(db, email):
-    """Check and apply progressive lockout on failed login."""
+def _check_login_lock(db, email):
+    """Return a lock error only while the lock window is active.
+
+    An elapsed lock clears the failed-attempt counter so the next attempt gets
+    a fresh window. Previously the counter was incremented before the password
+    check and stayed >= 3 after expiry, so every later attempt — even with the
+    correct password — re-locked the account forever.
+    """
     row = db.execute(
         "SELECT locked_until, failed_attempts FROM users WHERE email=?",
         (email,)
     ).fetchone()
     if not row:
         return None
-
     locked_until = row["locked_until"] or 0
     now = time.time()
-
     if locked_until > now:
-        remaining = int(locked_until - now)
+        remaining = max(1, int(locked_until - now))
         return {"error": f"Account temporarily locked. Try again in {remaining} seconds."}
+    if locked_until and locked_until <= now:
+        db.execute(
+            "UPDATE users SET failed_attempts=0, locked_until=0 WHERE email=?",
+            (email,)
+        )
+        db.commit()
+    return None
 
-    failed = (row["failed_attempts"] or 0) + 1
+
+def _register_failed_login(db, email):
+    """Record one wrong-password attempt and apply progressive lockout.
+
+    Called only after bcrypt verification actually fails — a successful login
+    is never counted or blocked by the threshold check.
+    """
+    row = db.execute(
+        "SELECT failed_attempts FROM users WHERE email=?",
+        (email,)
+    ).fetchone()
+    failed = ((row["failed_attempts"] if row else 0) or 0) + 1
+    now = time.time()
     lockout_seconds = 0
     for t in reversed(LOCKOUT_THRESHOLDS):
         if failed >= t["attempts"]:
             lockout_seconds = t["lockout_seconds"]
             break
-
     if lockout_seconds > 0:
-        locked_until = now + lockout_seconds
         db.execute(
             "UPDATE users SET failed_attempts=?, locked_until=? WHERE email=?",
-            (failed, locked_until, email)
+            (failed, now + lockout_seconds, email)
         )
         db.commit()
         return {"error": f"Account temporarily locked. Try again in {lockout_seconds} seconds."}
-
     db.execute(
         "UPDATE users SET failed_attempts=? WHERE email=?",
         (failed, email)
@@ -181,17 +209,22 @@ def login():
     if not row:
         return jsonify({"error": "Invalid email or password."}), 401
 
-    lock_result = _apply_login_lockout(db, email)
+    lock_result = _check_login_lock(db, email)
     if lock_result:
         return jsonify(lock_result), 429
 
     if not bcrypt.checkpw(password.encode(), row['password_hash'].encode()):
+        fail_result = _register_failed_login(db, email)
+        if fail_result:
+            return jsonify(fail_result), 429
         return jsonify({"error": "Invalid email or password."}), 401
 
     _clear_lockout(db, email)
+    db.execute("UPDATE users SET last_login=? WHERE email=?", (time.time(), email))
+    db.commit()
 
     role = row['role']
-    token = create_token(email, role)
+    token = create_token(email, role, row['password_hash'])
     log_action(email, "login", f"Role: {role}")
 
     usage = check_usage(email)
@@ -260,13 +293,17 @@ def check_usage_route():
 
 
 @auth_bp.route('/api/auth/logout', methods=['POST'])
-@require_auth
 def logout():
-    """Revoke the current token."""
+    """Revoke the current token (header or HttpOnly cookie) and clear cookies."""
+    token = ""
     auth = request.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
+        token = auth[7:]
+    if not token:
+        token = request.cookies.get("pf_token", "")
+    if token:
         from primerforge.auth import revoke_token
-        revoke_token(auth[7:])
+        revoke_token(token)
     resp = jsonify({"message": "Logged out successfully."})
     resp.set_cookie('pf_token', '', httponly=True, secure=True, samesite='Lax', max_age=0, path='/')
     return resp, 200
@@ -293,7 +330,8 @@ def google_auth():
             if not ginfo.get('email'):
                 return jsonify({"error": "Could not retrieve email from Google credential."}), 400
         except Exception as e:
-            return jsonify({"error": f"Google verification failed: {e!s}"}), 500
+            logger.error("Google token verification failed: %s", e)
+            return jsonify({"error": "Google sign-in could not be verified. Please try again."}), 500
     elif access_token and isinstance(access_token, str):
         try:
             r = http_requests.get(
@@ -305,9 +343,14 @@ def google_auth():
                 return jsonify({"error": "Invalid Google token."}), 401
             ginfo = r.json()
         except Exception as e:
-            return jsonify({"error": f"Google verification failed: {e!s}"}), 500
+            logger.error("Google token verification failed: %s", e)
+            return jsonify({"error": "Google sign-in could not be verified. Please try again."}), 500
     else:
         return jsonify({"error": "Google credential or access token is required."}), 400
+
+    ev = ginfo.get('email_verified', ginfo.get('verified_email'))
+    if str(ev).strip().lower() not in ('true', '1'):
+        return jsonify({"error": "Google account email is not verified."}), 403
 
     email = ginfo.get('email', '').strip().lower()
     name = ginfo.get('name', '')
@@ -321,7 +364,11 @@ def google_auth():
 
     if row:
         # Existing user — login (silent auto-link, seamless)
+        if row['locked_until'] and row['locked_until'] > time.time():
+            # Respect admin suspension/lockout; Google login must not bypass it.
+            return jsonify({"error": "Account temporarily locked. Contact support."}), 403
         role = row['role']
+        pw_hash = row['password_hash']
         db.execute("UPDATE users SET last_login=?, auth_provider='google', google_id=? WHERE email=?",
                    (time.time(), google_id, email))
         db.commit()
@@ -338,7 +385,7 @@ def google_auth():
         )
         db.commit()
 
-    token = create_token(email, role)
+    token = create_token(email, role, pw_hash)
     log_action(email, "google_login", f"Name: {name}")
     usage = check_usage(email)
 
@@ -363,26 +410,159 @@ def google_auth():
 @auth_bp.route('/api/admin/users', methods=['GET'])
 @require_admin
 def admin_users():
+    """Admin: list users with plan, expiry, temporary-lock and token info."""
     db = get_db()
+    now = time.time()
     try:
         rows = db.execute(
             """SELECT u.id, u.email, u.name, u.role, u.run_count, u.paid_runs,
-                      u.created_at, u.last_login, u.plan, u.plan_activated_at,
-                      u.promo_code_used, u.is_academic,
+                      u.dock_run_count, u.dock_paid_runs,
+                      u.created_at, u.last_login, u.plan, u.billing_cycle,
+                      u.plan_activated_at, u.plan_expires_at, u.trial_ends_at,
+                      u.pro_expires_at, u.promo_code_used, u.is_academic,
+                      u.academic_discount, u.locked_until, u.failed_attempts,
                       COALESCE(tb.balance, 0) AS balance,
                       COALESCE(tb.total_purchased, 0) AS total_purchased,
-                      COALESCE(tb.total_consumed, 0) AS total_consumed
+                      COALESCE(tb.total_consumed, 0) AS total_consumed,
+                      COALESCE(tb.lifetime_revenue_inr, 0) AS lifetime_revenue_inr,
+                      COALESCE(tb.lifetime_cogs_inr, 0) AS lifetime_cogs_inr
                FROM users u
                LEFT JOIN token_balances tb ON tb.user_id = u.id
                ORDER BY u.created_at DESC"""
         ).fetchall()
     except Exception:
         rows = db.execute(
-            "SELECT id, email, name, role, run_count, paid_runs, created_at, last_login "
-            "FROM users ORDER BY created_at DESC"
+            """SELECT id, email, name, role, run_count, paid_runs,
+                      dock_run_count, dock_paid_runs, created_at, last_login,
+                      plan, billing_cycle, plan_activated_at, plan_expires_at,
+                      trial_ends_at, pro_expires_at, promo_code_used,
+                      is_academic, academic_discount, locked_until, failed_attempts
+               FROM users ORDER BY created_at DESC"""
         ).fetchall()
-    users = [dict(r) for r in rows]
+    users = []
+    for r in rows:
+        u = dict(r)
+        u.setdefault("full_name", u.get("name") or "")
+        u.setdefault("status", "active")
+        failed = u.get("failed_attempts", u.get("failed_login_count", 0))
+        u["failed_login_count"] = int(failed or 0)
+        u.update(lock_state(u.get("locked_until"), failed, "active", now))
+        if "balance" not in u:
+            u["balance"] = int(u.get("paid_runs") or 0)
+            u["total_purchased"] = int(u.get("paid_runs") or 0)
+            u["total_consumed"] = int(u.get("run_count") or 0)
+            u.setdefault("lifetime_revenue_inr", 0)
+            u.setdefault("lifetime_cogs_inr", 0)
+        eff_plan, expired = effective_plan_from_fields(
+            u.get("plan"), u.get("plan_expires_at"),
+            u.get("trial_ends_at"), u.get("pro_expires_at"), now,
+        )
+        u["effective_plan"] = eff_plan
+        u["plan_expired"] = expired
+        users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route('/api/admin/subscription/plans', methods=['GET'])
+@require_admin
+def admin_subscription_plans():
+    """Admin: plan metadata/limits/features for the subscription editor."""
+    return jsonify(subscription_meta()), 200
+
+
+@auth_bp.route('/api/admin/users/<int:user_id>/unlock', methods=['POST'])
+@require_admin
+def admin_unlock_user(user_id):
+    """Admin: clear a temporary login lock (failed attempts + locked_until)."""
+    db = get_db()
+    row = db.execute(
+        "SELECT id, email, role, locked_until, failed_attempts FROM users WHERE id=?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return jsonify({"error": "User not found"}), 404
+    db.execute(
+        "UPDATE users SET locked_until=0, failed_attempts=0 WHERE id=?",
+        (user_id,),
+    )
+    db.commit()
+    log_action(row["email"], "admin_unlock_user",
+               f"Temporary login lock cleared by {g.user['email']}")
+    state = lock_state(0, 0, "active")
+    return jsonify({
+        "success": True,
+        "message": f"Temporary login lock removed for {row['email']}. They can sign in immediately.",
+        "user_id": user_id,
+        "email": row["email"],
+        **state,
+    }), 200
+
+
+@auth_bp.route('/api/admin/users/<int:user_id>/subscription', methods=['POST'])
+@require_admin
+def admin_update_user_subscription(user_id):
+    """Admin: manually set a user's subscription plan and expiry.
+
+    Updates the user's plan fields immediately so the plan badge, daily limits,
+    feature gates, trial entitlement and exports reflect the change on the
+    user's next request (auto-sync).
+    """
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    row = db.execute(
+        """SELECT id, email, role, plan, billing_cycle, plan_activated_at,
+                  plan_expires_at, trial_ends_at, pro_expires_at
+           FROM users WHERE id=?""",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return jsonify({"error": "User not found"}), 404
+    existing = dict(row)
+    try:
+        sub = parse_subscription_update(data, existing)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    db.execute(
+        """UPDATE users SET plan=?, billing_cycle=?, plan_activated_at=?,
+               plan_expires_at=?, trial_ends_at=?, pro_expires_at=?
+           WHERE id=?""",
+        (sub["plan"], sub["billing_cycle"], sub["plan_activated_at"],
+         sub["plan_expires_at"], sub["trial_ends_at"], sub["pro_expires_at"],
+         user_id),
+    )
+    db.commit()
+
+    effective = get_user_plan(row["email"])
+    limits = plan_limits_for(effective, sub["billing_cycle"])
+    log_action(
+        row["email"], "admin_subscription_update",
+        f"plan={sub['plan']} billing={sub['billing_cycle']} "
+        f"expires_at={int(sub['plan_expires_at'])} by {g.user['email']}",
+    )
+    return jsonify({
+        "success": True,
+        "message": (
+            f"{row['email']} updated to {sub['plan'].title()} "
+            f"({sub['billing_cycle']})"
+            + (" — no expiry" if not sub["plan_expires_at"] else
+               f" — expires {time.strftime('%Y-%m-%d', time.gmtime(sub['plan_expires_at']))}")
+            + ". Changes are active immediately."
+        ),
+        "user_id": user_id,
+        "email": row["email"],
+        "subscription": {
+            "plan": sub["plan"],
+            "billing_cycle": sub["billing_cycle"],
+            "plan_activated_at": sub["plan_activated_at"],
+            "plan_expires_at": sub["plan_expires_at"],
+            "expires_at": sub["expires_at"],
+            "trial_ends_at": sub["trial_ends_at"],
+            "pro_expires_at": sub["pro_expires_at"],
+            "effective_plan": effective,
+        },
+        "limits": limits,
+    }), 200
 
 
 @auth_bp.route('/api/admin/logs', methods=['GET'])
@@ -403,6 +583,40 @@ def admin_payments():
     payments = [dict(r) for r in rows]
     total_revenue = sum(p['amount'] for p in payments if p['status'] == 'verified')
     return jsonify({"payments": payments, "total": len(payments), "total_revenue": total_revenue}), 200
+
+
+@auth_bp.route('/api/admin/subscriptions', methods=['GET'])
+@require_admin
+def admin_subscriptions():
+    """Admin: all subscriptions with autopay/cycle state (SQLite)."""
+    db = get_db()
+    try:
+        rows = db.execute(
+            """SELECT s.*, u.email, u.plan AS user_plan,
+                      u.plan_expires_at AS user_plan_expires_at,
+                      u.trial_ends_at AS user_trial_ends_at
+               FROM subscriptions s LEFT JOIN users u ON u.email = s.user_email
+               ORDER BY s.id DESC"""
+        ).fetchall()
+    except Exception:
+        rows = []
+    subs = []
+    active = autopay_active = 0
+    for r in rows:
+        d = dict(r)
+        d["is_active"] = bool(d.get("is_active"))
+        d["auto_renew"] = bool(d.get("auto_renew"))
+        if d["is_active"]:
+            active += 1
+        if d["auto_renew"] and d.get("autopay_status") in ("active", "authenticated", None):
+            autopay_active += 1
+        subs.append(d)
+    return jsonify({
+        "subscriptions": subs,
+        "total": len(subs),
+        "active": active,
+        "autopay_active": autopay_active,
+    }), 200
 
 
 @auth_bp.route('/api/admin/stats', methods=['GET'])

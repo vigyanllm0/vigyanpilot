@@ -202,6 +202,7 @@ jobs:
             # (e.g. "DATABASE_URL=postgresql://..." instead of "postgresql://...")
             sed -i 's/^DATABASE_URL=DATABASE_URL=/DATABASE_URL=/' .env
             printf '%s\n' "FORCE_HTTPS=false" >> .env
+            printf '%s\n' "CORS_ORIGINS=https://vigyanllm.in,https://www.vigyanllm.in" >> .env
             printf '%s\n' "RAZORPAY_KEY_ID=${{ secrets.RAZORPAY_KEY_ID }}" >> .env
             printf '%s\n' "RAZORPAY_KEY_SECRET=${{ secrets.RAZORPAY_KEY_SECRET }}" >> .env
             printf '%s\n' "RAZORPAY_WEBHOOK_SECRET=${{ secrets.RAZORPAY_WEBHOOK_SECRET }}" >> .env

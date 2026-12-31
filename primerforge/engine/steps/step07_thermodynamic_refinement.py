@@ -32,12 +32,12 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     if not candidate_pairs:
         return {"refined_pairs": [], "refinement_note": "No candidates to refine"}
 
-    buffer_data = input_data.get("buffer", {})
+    buffer_data = input_data.get("buffer") or input_data.get("buffer_conditions") or {}
     buffer = BufferConditions(
-        monovalent_mm=buffer_data.get("monovalent_mm", 50.0),
-        divalent_mm=buffer_data.get("divalent_mm", 1.5),
-        dntp_mm=buffer_data.get("dntp_mm", 0.2),
-        oligo_conc_nm=buffer_data.get("oligo_conc_nm", 250.0),
+        monovalent_mm=float(buffer_data.get("monovalent_mm", 50.0)),
+        divalent_mm=float(buffer_data.get("divalent_mm", 1.5)),
+        dntp_mm=float(buffer_data.get("dntp_mm", 0.2)),
+        oligo_conc_nm=float(buffer_data.get("oligo_conc_nm", 250.0)),
     )
 
     refined_pairs = []
@@ -98,22 +98,31 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
             refined["reverse"] = rev_dict
             refined["forward"]["sequence"] = fwd_seq
             refined["reverse"]["sequence"] = rev_seq
-            refined["forward"]["tm_nn"] = fwd_thermo.tm
+            # Authoritative buffer-corrected nearest-neighbor Tm (SantaLucia 1998
+            # with monovalent salt + sodium-equivalent Mg/dNTP correction).
+            refined["forward"]["tm_primer3"] = fwd_dict.get("tm")
+            refined["reverse"]["tm_primer3"] = rev_dict.get("tm")
+            refined["forward"]["tm_nn"] = fwd_thermo.tm_mg_adjusted
             refined["forward"]["tm_salt_adjusted"] = fwd_thermo.tm_salt_adjusted
-            refined["forward"]["tm_mg_adjusted"] = fwd_thermo.tm_mg_adjusted if hasattr(fwd_thermo, 'tm_mg_adjusted') else fwd_thermo.tm_salt_adjusted
+            refined["forward"]["tm_mg_adjusted"] = fwd_thermo.tm_mg_adjusted
+            refined["forward"]["tm"] = fwd_thermo.tm_mg_adjusted
             refined["forward"]["delta_h"] = fwd_thermo.delta_h
             refined["forward"]["delta_s"] = fwd_thermo.delta_s
             refined["forward"]["delta_g_37"] = fwd_thermo.delta_g_37
-
-            refined["reverse"]["sequence"] = rev_seq
-            refined["reverse"]["tm_nn"] = rev_thermo.tm
+            refined["forward"]["gc"] = fwd_thermo.gc_percent
+            refined["reverse"]["tm_primer3"] = rev_dict.get("tm")
+            refined["reverse"]["tm_nn"] = rev_thermo.tm_mg_adjusted
             refined["reverse"]["tm_salt_adjusted"] = rev_thermo.tm_salt_adjusted
-            refined["reverse"]["tm_mg_adjusted"] = rev_thermo.tm_mg_adjusted if hasattr(rev_thermo, 'tm_mg_adjusted') else rev_thermo.tm_salt_adjusted
+            refined["reverse"]["tm_mg_adjusted"] = rev_thermo.tm_mg_adjusted
+            refined["reverse"]["tm"] = rev_thermo.tm_mg_adjusted
             refined["reverse"]["delta_h"] = rev_thermo.delta_h
             refined["reverse"]["delta_s"] = rev_thermo.delta_s
             refined["reverse"]["delta_g_37"] = rev_thermo.delta_g_37
-
-            refined["delta_tm_nn"] = round(abs(fwd_thermo.tm - rev_thermo.tm), 2)
+            refined["reverse"]["gc"] = rev_thermo.gc_percent
+            refined["forward_tm"] = fwd_thermo.tm_mg_adjusted
+            refined["reverse_tm"] = rev_thermo.tm_mg_adjusted
+            refined["delta_tm_nn"] = round(abs(fwd_thermo.tm_mg_adjusted - rev_thermo.tm_mg_adjusted), 2)
+            refined["delta_tm"] = refined["delta_tm_nn"]
             refined["thermo_pass"] = refined["delta_tm_nn"] <= 1.5
 
             refined_pairs.append(refined)

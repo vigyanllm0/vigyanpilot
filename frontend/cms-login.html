@@ -2,6 +2,9 @@
 <html lang="en-IN">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'">
+<link rel="preload" href="/assets/fonts/montserrat-normal-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>CMS Login — VigyanLLM</title>
@@ -17,9 +20,7 @@
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://vigyanllm.in/cms-login">
 <link rel="stylesheet" href="/cms-design.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts.css">
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
@@ -82,7 +83,7 @@ body.login-body {
   "name": "VigyanLLM",
   "applicationCategory": "BioinformaticsApplication",
   "operatingSystem": "Linux, Web",
-  "description": "Sovereign biomedical AI platform for primer design, BLAST, MSA, and genomic analysis with zero external API dependency.",
+  "description": "Sovereign biomedical AI platform for primer design, BLAST, MSA, and genomic analysis with no third-party LLM APIs in the pipeline.",
   "url": "https://vigyanllm.in",
   "author": {
     "@type": "Organization",
@@ -92,7 +93,7 @@ body.login-body {
   "offers": {
     "@type": "Offer",
     "price": "0",
-    "priceCurrency": "INR"
+    "priceCurrency": "USD"
   }
 }
 </script>
@@ -131,7 +132,7 @@ body.login-body {
     <input type="password" id="password" class="form-input" placeholder="Enter password" autocomplete="current-password" aria-required="true">
   </div>
   <div class="form-group">
-    <label class="tc-checkbox"><input type="checkbox" id="auth-tc"> I agree to the <a href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></label>
+    <label class="tc-checkbox"><input type="checkbox" id="auth-tc" aria-label="I agree to the Terms of Service and Privacy Policy"> I agree to the <a href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></label>
   </div>
   <button type="button" class="btn btn-primary" id="loginBtn" onclick="handleLogin()">Sign in</button>
   <div class="error" id="error" role="alert" aria-live="polite"></div>

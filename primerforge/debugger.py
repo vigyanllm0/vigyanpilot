@@ -213,7 +213,11 @@ def init_debugger(app):
     # Local tests can run without the PostgreSQL auth stack installed. Keep the
     # request/error monitor active and skip only admin-only routes in that case.
     try:
-        from .pg_auth import require_admin
+        import os as _os
+        if _os.environ.get("DATABASE_URL"):
+            from .pg_auth import require_admin
+        else:
+            from .auth import require_admin
     except Exception as exc:
         logger.warning("Debug admin endpoints disabled: %s", exc)
         logger.info("Debug monitor initialized (slow_threshold=%sms)", SLOW_REQUEST_THRESHOLD_MS)

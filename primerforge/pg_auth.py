@@ -62,6 +62,54 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256((_TOKEN_SECRET + token).encode()).hexdigest()
 
 
+def _pw_fingerprint(password_hash: str) -> str:
+    """Short fingerprint of the stored password hash.
+
+    Embedded in new access/refresh tokens so password changes and resets
+    invalidate every outstanding session immediately (all workers) without a
+    schema change. Tokens minted before this claim existed still verify only
+    if they carry no fingerprint (legacy compatibility); real logins include it.
+    """
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:24]
+
+
+def _verified_payload(token: str) -> dict | None:
+    """Verify signature + expiry only (no blacklist / DB lookup)."""
+    if not token or not isinstance(token, str):
+        return None
+    try:
+        parts = token.split(".")
+        if len(parts) != 2:
+            return None
+        payload_b64, sig = parts
+        if not payload_b64 or not sig:
+            return None
+        payload = base64.urlsafe_b64decode(payload_b64 + "==").decode()
+        expected_sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        data = json.loads(payload)
+        if data.get("exp", 0) < time.time():
+            return None
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _is_blacklisted(token: str) -> bool:
+    """In-memory fast path + persisted DB blacklist check."""
+    if token in _TOKEN_BLACKLIST:
+        return True
+    blacklisted = fetch_one(
+        "SELECT 1 FROM token_blacklist WHERE token_hash = %s AND expires_at > NOW()",
+        (_hash_token(token),)
+    )
+    if blacklisted:
+        _TOKEN_BLACKLIST.add(token)
+        return True
+    return False
+
+
 # Token format: URL-safe base64, exactly 64 chars from secrets.token_urlsafe(48)
 _TOKEN_FORMAT_RE = re.compile(r'^[A-Za-z0-9_-]{64}$')
 
@@ -105,7 +153,7 @@ MAX_SESSIONS = int(os.environ.get("MAX_SESSIONS", "5"))
 
 # ── Token Management (Full 256-bit HMAC) ─────────────────────────────────
 
-def create_token(email: str, role: str, user_id: int) -> str:
+def create_token(email: str, role: str, user_id: int, password_hash: str = "") -> str:
     """
     Create a signed access token with full 256-bit HMAC-SHA256 signature.
 
@@ -118,17 +166,22 @@ def create_token(email: str, role: str, user_id: int) -> str:
         email:   User's email address (embedded in payload).
         role:    User role ('user' or 'admin').
         user_id: Database user ID (used for session-store keying).
+        password_hash: Optional bcrypt hash — embeds a fingerprint so password
+                       changes invalidate this token everywhere.
 
     Returns:
         Signed token string: base64url(payload) + "." + hex(HMAC-SHA256)
     """
-    payload = json.dumps({
+    payload_data = {
         "email": email,
         "role": role,
         "user_id": user_id,
         "iat": int(time.time()),
         "exp": int(time.time() + TOKEN_EXPIRY),
-    })
+    }
+    if password_hash:
+        payload_data["pwh"] = _pw_fingerprint(password_hash)
+    payload = json.dumps(payload_data)
     sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
     token = base64.urlsafe_b64encode(payload.encode()).decode() + "." + sig
 
@@ -151,37 +204,32 @@ def create_token(email: str, role: str, user_id: int) -> str:
     return token
 
 
-def create_refresh_token(user_id: int) -> str:
+def create_refresh_token(user_id: int, password_hash: str = "") -> str:
     """Create a long-lived refresh token stored as HTTP-only cookie."""
-    payload = json.dumps({
+    payload_data = {
         "user_id": user_id,
         "type": "refresh",
         "iat": int(time.time()),
         "exp": int(time.time() + REFRESH_TOKEN_EXPIRY),
-    })
+    }
+    if password_hash:
+        payload_data["pwh"] = _pw_fingerprint(password_hash)
+    payload = json.dumps(payload_data)
     sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
     return base64.urlsafe_b64encode(payload.encode()).decode() + "." + sig
 
 
 def verify_refresh_token(token: str) -> dict | None:
-    """Verify a refresh token. Returns {'user_id'} or None."""
+    """Verify a refresh token. Returns {'user_id','pwh'} or None."""
     if not token or not isinstance(token, str):
         return None
     try:
-        parts = token.split(".")
-        if len(parts) != 2:
+        data = _verified_payload(token)
+        if not data or data.get("type") != "refresh":
             return None
-        payload_b64, sig = parts
-        payload = base64.urlsafe_b64decode(payload_b64 + "==").decode()
-        expected_sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected_sig):
+        if _is_blacklisted(token):
             return None
-        data = json.loads(payload)
-        if data.get("type") != "refresh":
-            return None
-        if data.get("exp", 0) < time.time():
-            return None
-        return {"user_id": data["user_id"]}
+        return {"user_id": data["user_id"], "pwh": data.get("pwh")}
     except Exception:
         return None
 
@@ -192,10 +240,18 @@ def refresh_access_token(refresh_token: str) -> dict | None:
     if not data:
         return None
     user_id = data["user_id"]
-    user = fetch_one("SELECT id, email, role FROM users WHERE id = %s AND status = 'active'", (user_id,))
+    user = fetch_one(
+        "SELECT id, email, role, password_hash FROM users WHERE id = %s AND status = 'active'",
+        (user_id,),
+    )
     if not user:
         return None
-    token = create_token(user["email"], user["role"], user_id)
+    # Refresh tokens signed before the fingerprint claim existed are rejected:
+    # forces a fresh login once after deploy and prevents stale refresh tokens
+    # from surviving a password reset.
+    if not data.get("pwh") or data["pwh"] != _pw_fingerprint(user.get("password_hash") or ""):
+        return None
+    token = create_token(user["email"], user["role"], user_id, user.get("password_hash") or "")
     return {
         "token": token,
         "user": {"id": user["id"], "email": user["email"], "role": user["role"]},
@@ -217,43 +273,40 @@ def _token_not_expired(token: str) -> bool:
 def verify_token(token: str) -> dict:
     """Verify and decode a session token. Returns {'email','role','user_id'} or None.
 
-    Checks both in-memory blacklist and DB blacklist for server-restart safety.
+    Checks signature, expiry, in-memory + DB blacklist, then (for tokens that
+    carry a user_id) loads the live user row: deleted/suspended accounts are
+    rejected immediately, the current DB role is authoritative (so a demoted
+    admin loses admin access at once), and tokens with a password fingerprint
+    are rejected after any password change/reset.
     """
     if not token or not isinstance(token, str):
         return None
     try:
-        parts = token.split(".")
-        if len(parts) != 2:
+        data = _verified_payload(token)
+        if not data:
             return None
-        payload_b64, sig = parts
-        if not payload_b64 or not sig:
+        if _is_blacklisted(token):
             return None
-
-        payload = base64.urlsafe_b64decode(payload_b64 + "==").decode()
-        expected_sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
-
-        if not hmac.compare_digest(sig, expected_sig):
-            return None
-
-        data = json.loads(payload)
-        if data.get("exp", 0) < time.time():
-            return None
-
-        # Check in-memory blacklist (fast path)
-        if token in _TOKEN_BLACKLIST:
-            return None
-
-        # Check DB blacklist (server-restart safety)
-        token_hash = _hash_token(token)
-        blacklisted = fetch_one(
-            "SELECT 1 FROM token_blacklist WHERE token_hash = %s AND expires_at > NOW()",
-            (token_hash,)
-        )
-        if blacklisted:
-            _TOKEN_BLACKLIST.add(token)  # Cache in memory for future requests
-            return None
-
-        return {"email": data["email"], "role": data["role"], "user_id": data.get("user_id")}
+        user_id = data.get("user_id")
+        if user_id is not None:
+            user = fetch_one(
+                "SELECT id, email, role, status, password_hash FROM users WHERE id = %s",
+                (user_id,),
+            )
+            if not user:
+                return None
+            status = str(user.get("status") or "active").lower()
+            if status != "active":
+                return None
+            pwh = data.get("pwh")
+            if pwh and pwh != _pw_fingerprint(user.get("password_hash") or ""):
+                return None
+            return {
+                "email": user.get("email") or data["email"],
+                "role": user.get("role") or data["role"],
+                "user_id": user_id,
+            }
+        return {"email": data["email"], "role": data["role"], "user_id": user_id}
     except Exception:
         return None
 
@@ -263,8 +316,12 @@ def invalidate_token(token: str):
     Add token to the blacklist and remove from user's active session list.
 
     Called on logout and on password change. Persists to DB for server-restart safety.
+    Invalid/expired/garbage tokens are ignored (prevents unauthenticated
+    blacklist-row flooding by posting arbitrary strings to /api/auth/logout).
     All mutations are protected by _SESSION_LOCK to prevent concurrent modification race conditions.
     """
+    if not _verified_payload(token):
+        return
     with _SESSION_LOCK:
         _TOKEN_BLACKLIST.add(token)
         _persist_blacklist_token(token)
@@ -285,6 +342,15 @@ def invalidate_token(token: str):
         # Prune expired tokens from blacklist periodically
         if len(_TOKEN_BLACKLIST) > 10000:
             _prune_blacklist()
+
+
+def invalidate_user_sessions(user_id: int):
+    """Blacklist all known active access tokens for a user (password change/reset)."""
+    with _SESSION_LOCK:
+        sessions = _USER_SESSIONS.pop(user_id, [])
+        for tok in sessions:
+            _TOKEN_BLACKLIST.add(tok)
+            _persist_blacklist_token(tok)
 
 
 def _persist_blacklist_token(token: str):
@@ -734,7 +800,7 @@ def register_user(email: str, password: str, name: str = "", ip_address: str = "
 
     name = sanitize_string(name, max_length=256)
 
-    existing = fetch_one("SELECT id, status, role FROM users WHERE email = %s", (email,))
+    existing = fetch_one("SELECT id, status, role, password_hash FROM users WHERE email = %s", (email,))
     if existing:
         if existing["status"] == "pending":
             # Re-registration doubles as a verification resend — and, when no
@@ -748,7 +814,8 @@ def register_user(email: str, password: str, name: str = "", ip_address: str = "
             if resent:
                 return {"user": {"email": email}, "requires_verification": True, "email_sent": True}
             if _activate_unverifiable(existing["id"], email, "re-registration"):
-                token = create_token(email, existing["role"], existing["id"])
+                token = create_token(email, existing["role"], existing["id"],
+                                     existing.get("password_hash") or "")
                 return {"user": {"id": existing["id"], "email": email, "role": existing["role"]},
                         "token": token, "requires_verification": False, "email_sent": False,
                         "auto_verified": True}
@@ -796,7 +863,7 @@ def register_user(email: str, password: str, name: str = "", ip_address: str = "
         # log in). Activate directly — same rule Google sign-in applies — and
         # hand back a session so signup completes in one step.
         if _activate_unverifiable(user["id"], email, "registration"):
-            token = create_token(email, user["role"], user["id"])
+            token = create_token(email, user["role"], user["id"], password_hash)
             return {"user": {"id": user["id"], "email": user["email"], "role": user["role"]},
                     "token": token, "requires_verification": False, "email_sent": False,
                     "auto_verified": True}
@@ -854,8 +921,8 @@ def login_user(email: str, password: str, ip_address: str = "0.0.0.0", user_agen
                 _log_login(user["id"], ip_address, user_agent, "blocked", email)
                 return {"error": "Account temporarily locked. Try again later."}
 
-    # Check if account is suspended
-    if user.get("status") == "suspended":
+    # Check if account is suspended / deleted / otherwise not active
+    if (user.get("status") or "active").lower() != "active":
         _log_login(user["id"], ip_address, user_agent, "blocked", email)
         return {"error": "Account suspended. Contact support."}
 
@@ -870,7 +937,7 @@ def login_user(email: str, password: str, ip_address: str = "0.0.0.0", user_agen
     _log_login(user["id"], ip_address, user_agent, "success", email)
     execute("UPDATE users SET last_active_at = NOW() WHERE id = %s", (user["id"],))
 
-    token = create_token(user["email"], user["role"], user["id"])
+    token = create_token(user["email"], user["role"], user["id"], user["password_hash"])
     return {"token": token, "user": {"id": user["id"], "email": user["email"], "role": user["role"]}}
 
 
@@ -947,6 +1014,47 @@ def _reset_failed_login(user_id: int):
 
 
 # ── Usage & Token Balance ─────────────────────────────────────────────────
+
+def get_user_plan(email: str) -> str:
+    """Effective plan tier for a user (PostgreSQL).
+
+    Honours admin-set *plan_expires_at*, promo *trial_ends_at* / academic
+    *pro_expires_at*, and auto-downgrades expired grants to ``free`` so every
+    consumer (tool trials, daily quota, feature gates, payment status) agrees.
+    """
+    if not isinstance(email, str) or not email:
+        return "free"
+    try:
+        row = fetch_one(
+            "SELECT id, plan, plan_expires_at, trial_ends_at, pro_expires_at "
+            "FROM users WHERE email = %s",
+            (email,),
+        )
+    except Exception:
+        return "free"
+    if not row:
+        return "free"
+    from .admin_subscription import effective_plan_from_fields
+    tier, expired = effective_plan_from_fields(
+        row.get("plan"), row.get("plan_expires_at"),
+        row.get("trial_ends_at"), row.get("pro_expires_at"),
+    )
+    if expired and row.get("id"):
+        try:
+            execute(
+                """UPDATE users SET plan = 'free', plan_expires_at = 0,
+                       trial_ends_at = 0, pro_expires_at = 0 WHERE id = %s""",
+                (row["id"],),
+            )
+            execute(
+                """UPDATE subscriptions SET is_active = FALSE, expires_at = NOW()
+                   WHERE user_id = %s AND is_active = TRUE""",
+                (row["id"],),
+            )
+        except Exception:
+            pass
+    return tier
+
 
 def check_usage(email: str) -> dict:
     """Check if user can run pipeline. Checks: subscription quota OR top-up balance."""

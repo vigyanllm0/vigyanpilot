@@ -43,18 +43,25 @@ def _validate_pf_token(token: str, db: Session):
         )
         with urllib.request.urlopen(req, timeout=5) as r:  # noqa: S310
             data = json.loads(r.read())
-        email = data.get("email") or data.get("user", {}).get("email", "")
-        role = data.get("role") or data.get("user", {}).get("role", "user")
-        display_name = data.get("display_name") or data.get("user", {}).get("display_name", email.split("@")[0])
+        if not isinstance(data, dict):
+            return None
+        user = data.get("user")
+        if not isinstance(user, dict):
+            user = {}
+        email = str(data.get("email") or user.get("email") or "").strip()
+        role = str(data.get("role") or user.get("role") or "user").strip().lower()
+        display_name = data.get("display_name") or user.get("display_name") or (email.split("@")[0] if email else "")
         if not email:
+            return None
+        # SECURITY: only main-app admins may use a web token against the CMS.
+        if role != "admin":
             return None
         existing = db.query(AdminUser).filter(AdminUser.email == email).first()
         if existing:
             return existing
-        cms_role = "editor" if role == "user" else "admin"
-        user = AdminUser(email=email, password_hash="", display_name=display_name, role=cms_role)
+        user = AdminUser(email=email, password_hash="", display_name=display_name, role="admin")
         db.add(user)
         db.commit()
         return user
-    except (URLError, json.JSONDecodeError):
+    except (URLError, json.JSONDecodeError, OSError, TypeError, ValueError):
         return None

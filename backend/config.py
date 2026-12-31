@@ -40,4 +40,4 @@ MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 ALLOWED_MIMES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"}
 
-MAIN_API_URL = os.environ.get("MAIN_API_URL", "http://13.207.60.92:5000/api")
+MAIN_API_URL = os.environ.get("MAIN_API_URL", "http://127.0.0.1:11436/api")

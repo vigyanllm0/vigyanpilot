@@ -1,8 +1,8 @@
 """Tests for guest-mode (Option A: "computation is free, persistence is paid").
 
 Verifies:
-  * anonymous users can run the primer pipeline, manual oligo analysis, and
-    single-ligand docking consensus without any 401 auth wall
+  * anonymous users can run the primer pipeline and manual oligo analysis
+    without a 401 auth wall, while docking (a paid service) requires sign-in
   * anonymous guest pipeline jobs are readable back via status/result
   * persistence actions (saved results / reports) still require auth
   * logged-in Free users are still capped by the daily-limit system (not the
@@ -21,6 +21,9 @@ def app(monkeypatch, tmp_path):
 
     monkeypatch.setenv("DATABASE_URL", "")
     monkeypatch.setenv("PRIMERFORGE_DB", str(tmp_path / "guest.db"))
+    monkeypatch.setenv("PRIMERFORGE_SECRET", "guest-test-secret")
+    monkeypatch.setenv("PRIMERFORGE_ADMIN_EMAIL", "guest-admin@test.local")
+    monkeypatch.setenv("PRIMERFORGE_ADMIN_PASSWORD", "Vault-Key!Pr1mer26")
     import primerforge.security as security
 
     monkeypatch.setattr(security, "init_admin_rbac", lambda app: None)
@@ -83,7 +86,7 @@ def test_guest_can_read_own_pipeline_job(client):
 
 
 def test_guest_single_ligand_docking(client):
-    """Anonymous single-ligand docking consensus must be accepted (not 401)."""
+    """Docking is a paid service: anonymous runs are refused with a sign-in wall."""
     resp = client.post(
         "/api/primer/docking/consensus",
         json={
@@ -92,8 +95,8 @@ def test_guest_single_ligand_docking(client):
             "top_n": 5,
         },
     )
-    assert resp.status_code == 202
-    assert resp.get_json().get("job_id")
+    assert resp.status_code == 401
+    assert resp.get_json().get("code") == "AUTH_REQUIRED"
 
 
 def test_save_results_still_requires_auth(client):

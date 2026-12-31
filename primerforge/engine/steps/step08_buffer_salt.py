@@ -74,7 +74,7 @@ class BufferSaltStep(PipelineStep):
         primer_candidates = input_data.get("primer_candidates", [])
         if not primer_candidates:
             primer_candidates = _primer_candidates_from_pairs(input_data)
-        buffer_input = input_data.get("buffer_conditions", None)
+        buffer_input = input_data.get("buffer_conditions") or input_data.get("buffer") or None
 
         # Resolve buffer conditions: use provided or fall back to defaults
         if buffer_input:
@@ -122,6 +122,8 @@ class BufferSaltStep(PipelineStep):
             try:
                 thermo = calculate_tm(seq, buffer)
                 updated["tm_salt_adjusted"] = thermo.tm_salt_adjusted
+                updated["tm_mg_adjusted"] = thermo.tm_mg_adjusted
+                updated["tm_nn"] = thermo.tm_mg_adjusted
                 updated["delta_h"] = thermo.delta_h
                 updated["delta_s"] = thermo.delta_s
                 updated["delta_g_37"] = thermo.delta_g_37
@@ -144,6 +146,9 @@ class BufferSaltStep(PipelineStep):
             f"free [Mg²+]={free_mg_mm:.3f}mM"
         )
 
+        # Merge corrected Tm values back into pair-shaped records so every
+        # downstream step sees the same authoritative thermodynamics.
+        _merge_candidates_into_pairs(input_data, updated_candidates)
         return {
             "primer_candidates": updated_candidates,
             "buffer_conditions_used": conditions,
@@ -196,6 +201,44 @@ class BufferSaltStep(PipelineStep):
 # ═══════════════════════════════════════════════════════════════════════════
 # MODULE-LEVEL EXECUTE FUNCTION
 # ═══════════════════════════════════════════════════════════════════════════
+
+def _merge_candidates_into_pairs(input_data: dict[str, Any], candidates: list[dict[str, Any]]) -> None:
+    """Update forward/reverse dicts on upstream pairs with corrected Tm data."""
+    by_key = {}
+    for c in candidates:
+        key = (str(c.get("pair_id", "")), str(c.get("direction", "")))
+        by_key[key] = c
+    for list_key in ("refined_pairs", "candidate_pairs", "filtered_pairs", "aligned_pairs", "structure_checked"):
+        pairs = input_data.get(list_key)
+        if not isinstance(pairs, list):
+            continue
+        for idx, pair in enumerate(pairs, start=1):
+            if not isinstance(pair, dict):
+                continue
+            pid = str(pair.get("pair_id") or pair.get("rank") or pair.get("pair_index") or idx)
+            for direction in ("forward", "reverse"):
+                primer = pair.get(direction)
+                if not isinstance(primer, dict):
+                    continue
+                c = by_key.get((pid, direction))
+                if not c:
+                    continue
+                primer["tm_salt_adjusted"] = c.get("tm_salt_adjusted")
+                primer["tm_mg_adjusted"] = c.get("tm_mg_adjusted")
+                primer["tm_nn"] = c.get("tm_nn")
+                primer["delta_h"] = c.get("delta_h")
+                primer["delta_s"] = c.get("delta_s")
+                primer["delta_g_37"] = c.get("delta_g_37")
+            # Update pair-level finals once both primers exist
+            if not isinstance(pair.get("forward"), dict) or not isinstance(pair.get("reverse"), dict):
+                continue
+            f_tm = (pair.get("forward") or {}).get("tm_mg_adjusted")
+            r_tm = (pair.get("reverse") or {}).get("tm_mg_adjusted")
+            if f_tm is not None and r_tm is not None:
+                pair["forward_tm"] = f_tm
+                pair["reverse_tm"] = r_tm
+                pair["delta_tm_nn"] = round(abs(f_tm - r_tm), 2)
+
 
 _step_instance = BufferSaltStep()
 

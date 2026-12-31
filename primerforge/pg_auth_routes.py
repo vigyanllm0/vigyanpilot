@@ -30,17 +30,28 @@ Admin endpoints:
   POST /api/admin/users/<id>/unlock-ip — clear IP restriction
 """
 
+import hashlib
 import logging
 import os
+import time
 
 from flask import Blueprint, g, jsonify, request
 
-from .database import execute, fetch_all, fetch_one
+from .admin_subscription import (
+    effective_plan_from_fields,
+    lock_state,
+    parse_subscription_update,
+    plan_limits_for,
+    subscription_meta,
+)
+from .database import execute, fetch_all, fetch_one, get_db
 from .pg_auth import (
     change_password,
     check_usage,
     create_refresh_token,
+    get_user_plan,
     invalidate_token,
+    invalidate_user_sessions,
     log_action,
     login_user,
     optional_auth,
@@ -62,6 +73,12 @@ def _safe_str(value, default: str = "") -> str:
     if not isinstance(value, str):
         return default
     return value
+
+
+def _refresh_for_user(user_id):
+    """Build a refresh token bound to the user's current password hash."""
+    row = fetch_one("SELECT password_hash FROM users WHERE id = %s", (user_id,))
+    return create_refresh_token(user_id, (row or {}).get("password_hash") or "")
 
 
 @auth_bp.route("/api/auth/register", methods=["POST"])
@@ -157,7 +174,7 @@ def register():
         max_age=86400 * 7, path='/'
     )
     resp.set_cookie(
-        'pf_refresh', create_refresh_token(result["user"]["id"]),
+        'pf_refresh', _refresh_for_user(result["user"]["id"]),
         httponly=True, secure=True, samesite='Lax',
         max_age=86400 * 30, path='/api/auth'
     )
@@ -324,7 +341,7 @@ def login():
         except Exception as e:
             logger.warning("IP check failed (skipping): %s", e)
 
-    refresh_token = create_refresh_token(result["user"]["id"])
+    refresh_token = _refresh_for_user(result["user"]["id"])
     resp = jsonify({
         "success": True,
         "token": result["token"],
@@ -374,10 +391,16 @@ def refresh():
 
 @auth_bp.route("/api/auth/logout", methods=["POST"])
 def logout():
-    """Invalidate the current token (logout)."""
+    """Invalidate the current access + refresh tokens (header or cookies)."""
     auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        invalidate_token(auth_header[7:])
+    access_token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+    if not access_token:
+        access_token = request.cookies.get("pf_token", "")
+    if access_token:
+        invalidate_token(access_token)
+    refresh_token = request.cookies.get("pf_refresh", "")
+    if refresh_token:
+        invalidate_token(refresh_token)
     resp = jsonify({"success": True, "message": "Logged out successfully."})
     resp.set_cookie('pf_token', '', httponly=True, secure=True, samesite='Lax', max_age=0, path='/')
     resp.set_cookie('pf_refresh', '', httponly=True, secure=True, samesite='Lax', max_age=0, path='/api/auth')
@@ -399,10 +422,23 @@ def change_password_route():
     if "error" in result:
         return jsonify({"error": result["error"]}), 400
 
-    # Invalidate current token after password change (force re-login)
+    # Invalidate every session for this user (header + HttpOnly cookie +
+    # refresh cookie + in-memory registry). Password fingerprint also
+    # invalidates any other token issued before the change across workers.
     auth = request.headers.get("Authorization", "")
+    _tokens = set()
     if auth.startswith("Bearer "):
-        invalidate_token(auth[7:])
+        _tokens.add(auth[7:])
+    if request.cookies.get("pf_token"):
+        _tokens.add(request.cookies["pf_token"])
+    if request.cookies.get("pf_refresh"):
+        _tokens.add(request.cookies["pf_refresh"])
+    for _tok in _tokens:
+        invalidate_token(_tok)
+    try:
+        invalidate_user_sessions(g.user["user_id"])
+    except Exception:
+        pass
 
     # Revoke all active API keys on password change (security: compromised keys should not survive)
     try:
@@ -417,7 +453,10 @@ def change_password_route():
     except Exception:
         logger.warning("Failed to revoke API keys after password change for user %s", g.user["user_id"])
 
-    return jsonify(result), 200
+    resp = jsonify(result)
+    resp.set_cookie('pf_token', '', httponly=True, secure=True, samesite='Lax', max_age=0, path='/')
+    resp.set_cookie('pf_refresh', '', httponly=True, secure=True, samesite='Lax', max_age=0, path='/api/auth')
+    return resp, 200
 
 
 def _send_reset_email(email: str, reset_token: str) -> bool:
@@ -561,20 +600,22 @@ def forgot_password():
             "message": "If this email is registered, a password reset link has been sent.",
         }), 200
 
-    # Generate a secure reset token
+    # Generate a secure reset token; store only its SHA-256 hash (DB leak
+    # must not hand out usable reset tokens).
     reset_token = secrets.token_urlsafe(32)
+    reset_hash = hashlib.sha256(reset_token.encode()).hexdigest()
 
     # Check if user exists (but don't reveal this to the client)
     user = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
     if user:
-        # Store the reset token with expiry (1 hour)
+        # Store the reset token hash with expiry (1 hour)
         try:
             execute(
                 """INSERT INTO password_resets (user_id, token, expires_at)
                    VALUES (%s, %s, NOW() + INTERVAL '1 hour')
                    ON CONFLICT (user_id) DO UPDATE
                    SET token = EXCLUDED.token, expires_at = EXCLUDED.expires_at""",
-                (user["id"], reset_token),
+                (user["id"], reset_hash),
             )
         except Exception as e:
             logger.error("VigyanLLM: Failed to store reset token: %s", e)
@@ -612,7 +653,7 @@ def reset_password():
                FROM password_resets pr
                JOIN users u ON u.id = pr.user_id
                WHERE pr.token = %s""",
-            (token,)
+            (hashlib.sha256(token.encode()).hexdigest(),)
         )
     except Exception as e:
         logger.error("Reset password lookup failed: %s", e)
@@ -646,6 +687,17 @@ def reset_password():
     except Exception as e:
         logger.error("Reset password update failed for user_id=%s: %s", user_id, e)
         return jsonify({"error": "Failed to reset password. Please try again."}), 500
+
+    # Password fingerprint invalidates every access/refresh token; also clear
+    # the in-memory session list for this user.
+    try:
+        invalidate_user_sessions(user_id)
+    except Exception:
+        pass
+    try:
+        execute("UPDATE api_keys SET is_active = FALSE WHERE user_id = %s", (user_id,))
+    except Exception:
+        pass
 
     logger.info("Password reset completed for %s", row["email"])
     return jsonify({
@@ -772,6 +824,10 @@ def google_auth():
     else:
         return jsonify({"error": "Google credential or access token is required."}), 400
 
+    ev = ginfo.get("email_verified", ginfo.get("verified_email"))
+    if str(ev).strip().lower() not in ("true", "1"):
+        return jsonify({"error": "Google account email is not verified."}), 403
+
     email = (ginfo.get("email") or "").strip().lower()
     name = sanitize_string(ginfo.get("name", ""), max_length=256)
     google_id = str(ginfo.get("sub", "") or "")
@@ -786,13 +842,18 @@ def google_auth():
 
     from .database import get_db
 
-    existing = fetch_one("SELECT id, email, role, status FROM users WHERE email = %s", (email,))
+    existing = fetch_one(
+        "SELECT id, email, role, status, password_hash FROM users WHERE email = %s", (email,)
+    )
 
     if existing:
         # Existing user — login (auto-activate if was pending, Google-verified)
+        if (existing.get("status") or "").lower() in ("suspended", "deleted"):
+            return jsonify({"error": "Account suspended. Contact support."}), 403
         user_id = existing["id"]
         role = existing["role"]
-        if existing["status"] == "pending":
+        pw_hash = existing.get("password_hash") or ""
+        if (existing.get("status") or "").lower() == "pending":
             try:
                 execute("UPDATE users SET status = 'active' WHERE id = %s", (user_id,))
             except Exception as e:
@@ -844,18 +905,19 @@ def google_auth():
         except Exception:
             db.rollback()
             # Might be a race condition — try fetching again
-            existing = fetch_one("SELECT id, role FROM users WHERE email = %s", (email,))
+            existing = fetch_one("SELECT id, role, password_hash FROM users WHERE email = %s", (email,))
             if existing:
                 user_id = existing["id"]
                 role = existing["role"]
+                pw_hash = existing.get("password_hash") or ""
             else:
                 return jsonify({"error": "Registration failed."}), 500
         finally:
             cur.close()
 
     from .pg_auth import create_token
-    token = create_token(email, role, user_id)
-    refresh_token = create_refresh_token(user_id)
+    token = create_token(email, role, user_id, pw_hash)
+    refresh_token = _refresh_for_user(user_id)
     log_action(email, "google_login", f"Name: {name}")
 
     resp = jsonify({
@@ -889,17 +951,184 @@ def google_auth():
 @auth_bp.route("/api/admin/users", methods=["GET"])
 @require_admin
 def list_users():
-    """Admin: List all users with balance info."""
-    users = fetch_all(
+    """Admin: List all users with balance, plan, expiry and lock info."""
+    rows = fetch_all(
         """SELECT u.id, u.email, u.full_name, u.role, u.status, u.created_at, u.last_active_at,
-                  u.plan, u.plan_activated_at, u.promo_code_used, u.is_academic,
+                  u.plan, u.billing_cycle, u.plan_activated_at, u.plan_expires_at,
+                  u.trial_ends_at, u.pro_expires_at, u.promo_code_used, u.is_academic,
+                  u.failed_login_count, u.locked_until,
                   tb.balance, tb.total_purchased, tb.total_consumed,
                   tb.lifetime_revenue_inr, tb.lifetime_cogs_inr
            FROM users u
            LEFT JOIN token_balances tb ON tb.user_id = u.id
            ORDER BY u.created_at DESC"""
     )
+    now = time.time()
+    users = []
+    for r in rows:
+        u = dict(r)
+        u.setdefault("full_name", "")
+        failed = u.get("failed_login_count", 0)
+        u.update(lock_state(u.get("locked_until"), failed, u.get("status") or "active", now))
+        eff_plan, expired = effective_plan_from_fields(
+            u.get("plan"), u.get("plan_expires_at"),
+            u.get("trial_ends_at"), u.get("pro_expires_at"), now,
+        )
+        u["effective_plan"] = eff_plan
+        u["plan_expired"] = expired
+        users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route("/api/admin/subscription/plans", methods=["GET"])
+@require_admin
+def admin_subscription_plans():
+    """Admin: plan metadata/limits/features for the subscription editor."""
+    return jsonify(subscription_meta()), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/unlock", methods=["POST"])
+@require_admin
+def unlock_user_login(user_id):
+    """Admin: clear a temporary login lock without changing account status."""
+    user = fetch_one(
+        "SELECT id, email, role, status, locked_until, failed_login_count FROM users WHERE id = %s",
+        (user_id,),
+    )
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    execute(
+        "UPDATE users SET locked_until = NULL, failed_login_count = 0, updated_at = NOW() WHERE id = %s",
+        (user_id,),
+    )
+    log_action(g.user["email"], "admin_unlock_user",
+               f"Temporary login lock cleared for user {user['email']} (id {user_id})")
+    state = lock_state(None, 0, user.get("status") or "active")
+    return jsonify({
+        "success": True,
+        "message": (
+            f"Temporary login lock removed for {user['email']}. "
+            + ("Account is suspended — use Reactivate to restore access." if (user.get("status") or "").lower() == "suspended"
+               else "They can sign in immediately.")
+        ),
+        "user_id": user_id,
+        "email": user["email"],
+        **state,
+    }), 200
+
+
+@auth_bp.route("/api/admin/users/<int:user_id>/subscription", methods=["POST"])
+@require_admin
+def admin_update_user_subscription(user_id):
+    """Admin: manually set a user's subscription plan and expiry (PostgreSQL).
+
+    Atomically updates `users` plan fields and mirrors the grant into the
+    `subscriptions` table (plan_id, quotas, expiry) so pipeline daily limits,
+    docking credits, tool trials and feature gates activate immediately.
+    """
+    data = request.get_json(silent=True) or {}
+    user = fetch_one(
+        """SELECT id, email, role, plan, billing_cycle, plan_activated_at,
+                  plan_expires_at, trial_ends_at, pro_expires_at
+           FROM users WHERE id = %s""",
+        (user_id,),
+    )
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    try:
+        sub = parse_subscription_update(data, dict(user))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    limits = plan_limits_for(sub["plan"], sub["billing_cycle"])
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """UPDATE users SET plan = %s, billing_cycle = %s,
+                   plan_activated_at = %s, plan_expires_at = %s,
+                   trial_ends_at = %s, pro_expires_at = %s, updated_at = NOW()
+               WHERE id = %s""",
+            (sub["plan"], sub["billing_cycle"], sub["plan_activated_at"],
+             sub["plan_expires_at"], sub["trial_ends_at"], sub["pro_expires_at"],
+             user_id),
+        )
+        if sub["plan"] == "free":
+            cur.execute(
+                """UPDATE subscriptions SET is_active = FALSE, plan_id = 'free',
+                       plan_type = 'free', tier = 'free', monthly_quota = 0,
+                       dock_monthly_quota = 0, quota_used = 0, dock_quota_used = 0,
+                       expires_at = NOW(), auto_renew = FALSE
+                   WHERE user_id = %s""",
+                (user_id,),
+            )
+        else:
+            expiry = sub["plan_expires_at"] or None
+            cur.execute(
+                """INSERT INTO subscriptions
+                       (user_id, is_active, plan_id, plan_type, monthly_quota,
+                        dock_monthly_quota, quota_used, dock_quota_used,
+                        started_at, expires_at, last_renewed_at, max_seats,
+                        tier, quota_reset_at, auto_renew)
+                   VALUES (%s, TRUE, %s, %s, %s, %s, 0, 0,
+                           NOW(), to_timestamp(%s::double precision), NOW(), %s,
+                           %s, NOW() + INTERVAL '30 days', FALSE)
+                   ON CONFLICT (user_id) DO UPDATE SET
+                       is_active = TRUE,
+                       plan_id = EXCLUDED.plan_id,
+                       plan_type = EXCLUDED.plan_type,
+                       monthly_quota = EXCLUDED.monthly_quota,
+                       dock_monthly_quota = EXCLUDED.dock_monthly_quota,
+                       quota_used = 0,
+                       dock_quota_used = 0,
+                       started_at = NOW(),
+                       expires_at = EXCLUDED.expires_at,
+                       last_renewed_at = NOW(),
+                       max_seats = EXCLUDED.max_seats,
+                       tier = EXCLUDED.tier,
+                       quota_reset_at = NOW() + INTERVAL '30 days',
+                       auto_renew = FALSE""",
+                (user_id, limits["plan_id"], limits["plan_id"],
+                 limits["daily_analyses"], limits["docking_credits"],
+                 expiry, limits["max_seats"], sub["plan"]),
+            )
+        conn.commit()
+    except Exception as exc:
+        conn.rollback()
+        logger.error("Admin subscription update failed for user_id=%s: %s", user_id, exc)
+        return jsonify({"error": "Failed to update subscription. No changes were applied."}), 500
+    finally:
+        cur.close()
+
+    effective = get_user_plan(user["email"])
+    log_action(
+        g.user["email"], "admin_subscription_update",
+        f"plan={sub['plan']} billing={sub['billing_cycle']} "
+        f"expires_at={int(sub['plan_expires_at'])} for {user['email']} (id {user_id})",
+    )
+    return jsonify({
+        "success": True,
+        "message": (
+            f"{user['email']} updated to {sub['plan'].title()} "
+            f"({sub['billing_cycle']})"
+            + (" — no expiry" if not sub["plan_expires_at"] else
+               f" — expires {time.strftime('%Y-%m-%d', time.gmtime(sub['plan_expires_at']))}")
+            + ". Changes are active immediately."
+        ),
+        "user_id": user_id,
+        "email": user["email"],
+        "subscription": {
+            "plan": sub["plan"],
+            "billing_cycle": sub["billing_cycle"],
+            "plan_activated_at": sub["plan_activated_at"],
+            "plan_expires_at": sub["plan_expires_at"],
+            "expires_at": sub["expires_at"],
+            "trial_ends_at": sub["trial_ends_at"],
+            "pro_expires_at": sub["pro_expires_at"],
+            "effective_plan": effective,
+        },
+        "limits": limits,
+    }), 200
 
 @auth_bp.route("/api/admin/users/<int:user_id>/block", methods=["POST"])
 @require_admin

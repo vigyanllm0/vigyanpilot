@@ -43,6 +43,12 @@ PLATFORM_ADAPTER_MAP: dict[str, tuple[str, str]] = {
     "ion_torrent": ("ion_torrent_a", "ion_torrent_p1"),
 }
 
+def _sanitize_tail(value: Any) -> str:
+    """Normalise a user-supplied 5' overhang tail (ACGT only, None if empty)."""
+    raw = re.sub(r"[^ACGTacgt]", "", str(value or "")).upper()
+    return raw or ""
+
+
 # Thresholds
 FOLDBACK_DG_THRESHOLD = -5.0  # kcal/mol — flag if cross-dimer ΔG below this
 MAX_UNTAILED_LENGTH = 60  # nt — recommend PAGE purification above this
@@ -77,9 +83,11 @@ class AdapterTailingStep(PipelineStep):
             adapter_foldback_flags (list): List of primer IDs flagged for foldback risk.
             purification_recommendations (list): Primers requiring PAGE purification.
         """
-        candidates = input_data.get("primer_candidates", [])
+        # Prefer the latest pair-shaped records (which carry all upstream
+        # annotations); fall back to an explicitly supplied flat primer list.
+        candidates = _primer_candidates_from_pairs(input_data)
         if not candidates:
-            candidates = _primer_candidates_from_pairs(input_data)
+            candidates = input_data.get("primer_candidates", [])
         platform = input_data.get("adapter_platform", "")
         custom_adapter = input_data.get("custom_adapter", None)
 
@@ -94,13 +102,27 @@ class AdapterTailingStep(PipelineStep):
         # Resolve adapter sequences
         r1_adapter, r2_adapter = self._resolve_adapters(platform, custom_adapter)
 
-        if r1_adapter is None:
+        # User-supplied 5' overhang tails and 5' modification annotations
+        # (from the Primer Modifications panel) are honoured even without a
+        # named NGS platform.
+        fwd_tail = _sanitize_tail(input_data.get("fwd_tail"))
+        rev_tail = _sanitize_tail(input_data.get("rev_tail"))
+        fwd_mod5 = str(input_data.get("fwd_mod5") or "").strip()
+        rev_mod5 = str(input_data.get("rev_mod5") or "").strip()
+        has_overhang = bool(r1_adapter or r2_adapter or fwd_tail or rev_tail or fwd_mod5 or rev_mod5)
+
+        if not has_overhang:
             return {
                 "tailed_primers": candidates,
                 "adapter_foldback_flags": [],
                 "purification_recommendations": [],
-                "adapter_note": f"Unknown platform '{platform}' and no valid custom adapter — skipping tailing",
+                "adapter_note": (
+                    f"Unknown platform '{platform}' and no valid custom adapter/tail — skipping tailing"
+                    if (platform or custom_adapter) else "No adapter platform or custom 5' tail selected — skipping tailing"
+                ),
             }
+        if r1_adapter is None or r2_adapter is None:
+            r1_adapter, r2_adapter = "", ""
 
         # Get annealing temperature from upstream step (default 60°C)
         annealing_temp = input_data.get("annealing_temp", 60.0)
@@ -114,16 +136,23 @@ class AdapterTailingStep(PipelineStep):
             direction = primer.get("direction", "forward")
             gene_specific_seq = primer.get("sequence", "")
 
-            # Select adapter based on direction
+            # Select adapter and custom tail based on direction
             adapter = r1_adapter if direction == "forward" else r2_adapter
+            custom_tail = fwd_tail if direction == "forward" else rev_tail
+            mod5 = fwd_mod5 if direction == "forward" else rev_mod5
+            overhang = adapter + custom_tail
 
-            # Prepend adapter to 5' end
-            tailed_seq = adapter + gene_specific_seq
+            # Prepend adapter + custom tail to 5' end (overhang order:
+            # 5' sequencing adapter — custom tail — gene-specific primer).
+            tailed_seq = overhang + gene_specific_seq
 
-            # Compute cross-dimer ΔG between adapter and gene-specific region
-            cross_dimer_dg = self._compute_adapter_dimer_dg(
-                adapter, gene_specific_seq, annealing_temp
-            )
+            # Compute cross-dimer ΔG between overhang and gene-specific region
+            if overhang:
+                cross_dimer_dg = self._compute_adapter_dimer_dg(
+                    overhang, gene_specific_seq, annealing_temp
+                )
+            else:
+                cross_dimer_dg = 0.0
 
             # Recalculate effective Tm on gene-specific portion only
             effective_tm = self._compute_effective_tm(gene_specific_seq)
@@ -137,13 +166,15 @@ class AdapterTailingStep(PipelineStep):
             tailed_primer["tailed_sequence"] = tailed_seq
             tailed_primer["adapter_platform"] = platform or "custom"
             tailed_primer["adapter_sequence"] = adapter
+            tailed_primer["custom_tail"] = custom_tail
+            tailed_primer["mod5"] = mod5
             tailed_primer["gene_specific_sequence"] = gene_specific_seq
             tailed_primer["total_length"] = total_length
             tailed_primer["effective_tm"] = effective_tm
             tailed_primer["adapter_dimer_dg"] = round(cross_dimer_dg, 2)
 
-            # Foldback risk check
-            has_foldback_risk = cross_dimer_dg < FOLDBACK_DG_THRESHOLD
+            # Foldback risk check (only meaningful when there is an overhang)
+            has_foldback_risk = bool(overhang) and cross_dimer_dg < FOLDBACK_DG_THRESHOLD
             tailed_primer["adapter_foldback_risk"] = has_foldback_risk
 
             if has_foldback_risk:
@@ -179,6 +210,7 @@ class AdapterTailingStep(PipelineStep):
                 "passing unfiltered set with penalty annotations",
                 len(tailed_primers),
             )
+            _merge_tailed_into_pairs(input_data, tailed_primers)
             return {
                 "tailed_primers": tailed_primers,
                 "adapter_foldback_flags": foldback_flags,
@@ -191,12 +223,16 @@ class AdapterTailingStep(PipelineStep):
                 "adapter_soft_failure": True,
             }
 
+        _merge_tailed_into_pairs(input_data, tailed_primers)
         return {
             "tailed_primers": tailed_primers,
             "adapter_foldback_flags": foldback_flags,
             "purification_recommendations": purification_recs,
             "adapter_note": (
-                f"Tailed {len(tailed_primers)} primers with {platform or 'custom'} adapters. "
+                f"Tailed {len(tailed_primers)} primers with {platform or 'custom'} overhang"
+                + (" (platform adapter" + (" + custom 5' tail" if (fwd_tail or rev_tail) else "") + ")" if platform else "")
+                + (f" + 5' modifications ({', '.join(x for x in (fwd_mod5, rev_mod5) if x)})" if (fwd_mod5 or rev_mod5) else "")
+                + ". "
                 f"{len(foldback_flags)} flagged for foldback risk, "
                 f"{len(purification_recs)} recommended PAGE purification."
             ),
@@ -384,6 +420,40 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     """
     step = AdapterTailingStep()
     return step.execute(input_data)
+
+
+def _merge_tailed_into_pairs(input_data: dict[str, Any], tailed_primers: list[dict[str, Any]]) -> None:
+    """Attach adapter-tail annotations to the pair records used downstream."""
+    by_key = {(str(t.get("pair_id", "")), str(t.get("direction", ""))): t for t in tailed_primers}
+    for list_key in ("clinical_checked", "variant_filtered", "amplicon_checked", "structure_checked",
+                     "aligned_pairs", "filtered_pairs", "refined_pairs", "candidate_pairs"):
+        pairs = input_data.get(list_key)
+        if not isinstance(pairs, list):
+            continue
+        for idx, pair in enumerate(pairs, start=1):
+            if not isinstance(pair, dict):
+                continue
+            pid = str(pair.get("pair_id") or pair.get("rank") or pair.get("pair_index") or idx)
+            for direction in ("forward", "reverse"):
+                primer = pair.get(direction)
+                if not isinstance(primer, dict):
+                    continue
+                t = by_key.get((pid, direction))
+                if not t:
+                    continue
+                for key in ("tailed_sequence", "adapter_platform", "adapter_sequence",
+                            "custom_tail", "mod5",
+                            "gene_specific_sequence", "total_length", "effective_tm",
+                            "adapter_dimer_dg", "adapter_foldback_risk", "purification_recommendation"):
+                    primer[key] = t.get(key)
+                if t.get("adapter_platform") and not pair.get("adapter_platform"):
+                    pair["adapter_platform"] = t.get("adapter_platform")
+                if t.get("adapter_foldback_risk"):
+                    primer.setdefault("flags", [])
+                    if "adapter_foldback_risk" not in primer["flags"]:
+                        primer["flags"].append("adapter_foldback_risk")
+                    pair.setdefault("penalties", {})
+                    pair["penalties"]["adapter_foldback"] = max(pair["penalties"].get("adapter_foldback", 0), 8.0)
 
 
 def _primer_candidates_from_pairs(input_data: dict[str, Any]) -> list[dict[str, Any]]:

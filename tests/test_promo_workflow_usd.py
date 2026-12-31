@@ -303,8 +303,11 @@ def test_checkout_discount_promo_math(app, fake_rzp):
     assert d["currency"] == "USD"
     assert d["discount_pct"] == 30
     assert d["promo_code"] == code
-    assert fake_rzp.order.created[-1]["amount"] == 699
-    assert fake_rzp.order.created[-1]["currency"] == "USD"
+    # Pro/Lab plans are created as recurring Razorpay Subscriptions (autopay).
+    assert d.get("autopay") is True and d.get("subscription_id")
+    assert fake_rzp.plan.created[-1]["item"]["amount"] == 699
+    assert fake_rzp.plan.created[-1]["item"]["currency"] == "USD"
+    assert fake_rzp.subscription.created[-1]["notes"]["promo_code"] == code
 
     # Revoke → no longer redeemable
     r = admin.post("/api/admin/promo/revoke", json={"code": code})

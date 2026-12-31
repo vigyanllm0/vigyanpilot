@@ -161,13 +161,24 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         return _fallback("Sequence too short for meaningful MSA.", input_data)
 
     organism = input_data.get("organism", "human")
-    gene_symbol = input_data.get("accession", "")
+    gene_symbol = (
+        input_data.get("gene_symbol")
+        or input_data.get("resolved_accession")
+        or input_data.get("accession", "")
+        or ""
+    ).strip()
 
-    # Fetch strain sequences from NCBI
+    if not gene_symbol:
+        return _fallback(
+            "No accession or gene symbol available for related-sequence conservation panel.",
+            input_data,
+        )
+
+    # Fetch related sequences from NCBI (same-organism RefSeq panel first)
     strain_seqs = _fetch_strain_sequences(sequence, organism, gene_symbol, input_data)
     if len(strain_seqs) < MIN_STRAIN_SEQUENCES:
         return _fallback(
-            f"Only {len(strain_seqs)} strain(s) available (< {MIN_STRAIN_SEQUENCES} minimum). "
+            f"Only {len(strain_seqs)} related sequence(s) available (< {MIN_STRAIN_SEQUENCES} minimum). "
             "Cannot compute reliable conservation.",
             input_data, strain_seqs,
         )
@@ -180,8 +191,8 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     aligned = msa_result["aligned"]
     reference_aligned = msa_result["reference"]
 
-    # Compute per-base conservation scores
-    scores = _compute_conservation_scores(aligned, reference_aligned)
+    # Compute per-base conservation scores mapped back to original reference coords
+    scores = _compute_conservation_scores(aligned, sequence)
 
     # Identify >95% conserved regions
     conserved = _find_conserved_regions(scores, CONSERVATION_THRESHOLD, min_length=20)
@@ -246,7 +257,9 @@ def _run_mafft_msa(reference: str, strain_seqs: list[str]) -> dict[str, Any]:
 
     output_path = fasta_path + ".afa"
     try:
-        cmd = ["mafft", "--fft-NS-1", "--retree", "1", "--anysymbol", "--thread", "4", fasta_path]
+        # MAFFT CLI: --retree 1 --maxiterate 0 == FFT-NS-1 (fast progressive).
+        # (The previous --fft-NS-1 option does not exist and made MAFFT fail.)
+        cmd = ["mafft", "--retree", "1", "--maxiterate", "0", "--anysymbol", "--thread", "4", "--quiet", fasta_path]
         with open(output_path, "w") as out_f:
             subprocess.run(cmd, capture_output=False, stdout=out_f,
                          text=True, timeout=MSA_TIMEOUT_S, check=True)
@@ -400,38 +413,52 @@ def _pairwise_aln_to_string(alignment, ref_seq: str, qry_seq: str) -> str:
 
 
 def _compute_conservation_scores(aligned: list[str], reference: str) -> list[float]:
+    """Per-base conservation on the ORIGINAL reference coordinates.
+
+    The MSA may insert gaps into the reference (aligned[0]) to accommodate
+    insertions in related sequences.  Scores must be returned for the original
+    target sequence length (so primer coordinates stay valid).  Gaps in a
+    related sequence count as non-matches; only bases of the reference at
+    aligned columns are evaluated.
+    """
+    reference = reference.upper()
     if not aligned or len(aligned) < 2:
         return [1.0] * len(reference)
 
-    # Exclude the reference (first sequence) from conservation counting
-    strain_sequences = aligned[1:] if len(aligned) > 1 else []
+    ref_aligned = aligned[0].upper()
+    strain_sequences = [seq.upper() for seq in aligned[1:]]
     n_strains = len(strain_sequences)
     if n_strains == 0:
         return [1.0] * len(reference)
 
-    ref_len = len(reference)
-    scores = []
-    for pos in range(ref_len):
-        ref_base = reference[pos].upper() if pos < len(reference) else "N"
+    # Map each original reference index -> alignment column.
+    ref_cols: list[int] = []
+    for col, ch in enumerate(ref_aligned):
+        if ch != "-":
+            ref_cols.append(col)
+    if len(ref_cols) != len(reference):
+        # Should not happen, but degrade safely: use aligned reference length
+        # mapped position-by-position if it matches.
+        if len(ref_aligned) == len(reference):
+            ref_cols = list(range(len(reference)))
+        else:
+            n = min(len(reference), len(ref_cols))
+            reference = reference[:n]
+            ref_cols = ref_cols[:n]
+
+    scores: list[float] = []
+    for i, ref_base in enumerate(reference):
         if ref_base not in "ACGT":
             scores.append(0.0)
             continue
-        match_count = 0
-        total_valid = 0
+        col = ref_cols[i]
+        matches = 0
         for seq in strain_sequences:
-            if pos >= len(seq):
-                continue
-            base = seq[pos].upper()
-            if base == "-":
-                continue
-            total_valid += 1
-            if base == ref_base:
-                match_count += 1
-        if total_valid > 0:
-            scores.append(match_count / total_valid)
-        else:
-            scores.append(0.0)
-
+            if col < len(seq) and seq[col] == ref_base:
+                matches += 1
+        # Denominator is ALL related sequences (gap = non-match), so gappy
+        # columns are never falsely reported as 100% conserved.
+        scores.append(matches / n_strains)
     return scores
 
 
@@ -477,21 +504,48 @@ def _fetch_strain_sequences(
     if ncbi_api_key:
         Entrez.api_key = ncbi_api_key
 
+    query_key = (accession or "").strip()
+    if not query_key:
+        return []
+    cache_key = f"{organism.lower()}|{query_key.upper()}"
+    try:
+        from .. import external_services as ext
+        cached = ext.cache_get("msa_panel", cache_key, ttl=ext.DEFAULT_TTL)
+        if cached is not None:
+            return [s for s in cached if isinstance(s, str) and s]
+        if ext._remote_disabled():
+            return []
+    except Exception:
+        ext = None  # type: ignore
+
     sequences = []
     try:
-        if accession:
-            ids = _search_related_accessions(accession, organism, ncbi_api_key, Entrez.email)
-        else:
-            ids = []
-
-        if not ids:
-            # Fallback: search by organism for representative RefSeq sequences
-            ids = _search_refseq_by_organism(organism, ncbi_api_key, Entrez.email)
-
+        ids = _search_related_accessions(query_key, organism, ncbi_api_key, Entrez.email)
         sequences = _fetch_sequences_by_ids(ids, max_count=MAX_STRAIN_SEQUENCES)
     except Exception as e:
         logger.warning("NCBI strain fetch failed: %s", e)
 
+    # Filter unrelated-length sequences and remove duplicate/reference sequences.
+    ref_upper = (reference or "").upper()
+    ref_len = max(1, len(ref_upper))
+    filtered: list[str] = []
+    seen: set[str] = set()
+    for seq in sequences:
+        s = re.sub(r"[^ACGTN]", "N", str(seq).upper())
+        if not s or len(s) < 0.5 * ref_len or len(s) > 2.0 * ref_len:
+            continue
+        if s == ref_upper:
+            continue
+        if s in seen:
+            continue
+        seen.add(s)
+        filtered.append(s)
+    sequences = filtered
+    if ext is not None and sequences:
+        try:
+            ext.cache_set("msa_panel", cache_key, sequences)
+        except Exception:
+            pass
     return sequences
 
 
@@ -575,13 +629,16 @@ def _find_related_by_accession(accession: str, organism: str, email: str) -> lis
             m = re.search(r"\((\w+)\)", title)
             if m:
                 gene_symbol = m.group(1)
-            # Extract organism from title prefix
-            org_m = re.match(r"^([A-Z][a-z]+(?: [a-z]+)*)", title)
-            if org_m:
-                organism_from_record = org_m.group(1)
+            organism_from_record = str(summary[0].get("Organism") or "")
+            if not organism_from_record:
+                # Organism is the leading "Genus species" in GenBank titles.
+                words = title.split()
+                if len(words) >= 2 and words[0][:1].isupper():
+                    organism_from_record = f"{words[0]} {words[1]}"
 
-        # Use organism from record if available, otherwise fall back to input
-        search_organism = organism_from_record or organism
+        # Prefer the user's mapped organism (e.g. "Homo sapiens") to avoid
+        # greedy title parsing pulling in unrelated organism text.
+        search_organism = (organism or organism_from_record).strip()
 
         # Step 2: If we have a gene symbol, search for related RefSeq sequences
         if gene_symbol:
@@ -592,7 +649,8 @@ def _find_related_by_accession(accession: str, organism: str, email: str) -> lis
             ids = record.get("IdList", [])
             if len(ids) >= 3:
                 return ids
-            # Step 2b: Few strains in same organism — search across all species for orthologs
+            # Step 2b: Only if the same-organism panel is too small, broaden to
+            # RefSeq orthologs across species (labelled as cross-species panel).
             cross_query = f"{gene_symbol}[Gene Name] AND srcdb_refseq[Properties] AND biomol mrna[Properties]"
             handle2 = Entrez.esearch(db="nucleotide", term=cross_query, retmax=MAX_STRAIN_SEQUENCES)
             record2 = Entrez.read(handle2)
@@ -600,9 +658,9 @@ def _find_related_by_accession(accession: str, organism: str, email: str) -> lis
             cross_ids = record2.get("IdList", [])
             if len(cross_ids) > len(ids):
                 logger.info(
-                    "Broadened search for '%s': found %d sequences across all species "
-                    "(vs %d in %s alone)",
-                    gene_symbol, len(cross_ids), len(ids), search_organism,
+                    "Broadened search for '%s': found %d RefSeq transcripts across species "
+                    "(same-organism %s returned %d)",
+                    gene_symbol, len(cross_ids), search_organism, len(ids),
                 )
                 return cross_ids
             if len(ids) >= 1:

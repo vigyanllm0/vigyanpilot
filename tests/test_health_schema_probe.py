@@ -76,7 +76,9 @@ def test_health_detects_and_heals_stale_users_table(health_env):
     data = client.get("/health").get_json()
     assert data["status"] == "degraded", data
     assert data["sqlite_schema_ok"] is False, data
-    assert "trial_ends_at" in data.get("sqlite_schema_error", ""), data
+    # The raw SQLite/schema error must never be exposed publicly.
+    assert "sqlite_schema_error" not in data, data
+    assert "trial_ends_at" not in str(data), data
 
     # The production heal: create_app() runs auth.init_db() at boot in both
     # SQLite and PG mode — re-running it restores the missing column.

@@ -76,9 +76,10 @@ def _delete_job(job_id: str):
 
 # ── Job lifecycle ──────────────────────────────────────────────
 
-def create_job(sequences: list[dict], reference_id: str | None = None) -> str:
+def create_job(sequences: list[dict], reference_id: str | None = None, owner: str = "") -> str:
     job_id = uuid.uuid4().hex[:12]
     job_data = {
+        "owner": owner or "",
         "status": "QUEUED",
         "progress": 0,
         "sequences": sequences,

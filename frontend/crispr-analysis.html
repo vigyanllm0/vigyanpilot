@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en-IN">
 <head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://formspree.io; manifest-src 'self'">
+<link rel="preload" href="/assets/fonts/montserrat-normal-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+
 <!-- Consent Mode default (dataLayer) -->
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -33,9 +37,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 })(window,document,'script','dataLayer','GTM-KRP5LLPR');</script>
 <!-- End Google Tag Manager -->
 
-<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-<title>Free CRISPR gRNA Design Tool — Off-Target Analysis</title>
+<title>CRISPR Design Tool: Free gRNA Guide with Off-Target Check</title>
   <link rel="stylesheet" href="/design-tokens.css">
   <link rel="stylesheet" href="/tools.css">
 <link rel="manifest" href="/manifest.json" />
@@ -52,7 +55,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   <meta property="og:image:height" content="630">
 <meta name="keywords" content="CRISPR guide RNA design, gRNA design tool, CRISPR Cas9 design, sgRNA design online, off-target analysis CRISPR, CRISPR knockout guide, CRISPR library design, guide RNA specificity" />
 <meta name="author" content="VigyanLLM Private Limited" />
-<meta name="description" content="Design Cas9/Cas12a gRNA with off-target scoring, efficiency prediction, and paired knockout primers. All-in-one. Design now.">
+<meta name="description" content="Free CRISPR design tool for Cas9 and Cas12a guides: on-target efficiency, CFD off-target scores and paired knockout primers in one web app.">
 <link rel="canonical" href="https://www.vigyanllm.in/crispr-analysis">
 <link rel="alternate" hreflang="en" href="https://www.vigyanllm.in/crispr-analysis" />
 <link rel="alternate" hreflang="x-default" href="https://www.vigyanllm.in/crispr-analysis" />
@@ -61,9 +64,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.vigyanllm.in/crispr-analysis">
 <meta name="robots" content="index, follow">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Open+Sans:wght@400;500;600;700&family=Source+Serif+4:wght@400;500&display=swap" rel="stylesheet">
+
 <style>
     html { overflow-x: hidden; }
 :root{--blue:#1565C0;--blue-light:#42A5F5;--blue-bg:#E3F2FD;--navy:#0F172A;--black:#0A0A0F;--surface:#FFFFFF;--surface-alt:#F5F7FA;--outline:#E2E5EA;--text:#0A0A0F;--text2:#4A4A6A;--muted:#7A7A9A;--font-h:'Montserrat',sans-serif;--font-b:'Open Sans',sans-serif;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--space-20:80px;--space-24:96px;--max-w:1400px}
@@ -122,7 +123,7 @@ img{max-width:100%}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vigyanllm.in"}, {"@type": "ListItem", "position": 2, "name": "CRISPR Guide RNA Design", "item": "https://www.vigyanllm.in/crispr-analysis"}]}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["SoftwareApplication","WebApplication"], "name": "VigyanLLM CRISPR Analysis", "url": "https://www.vigyanllm.in/crispr-analysis", "description": "CRISPR guide RNA design and off-target analysis tool for genome editing experiments (in development).", "applicationCategory":"BioinformaticsApplication", "operatingSystem": "Web Browser", "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}, "creator": {"@type": "Organization", "name": "VigyanLLM Private Limited"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": ["SoftwareApplication","WebApplication"], "name": "VigyanLLM CRISPR Analysis", "url": "https://www.vigyanllm.in/crispr-analysis", "description": "Free CRISPR gRNA design tool: 14 Cas enzymes, Doench/Moreno-Mateos on-target scoring, Hsu/CFD off-target analysis, and synthesis-ready cloning oligos. Example-only free access.", "featureList": ["14 Cas enzymes (SpCas9 WT/HF1/NG/VQR/SpG/SpRY/eSpCas9/HypaCas9, SaCas9, StCas9, AsCas12a, LbCas12a, Cas13a, Cas13d)", "Doench 2014/2016 and Moreno-Mateos on-target scores", "Hsu 2013/MIT and CFD off-target scores", "Primer3 hairpin/dimer thermodynamics", "px330/lentiCRISPR cloning oligos", "FASTA/CSV/PDF export"], "applicationCategory":"BioinformaticsApplication", "operatingSystem": "Web Browser", "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}, "creator": {"@type": "Organization", "name": "VigyanLLM Private Limited"}}</script>
 <script type="application/ld+json">{
   "@context": "https://schema.org",
   "@type": "FAQPage",
@@ -132,7 +133,7 @@ img{max-width:100%}
       "name": "How do I design CRISPR guide RNA for genome editing?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "VigyanLLM's CRISPR tool (currently in development) will accept a target DNA sequence or gene symbol, identify all PAM sequences, rank guide RNAs by on-target efficiency score using Azimuth 2.0, and predict genome-wide off-target effects using CFD scoring. Design synthesis-ready oligos with the required adapters for your preferred delivery method."
+        "text": "Paste a target DNA sequence (FASTA, up to 100 kb), choose one of 14 Cas enzymes — SpCas9 WT, HF1, NG, VQR, SpG, SpRY, eSpCas9 and HypaCas9, SaCas9, StCas9, AsCas12a, LbCas12a, and RNA-targeting Cas13a and Cas13d — and the tool scans both strands for PAM sites. Guides are ranked with published on-target models (Doench 2014, Doench 2016 Rule Set 2 and Moreno-Mateos 2015) and off-target specificity (Hsu 2013/MIT and CFD) computed from the search actually performed, with hairpin ΔG from Primer3 thermodynamics and synthesis-ready px330/lentiCRISPR cloning oligos. Free access covers the built-in example; custom queries need a Pro subscription. Research use only — validate experimentally."
       }
     },
     {
@@ -148,7 +149,7 @@ img{max-width:100%}
       "name": "How does VigyanLLM score CRISPR gRNA efficiency?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "VigyanLLM uses validated scoring algorithms including Azimuth 2.0 for on-target efficiency prediction, which considers nucleotide preferences at each position in the guide, GC content, and thermodynamic stability. Off-target scoring uses the CFD (Cutting Frequency Determination) algorithm that accounts for mismatch position sensitivity and bulges."
+        "text": "On-target scores combine the Doench 2014 and Doench 2016 Rule Set 2 feature models with the Moreno-Mateos 2015 model (trained for zebrafish and C. elegans), using GC content, melting temperature, position-specific nucleotides and poly-T penalties. Azimuth 2.0 (Chuai et al. 2018) is computed from the published Broad V3 model, validated against the official 1,000-guide oracle (MAE 0.0068, Pearson r 0.996). Off-target scoring uses Hsu 2013/MIT and CFD (Doench et al. 2016), computed from the off-target sites actually found — up to 4 mismatches, exact seeded search over an installed reference bundle, or within the provided sequence in paste mode. Every guide shows the full score breakdown."
       }
     },
     {
@@ -156,7 +157,7 @@ img{max-width:100%}
       "name": "How does VigyanLLM check for CRISPR off-target effects?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Off-target analysis searches the genome for sequences with partial complementarity to the gRNA spacer, allowing up to 3 mismatches and 1 DNA bulge. Each potential off-target site is scored using CFD and MIT specificity scores that weight mismatches differently based on their position within the guide. Results include a ranked list of the top potential off-target sites."
+        "text": "Off-target analysis searches for sequences with partial complementarity to the guide spacer, allowing up to 4 mismatches. When a reference genome bundle is installed the search is genome-wide (measured median 151 s per guide at ≤3 mismatches on an 8-core i7 with 4 threads); in paste mode it searches within the sequence you provided, and every result labels which search space was used. Each site is scored with CFD and Hsu 2013/MIT specificity scores that weight mismatches by their position in the guide (PAM-proximal seed mismatches penalised most). Results include a ranked list of the top potential off-target sites. No computational method predicts off-targets perfectly — validate experimentally."
       }
     },
     {
@@ -180,7 +181,7 @@ img{max-width:100%}
       "name": "Does VigyanLLM support base editing gRNA design?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Base editing guides require the target base to be positioned within the editing window of the deaminase enzyme (typically positions 4-8 of the spacer for APOBEC-based cytosine editors). VigyanLLM will support CBE and ABE base editor guide design with editing window placement optimization and prediction of bystander editing events."
+        "text": "Base editing guides require the target base to sit inside the editor's activity window (typically positions 4-8 of the spacer). VigyanLLM designs CBE (C→T), BE4max/AncBE4max and ABE/ABE8e (A→G) guides with window placement, bystander prediction, and codon-level amino-acid consequences."
       }
     },
     {
@@ -188,7 +189,7 @@ img{max-width:100%}
       "name": "How to design pegRNA for prime editing?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Prime editing uses a pegRNA that combines a guide RNA with a reverse transcriptase template encoding the desired edit. Design requires determining optimal primer binding site (PBS) length (typically 10-15 nt), reverse transcriptase template (RTT) length (10-30 nt), and nicking sgRNA positioning. This capability is planned for a future VigyanLLM update."
+        "text": "Prime editing uses a pegRNA that combines a guide RNA with a reverse transcriptase template encoding the desired edit. VigyanLLM designs pegRNA candidates across PBS lengths with RTT/PBS quality scoring and suggests PE3/PE3b nicking guides on the opposite strand (30-120 nt downstream for PE3, within the edit/RTT window for PE3b); add a 3-prime protective motif for epegRNA designs. Test 2-3 PBS lengths experimentally."
       }
     },
     {
@@ -269,131 +270,100 @@ img{max-width:100%}
 }
 </script>
 </head>
-<body><main>
+<body>
 
 
 
 <div id="vl-header"><!--vl-header-bake-start--><a href="#main-content" class="skip-link">Skip to content</a><header>
 <nav aria-label="Main navigation">
-<div class="nav-inner">
-  <a href="/" class="nav-brand">
-    <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="150" height="36" style="height:36px;width:auto;object-fit:contain" loading="lazy">
-    <span>VigyanLLM</span>
-  </a>
+
+<!-- ═══ TOP BAR: logo + search + language + mail + sign-up ═══ -->
+<div class="nav-top-bar">
+  <div class="nav-top-inner">
+    <a href="/" class="nav-brand">
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" width="130" height="90" style="width:auto;object-fit:contain" decoding="async">
+    </a>
+    <div class="nav-top-right">
+      <div class="nav-search-wrap">
+        <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
+        <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+        <div class="nav-search-results" id="navSearchResults"></div>
+      </div>
+      <div class="nav-lang-wrap">
+        <button type="button" class="nav-lang-btn" aria-haspopup="true" aria-expanded="false" data-toggle-lang>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span>EN</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="lang-dropdown" id="langDropdown">
+          <a href="#" class="lang-option active" data-select-lang="EN">English</a>
+        </div>
+      </div>
+      <a href="mailto:contact@vigyanllm.in" class="nav-mail-btn" aria-label="Email us" title="Email us">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
+      </a>
+      <div class="nav-btns" id="navBtns">
+        <button type="button" class="btn-nav-outline" data-open-auth>Sign in</button>
+        <button type="button" class="btn-nav-fill" data-open-register>Sign up</button>
+      </div>
+      <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+        <span></span><span></span><span></span>
+      </button>
+    
+      <p class="nav-update-note">We're updating the website, so you may experience some changes during the upgrade.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BOTTOM BAR: centered nav links on dark background ═══ -->
+<div class="nav-bottom-bar">
+  <div class="nav-bottom-inner">
   <div class="nav-links">
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
-      <div class="drop-panel">
-
-        <div class="dm-item">
-          <a class="dm-row" href="/solutions/primer-pcr-design">
-            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v12.5a2 2 0 0 0 4 0V3"/><path d="M10 11h4"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Primer &amp; PCR Design</span><span class="dm-meta">8 tools</span></span>
-            <span class="dm-chev" aria-hidden="true">&#8250;</span>
-          </a>
-          <div class="dm-tools">
-            <div class="dm-tools-head"><b>Primer &amp; PCR Design</b><a href="/solutions/primer-pcr-design">View all</a></div>
-            <a class="dm-tool" href="/primer">Primer Design<span class="dm-pv"><img data-src="/assets/navprev/primer.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/pcr-analysis">PCR Analysis<span class="dm-pv"><img data-src="/assets/navprev/pcr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/pcr-product-calculator">PCR Product Calculator<span class="dm-pv"><img data-src="/assets/navprev/pcr-product-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/tm-calculator">Tm Calculator<span class="dm-pv"><img data-src="/assets/navprev/tm-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/gc-calculator">GC Calculator<span class="dm-pv"><img data-src="/assets/navprev/gc-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/biostatistics-calculator">Biostatistics<span class="dm-pv"><img data-src="/assets/navprev/biostatistics-calculator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/primer-design">Primer Design Guide<span class="dm-pv"><img data-src="/assets/navprev/primer-design.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/validation">Thermodynamic Validation<span class="dm-pv"><img data-src="/assets/navprev/validation.webp" alt="" width="296" height="185" decoding="async"></span></a>
-          </div>
-        </div>
-
-        <div class="dm-item">
-          <a class="dm-row" href="/solutions/sequence-analysis">
-            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/><path d="M8.5 11h5"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Sequence Analysis</span><span class="dm-meta">6 tools</span></span>
-            <span class="dm-chev" aria-hidden="true">&#8250;</span>
-          </a>
-          <div class="dm-tools">
-            <div class="dm-tools-head"><b>Sequence Analysis</b><a href="/solutions/sequence-analysis">View all</a></div>
-            <a class="dm-tool" href="/search">Sequence Search<span class="dm-pv"><img data-src="/assets/navprev/search.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/blast">BLAST<span class="dm-pv"><img data-src="/assets/navprev/blast.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/msa">MSA<span class="dm-pv"><img data-src="/assets/navprev/msa.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/dna-to-rna">DNA &#8594; RNA<span class="dm-pv"><img data-src="/assets/navprev/dna-to-rna.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/reverse-complement">Reverse Complement<span class="dm-pv"><img data-src="/assets/navprev/reverse-complement.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/dna-to-protein">DNA &#8594; Protein<span class="dm-pv"><img data-src="/assets/navprev/dna-to-protein.webp" alt="" width="296" height="185" decoding="async"></span></a>
-          </div>
-        </div>
-
-        <div class="dm-item">
-          <a class="dm-row" href="/solutions/genome-engineering">
-            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M20 4 8.6 15.4"/><path d="M20 20 8.6 8.6"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Genome Engineering</span><span class="dm-meta">3 tools</span></span>
-            <span class="dm-chev" aria-hidden="true">&#8250;</span>
-          </a>
-          <div class="dm-tools">
-            <div class="dm-tools-head"><b>Genome Engineering</b><a href="/solutions/genome-engineering">View all</a></div>
-            <a class="dm-tool" href="/crispr-analysis">CRISPR Analysis<span class="dm-badge">Soon</span><span class="dm-pv"><img data-src="/assets/navprev/crispr-analysis.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/restriction-enzyme-finder">Restriction Enzyme Finder<span class="dm-pv"><img data-src="/assets/navprev/restriction-enzyme-finder.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/cloning-simulator">Cloning Simulator<span class="dm-pv"><img data-src="/assets/navprev/cloning-simulator.webp" alt="" width="296" height="185" decoding="async"></span></a>
-          </div>
-        </div>
-
-        <div class="dm-item">
-          <a class="dm-row" href="/solutions/structural-biology">
-            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.2 7.4v9.2L12 21.2 3.8 16.6V7.4z"/><path d="M12 12 20.2 7.4"/><path d="M12 12v9.2"/><path d="M12 12 3.8 7.4"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Structural Biology</span><span class="dm-meta">7 tools</span></span>
-            <span class="dm-chev" aria-hidden="true">&#8250;</span>
-          </a>
-          <div class="dm-tools">
-            <div class="dm-tools-head"><b>Structural Biology</b><a href="/solutions/structural-biology">View all</a></div>
-            <a class="dm-tool" href="/protein-docking">Protein Docking<span class="dm-pv"><img data-src="/assets/navprev/protein-docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/docking">Molecular Docking<span class="dm-pv"><img data-src="/assets/navprev/docking.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/protein-quality">Protein Quality<span class="dm-pv"><img data-src="/assets/navprev/protein-quality.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/interactions">Interactions<span class="dm-pv"><img data-src="/assets/navprev/interactions.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/binding-site">Binding Site<span class="dm-pv"><img data-src="/assets/navprev/binding-site.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/regenerate">Regenerate<span class="dm-pv"><img data-src="/assets/navprev/regenerate.webp" alt="" width="296" height="185" decoding="async"></span></a>
-            <a class="dm-tool" href="/dna-3d">3D DNA Viewer<span class="dm-pv"><img data-src="/assets/navprev/dna-3d.webp" alt="" width="296" height="185" decoding="async"></span></a>
-          </div>
-        </div>
-        <div class="dm-item">
-          <a class="dm-row" href="/pharma-calculators">
-            <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31M14 9.3V1.99M8.5 2h7M14 9.3a6 6 0 1 1-4 0M5.52 16h12.96"/></svg></span>
-            <span class="dm-txt"><span class="dm-name">Pharma &amp; Lab</span><span class="dm-meta">1 tool</span></span>
-            <span class="dm-chev" aria-hidden="true">&#8250;</span>
-          </a>
-          <div class="dm-tools">
-            <div class="dm-tools-head"><b>Pharma &amp; Lab</b><a href="/pharma-calculators">View all</a></div>
-            <a class="dm-tool" href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a>
-          </div>
-        </div>
-
-        <span class="dm-tabpv"><img data-src="/assets/navprev/products.webp" alt="" width="296" height="185" decoding="async"></span>
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Products &#9662;</span>
+      <div class="drop-menu dm-panel dm-products" style="--dm-cols:4">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Primer &amp; PCR</p><a href="/primer">Primer Design</a><a href="/pcr-analysis">PCR Analysis</a><a href="/pcr-product-calculator">PCR Product Calculator</a><a href="/tm-calculator">Tm Calculator</a><a href="/gc-calculator">GC Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Sequence Analysis</p><a href="/search">Sequence Search</a><a href="/blast">BLAST</a><a href="/msa">Multiple Sequence Alignment</a><a href="/dna-to-rna">DNA &#8594; RNA</a><a href="/reverse-complement">Reverse Complement</a><a href="/dna-to-protein">DNA &#8594; Protein</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Genome Engineering</p><a href="/crispr-analysis">CRISPR Analysis</a><a href="/restriction-enzyme-finder">Restriction Enzyme Finder</a><a href="/cloning-simulator">Cloning Simulator</a></div><div class="dm-group"><p class="dm-h">Lab &amp; Stats</p><a href="/biostatistics-calculator">Biostatistics Calculator</a><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Structural Biology</p><a href="/docking">Molecular Docking</a><a href="/protein-quality">Protein Quality</a><a href="/interactions">Interactions</a><a href="/binding-site">Binding Site</a><a href="/regenerate">Regenerate</a><a href="/dna-3d">3D DNA Viewer</a></div></div></div><div class="dm-foot"><a href="/hub/bioinformatics-tools">Browse the full tool index <span aria-hidden="true">&#8594;</span></a></div>
       </div>
     </div>
     <div class="drop-wrap">
-      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services<svg class="dt-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
-      <div class="drop-panel">
-        <a class="dm-row" href="/custom-pipeline-development">
-          <span class="dm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h6"/><path d="M14 7h6"/><path d="M4 17h6"/><path d="M14 17h6"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="17" r="2"/></svg></span>
-          <span class="dm-txt"><span class="dm-name">Customised Pipeline</span><span class="dm-meta">Built for your workflow</span></span>
-          <span class="dm-pv"><img data-src="/assets/navprev/custom-pipeline-development.webp" alt="" width="296" height="185" decoding="async"></span>
-        </a>
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Services &#9662;</span>
+      <div class="drop-menu dm-panel dm-services" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Work with us</p><a href="/custom-pipeline-development">Custom Pipeline Development</a><a href="/support">Scoping &amp; Support</a><a href="mailto:contact@vigyanllm.in">Talk to our team</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Solutions by domain</p><a href="/solutions/primer-pcr-design">Primer &amp; PCR Design</a><a href="/solutions/sequence-analysis">Sequence Analysis</a><a href="/solutions/genome-engineering">Genome Engineering</a><a href="/solutions/structural-biology">Structural Biology</a></div></div></div>
       </div>
     </div>
-    <a class="pv-link" href="/learning-vigyanllm">Learning<span class="pv-card"><img data-src="/assets/navprev/learning-vigyanllm.webp" alt="" width="296" height="185" decoding="async"></span></a>
-    <a class="pv-link" href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Partnership<span class="pv-card"><img data-src="/assets/navprev/partnership.webp" alt="" width="296" height="185" decoding="async"></span></a>
-    <a class="pv-link" href="/pricing">Pricing<span class="pv-card"><img data-src="/assets/navprev/pricing.webp" alt="" width="296" height="185" decoding="async"></span></a>
-    <a class="pv-link" href="/developer">Developer<span class="pv-card"><img data-src="/assets/navprev/developer.webp" alt="" width="296" height="185" decoding="async"></span></a>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pharma &amp; Lab &#9662;</span>
+      <div class="drop-menu dm-panel dm-pharma" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Calculators</p><a href="/antibiotic-stock-calculator">Antibiotic Stock Calculator</a><a href="/pharma-calculators">Pharma Calculators</a><a href="/biostatistics-calculator">Biostatistics Calculator</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Explore</p><a href="/hub/drug-discovery">Drug Discovery Hub</a><a href="/hub/bioinformatics-tools">Bioinformatics Tools Hub</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap" id="dmLatestWrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Learning &#9662;</span>
+      <div class="drop-menu dm-panel dm-learning" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Learn</p><a href="/primer-design">Primer Design Guide</a><a href="/learning-vigyanllm">Learning Hub</a><a href="/glossary">Glossary</a><a href="/validation">Validation Benchmark</a><a href="/faq">FAQ</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Latest from the blog</p><div class="dm-latest" id="dmLatestBlog"><a href="/blog/vigyanllm-explained">VigyanLLM Explained: A Quick Overview for Molecular Biology Researchers</a><a href="/blog/biostatistics-calculator-guide">Biostatistics Calculator Guide: 20+ Tests in Your Browser</a><a href="/blog/best-free-primer-design-tool-2026">Best Free Primer Design Tool 2026</a></div><a class="dm-more" href="/blog">All posts <span aria-hidden="true">&#8594;</span></a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Partnership &#9662;</span>
+      <div class="drop-menu dm-panel dm-partner dm-right" style="--dm-cols:1">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Partner with us</p><a href="https://forms.gle/63vdQQ1Ka6WF3ZJg7" target="_blank" rel="noopener noreferrer">Academic Partnership</a><a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a><a href="mailto:partnerships@vigyanllm.in">Verified Partner</a><a href="/support">Contact &amp; Support</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Pricing &#9662;</span>
+      <div class="drop-menu dm-panel dm-pricing dm-right" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Plans</p><a href="/pricing">Plans &amp; Pricing</a><a href="/trial">Free Trial</a><a href="/docking">Docking Credits</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Help</p><a href="/support">Billing &amp; Support</a><a href="/faq">FAQ</a></div></div></div>
+      </div>
+    </div>
+    <div class="drop-wrap">
+      <span class="drop-trigger" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">Developer &#9662;</span>
+      <div class="drop-menu dm-panel dm-developer dm-right" style="--dm-cols:2">
+        <div class="dm-cols"><div class="dm-col"><div class="dm-group"><p class="dm-h">Build</p><a href="/developer">API Overview</a><a href="/developer-webhooks">Webhooks</a><a href="/platform">Platform</a></div></div><div class="dm-col"><div class="dm-group"><p class="dm-h">Trust</p><a href="/architecture">Architecture</a><a href="/security">Security &amp; Data Handling</a></div></div></div>
+      </div>
+    </div>
   </div>
-  <div class="nav-right">
-    <div class="nav-search-wrap">
-      <input type="text" id="navSearchInput" placeholder="Search tools &amp; resources" autocomplete="off">
-      <span class="ns-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-      <div class="nav-search-results" id="navSearchResults"></div>
-    </div>
-    <div class="nav-btns" id="navBtns">
-      <button type="button" class="btn-nav-outline" onclick="openAuthModal()">Sign in</button>
-      <button type="button" class="btn-nav-fill" onclick="openAuthModal()">Get started</button>
-    </div>
     <div class="nav-profile" id="navProfile" style="display:none">
-      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserMenu()">
+      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" data-toggle-user-menu>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span class="nav-avatar-letter" id="navAvatarLetter"></span>
       </div>
@@ -432,17 +402,14 @@ img{max-width:100%}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           Upgrade to Pro
         </a>
-        <div class="ud-item logout" role="button" tabindex="0" onclick="logout()">
+        <div class="ud-item logout" role="button" tabindex="0" data-logout>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           Logout
         </div>
       </div>
     </div>
   </div>
-    </div>
-  <button type="button" class="hamburger" id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
-    <span></span><span></span><span></span>
-  </button>
+  </div><!-- /nav-bottom-bar -->
 <div class="mobile-menu" id="mobile-menu">
   <div class="mm-user" id="mmUser" style="display:none;padding:12px 16px;background:rgba(255,255,255,.05);border-radius:12px;margin-bottom:12px">
     <div style="display:flex;align-items:center;gap:10px">
@@ -453,49 +420,35 @@ img{max-width:100%}
       </div>
     </div>
   </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/solutions/primer-pcr-design">Primer &amp; PCR Design</a>
+  <div class="mm-group"><div class="mm-hdr">Products</div>
     <a href="/primer" aria-label="Primer Design (menu)">Primer Design</a>
-    <a href="/pcr-analysis" aria-label="PCR Analysis (menu)">PCR Analysis</a>
-    <a href="/pcr-product-calculator" aria-label="PCR Product Calculator (menu)">PCR Product Calculator</a>
-    <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
-    <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
-    <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics</a>
-    <a href="/primer-design" aria-label="Primer Design Guide (menu)">Primer Design Guide</a>
-    <a href="/validation" aria-label="Thermodynamic Validation (menu)">Thermodynamic Validation</a>
-  </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/solutions/sequence-analysis">Sequence Analysis</a>
     <a href="/search" aria-label="Sequence Search (menu)">Sequence Search</a>
     <a href="/blast" aria-label="BLAST (menu)">BLAST</a>
     <a href="/msa" aria-label="MSA (menu)">MSA</a>
-    <a href="/dna-to-rna" aria-label="DNA to RNA Converter (menu)">DNA &#8594; RNA</a>
-    <a href="/reverse-complement" aria-label="Reverse Complement (menu)">Reverse Complement</a>
-    <a href="/dna-to-protein" aria-label="DNA to Protein (menu)">DNA &#8594; Protein</a>
-  </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/solutions/genome-engineering">Genome Engineering</a>
-    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis <span style="font-size:var(--font-xs,12px);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:99px;line-height:1.3">Soon</span></a>
-    <a href="/restriction-enzyme-finder" aria-label="Restriction Enzyme Finder (menu)">Restriction Enzyme Finder</a>
-    <a href="/cloning-simulator" aria-label="Cloning Simulator (menu)">Cloning Simulator</a>
-  </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/solutions/structural-biology">Structural Biology</a>
-    <a href="/protein-docking" aria-label="Protein Docking (menu)">Protein Docking</a>
+    <a href="/pcr-analysis" aria-label="PCR Analysis (menu)">PCR Analysis</a>
+    <a href="/crispr-analysis" aria-label="CRISPR Analysis (menu)">CRISPR Analysis</a>
+    <a href="/tm-calculator" aria-label="Tm Calculator (menu)">Tm Calculator</a>
+    <a href="/gc-calculator" aria-label="GC Calculator (menu)">GC Calculator</a>
     <a href="/docking" aria-label="Molecular Docking (menu)">Molecular Docking</a>
     <a href="/protein-quality" aria-label="Protein Quality (menu)">Protein Quality</a>
     <a href="/interactions" aria-label="Interactions (menu)">Interactions</a>
     <a href="/binding-site" aria-label="Binding Site (menu)">Binding Site</a>
     <a href="/regenerate" aria-label="Regenerate (menu)">Regenerate</a>
-    <a href="/dna-3d" aria-label="3D DNA Viewer (menu)">3D DNA Viewer</a>
+        <a href="/dna-3d" aria-label="3D DNA Viewer (menu)">3D DNA Viewer</a>
+        <a href="/dna-to-rna" style="display:flex;align-items:center;gap:6px" aria-label="DNA to RNA Converter (menu)">DNA → RNA Converter</a>
+        <a href="/reverse-complement" aria-label="Reverse Complement (menu)">Reverse Complement</a>
+        <a href="/dna-to-protein" aria-label="DNA to Protein (menu)">DNA → Protein</a>
+        <a href="/pcr-product-calculator" aria-label="PCR Product Calculator (menu)">PCR Product Calculator</a>
+        <a href="/restriction-enzyme-finder" aria-label="Restriction Enzyme Finder (menu)">Restriction Enzyme Finder</a>
+        <a href="/cloning-simulator" aria-label="Cloning Simulator (menu)">Cloning Simulator</a>
+        <a href="/biostatistics-calculator" aria-label="Biostatistics Calculator (menu)">Biostatistics Calculator</a>
   </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/pharma-calculators">Pharma &amp; Lab</a>
-    <a href="/antibiotic-stock-calculator" aria-label="Antibiotic Stock Calculator (menu)">Antibiotic Stock Calculator</a>
-  </div>
-  <div class="mm-group">
-    <a class="mm-hdr" href="/custom-pipeline-development">Services</a>
+  <div class="mm-group"><div class="mm-hdr">Services</div>
     <a href="/custom-pipeline-development" aria-label="Customised Pipeline (menu)">Customised Pipeline</a>
+  </div>
+  <div class="mm-group"><div class="mm-hdr">Pharma &amp; Lab</div>
+    <a href="/antibiotic-stock-calculator" aria-label="Antibiotic Stock Calculator (menu)">Antibiotic Stock Calculator</a>
+    <a href="/pharma-calculators" aria-label="Pharma Calculators (menu)">Pharma Calculators</a>
   </div>
   <div class="mm-group">
     <a href="/learning-vigyanllm" aria-label="Learning (menu)">Learning</a>
@@ -504,77 +457,49 @@ img{max-width:100%}
     <a href="/developer" aria-label="Developer API (menu)">Developer</a>
     <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
   </div>
-  <a href="#" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})};return false" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
-  <a href="#" class="mm-cta" onclick="openAuthModal();return false">Sign in</a>
+  <a href="#" data-mobile-search class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
+  <a href="#" class="mm-cta" data-open-auth>Sign in</a>
 </div>
 </nav>
-</header>
+
 <script>
-/* Header previews: every tab carries a screenshot card, not just the tool
-   rows — the Products tab its own overview, Services its page, and the four
-   plain links theirs below the bar. Images ship with data-src only, so no
-   crawler, preload scanner or idle visitor pays for a thumbnail: each one is
-   fetched the first time you point at (or tab to) its trigger. Cards are
-   also nudged back inside the viewport on open, so the right-hand tabs can
-   never push a 296px card off screen. */
-(function(){
-  var nav=document.querySelector('.nav-links');
-  if(!nav) return;
-  function loadImgs(root){
-    if(!root) return;
-    Array.prototype.forEach.call(root.querySelectorAll('img[data-src]'),function(img){
-      img.src=img.getAttribute('data-src');
-      img.removeAttribute('data-src');
-    });
+(function () {
+  var loaded = false;
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function onPoint(e){
-    var t=e.target;
-    if(!t||!t.closest) return;
-    // a domain row always belongs to its .dm-item — load that domain's tools
-    var host=t.closest('.dm-item')||t.closest('.pv-link,.dm-row,.drop-trigger');
-    if(!host||host.hasAttribute('data-loaded')) return;
-    host.setAttribute('data-loaded','1');
-    if(host.classList.contains('drop-trigger')){
-      // Products tab: only its own card — each domain still fetches its own
-      // tool thumbnails when you actually point at it.
-      var panel=host.nextElementSibling;
-      loadImgs(panel&&panel.querySelector('.dm-tabpv'));
-    }else{
-      loadImgs(host);
-    }
+  function load() {
+    if (loaded) return;
+    loaded = true;
+    var box = document.getElementById('dmLatestBlog');
+    if (!box || !window.fetch || !window.DOMParser) return;
+    fetch('/blog/rss.xml', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        if (!t) return;
+        var doc = new DOMParser().parseFromString(t, 'application/xml');
+        var items = [].slice.call(doc.querySelectorAll('item')).slice(0, 3);
+        var html = items.map(function (it) {
+          var ti = it.querySelector('title'), li = it.querySelector('link');
+          if (!ti || !li) return '';
+          var href = (li.textContent || '').trim().replace(/^https?:\/\/[^\/]+/, '');
+          if (href.charAt(0) !== '/') return '';
+          return '<a href="' + esc(href) + '">' + esc((ti.textContent || '').trim()) + '</a>';
+        }).join('');
+        if (html) box.innerHTML = html;
+      })
+      .catch(function () {});
   }
-  nav.addEventListener('pointerover',onPoint);
-  nav.addEventListener('focusin',onPoint);
-  Array.prototype.forEach.call(nav.querySelectorAll('.drop-wrap'),function(wrap){
-    var trg=wrap.querySelector('.drop-trigger');
-    if(!trg) return;
-    wrap.addEventListener('pointerenter',function(){trg.setAttribute('aria-expanded','true');});
-    wrap.addEventListener('pointerleave',function(){trg.setAttribute('aria-expanded','false');});
-    trg.addEventListener('keydown',function(e){if(e.key===' '||e.key==='Enter'){e.preventDefault();}});
-  });
-  // A plain tab's card is centred by CSS; clamp it to the viewport here so
-  // the last tab can never hang its card past the right edge.
-  Array.prototype.forEach.call(nav.querySelectorAll('.pv-link'),function(link){
-    var card=link.querySelector('.pv-card');
-    if(!card) return;
-    function place(){
-      var r=link.getBoundingClientRect();
-      var w=card.offsetWidth||296;
-      var min=8-r.left;
-      var max=window.innerWidth-8-r.left-w;
-      if(max<min) max=min;
-      var left=(r.width-w)/2;
-      if(left<min) left=min;
-      if(left>max) left=max;
-      card.style.left=left+'px';
-      card.style.transform='none';
-    }
-    link.addEventListener('pointerenter',place);
-    link.addEventListener('focus',place);
-  });
+  var wrap = document.getElementById('dmLatestWrap');
+  if (wrap) {
+    wrap.addEventListener('pointerenter', load, { once: true });
+    wrap.addEventListener('focusin', load, { once: true });
+  }
 })();
-</script><!--vl-header-bake-end--></div>
-<a href="#main-content" class="skip-link">Skip to content</a>
+</script>
+<script src="/devtools-guard.js" defer></script>
+</header><!--vl-header-bake-end--></div>
+<main id="main-content">
 <section class="homecard">
   <div class="hc-text">
     <nav class="hc-crumb" aria-label="Breadcrumb"><a href="/">Home</a><span class="hc-sep" aria-hidden="true">›</span><a href="/hub">Tools</a><span class="hc-sep" aria-hidden="true">›</span><span aria-current="page">CRISPR Analysis</span></nav>
@@ -583,7 +508,7 @@ img{max-width:100%}
     <div class="hc-tags"><span>Cas9 &amp; Cas12a</span><span class="hc-dot" aria-hidden="true">·</span><span>Off-target scoring</span><span class="hc-dot" aria-hidden="true">·</span><span>Efficiency prediction</span></div>
     <a class="hc-cta" href="#main-content">Design a guide<span aria-hidden="true">→</span></a>
   </div>
-  <div class="hc-media"><img src="/assets/tool-hero/crispr-scissors.png" alt="Molecular scissors cutting a DNA strand" width="750" height="1126" decoding="async" fetchpriority="high"></div>
+  <div class="hc-media"><img src="/assets/tool-hero/crispr-scissors.webp" alt="Molecular scissors cutting a DNA strand" width="750" height="1126" decoding="async" fetchpriority="high"></div>
 </section>
 
 
@@ -592,30 +517,494 @@ img{max-width:100%}
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
 
-<section class="hero"><div class="container">
-<div style="display:inline-flex;align-items:center;gap:8px;margin-bottom:16px;background:#FEF3C7;color:#92400E;border-radius:20px;padding:4px 14px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">In Development</div>
-<h1>CRISPR gRNA Design Tool</h1>
-<p style="font-size:17px;color:#475569;max-width:720px;margin:0 auto 24px">Our CRISPR guide RNA design engine is currently in active development. We're building a comprehensive platform for Cas9, Cas12a, and base editor guide design with AI-driven on-target and off-target scoring — all running on-premise for complete genomic data sovereignty.</p>
-<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:28px;margin:0 0 28px;text-align:left">
-  <p style="font-weight:700;font-size:13px;margin-bottom:16px">Planned capabilities include:</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px">
-    <div><strong style="color:#1565C0">Cas Variants</strong><br>SpCas9 · SaCas9 · StCas9 · Cas12a (AsCas12a, LbCas12a) · Base Editors (CBE, ABE)</div>
-    <div><strong style="color:#1565C0">Scoring Algorithms</strong><br>Azimuth 2.0 · DeepCRISPR · CFD Off-Target · MIT Specificity</div>
-    <div><strong style="color:#1565C0">PAM Recognition</strong><br>NGG · NGA · NAG · TTTV · Editing window optimisation</div>
-    <div><strong style="color:#1565C0">Output</strong><br>Ranked gRNAs with on-target scores, off-target reports &amp; synthesis-ready oligos</div>
+<style>
+.crispr-tool{max-width:1100px;margin:0 auto;padding:8px 24px 40px}
+.crispr-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 14px}
+.crispr-tab{padding:8px 16px;border:1px solid #CBD5E1;border-radius:999px;font-size:13px;font-weight:700;background:#fff;color:#475569}
+.crispr-tab.active{background:#0F172A;color:#fff;border-color:#0F172A}
+.crispr-tab.is-disabled{opacity:.55;cursor:not-allowed}
+.crispr-panel{background:#F8FAFC;border:1px solid #E2E5EA;border-radius:16px;padding:24px;margin:16px 0 8px}
+.crispr-panel textarea{margin-bottom:6px}
+.crispr-panel .crispr-grid{margin-top:6px}
+#crispr-results{margin-top:8px}
+.crispr-panel label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px;color:#0F172A}
+.crispr-panel select,.crispr-panel input[type=text],.crispr-panel input[type=number]{width:100%;padding:10px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:14px;background:#fff}
+.crispr-panel textarea{width:100%;min-height:130px;padding:12px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;font-family:monospace;background:#fff}
+.crispr-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:768px){.crispr-grid{grid-template-columns:1fr}}
+.crispr-run{margin-top:18px;width:100%;padding:13px;background:#1565C0;color:#fff;border:none;border-radius:8px;font-family:var(--font-h);font-size:14px;font-weight:800;cursor:pointer}
+.crispr-run:hover{background:#0d4da1}
+.crispr-run:disabled{opacity:.5;cursor:wait}
+.crispr-note{font-size:12px;color:#64748B;margin-top:8px;line-height:1.6}
+.crispr-error{display:none;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:10px;padding:12px 16px;font-size:13px;margin-top:14px}
+.crispr-warn{display:none;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;border-radius:10px;padding:12px 16px;font-size:13px;margin-top:14px}
+.guide-card{border:1px solid #E2E5EA;border-radius:14px;padding:18px;margin-top:14px;background:#fff;text-align:left}
+.guide-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ai-badge{font-weight:800;font-size:13px;padding:5px 12px;border-radius:999px;color:#fff}
+.ai-good{background:#16A34A}.ai-mid{background:#D97706}.ai-bad{background:#DC2626}
+.guide-seq{font-family:monospace;font-size:15px;font-weight:700;letter-spacing:.02em;word-break:break-all}
+.guide-meta{font-size:13px;color:#475569;margin-top:6px;line-height:1.7}
+.guide-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.gchip{font-size:12px;font-weight:700;padding:6px 12px;border-radius:8px;border:1px solid #CBD5E1;background:#F8FAFC;cursor:pointer;color:#0F172A;text-decoration:none}
+.gchip:hover{background:#E3F2FD}
+.score-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.score-table td,.score-table th{border-bottom:1px solid #E2E5EA;padding:6px 8px;text-align:left}
+.ot-list{font-size:12px;color:#475569;margin:6px 0 0;padding-left:18px}
+.oligo-box{font-family:monospace;font-size:12px;background:#F8FAFC;border:1px solid #E2E5EA;border-radius:8px;padding:10px;margin-top:8px;word-break:break-all}
+.crispr-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:20px}
+.crispr-controls label{font-size:12px;font-weight:700;color:#475569;display:block;margin-bottom:4px}
+.crispr-controls select,.crispr-controls input{padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff}
+.feedback-row{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:#64748B;flex-wrap:wrap}
+</style>
+<section class="crispr-tool" id="crispr-tool">
+  <h1 style="font-family:var(--font-h);font-size:clamp(1.8rem,4vw,2.6rem);font-weight:800;margin:8px 0 10px">CRISPR gRNA Design Tool</h1>
+  <p style="font-size:12px;font-weight:700;color:#166534;margin:0 0 8px">For R&D Use only</p>
+  <p style="font-size:16px;color:#475569;max-width:760px">Paste a DNA sequence, pick one of 14 Cas enzymes (SpCas9 variants incl. high-fidelity eSpCas9/HypaCas9 and PAM-relaxed SpG/SpRY, SaCas9, StCas9, Cas12a, RNA-targeting Cas13a/Cas13d), and get ranked spacers with published on-target models (Doench 2014 / Doench 2016, Moreno-Mateos 2015), off-target specificity (Hsu 2013 / MIT, CFD) computed from the search actually performed, secondary-structure ΔG, variant flags, and synthesis-ready cloning oligos. Free for the built-in example only; custom queries need a Pro subscription. <strong>Research use only — validate experimentally.</strong></p>
+
+  <button type="button" class="gchip" id="crispr-fill-example" style="margin-top:10px">Load example sequence into every panel</button>
+  <div class="crispr-tabs" role="tablist" aria-label="CRISPR modes">
+    <button type="button" class="crispr-tab active" data-mode="knockout" aria-selected="true">Knockout</button>
+    <button type="button" class="crispr-tab" data-mode="hdr" aria-selected="false">Knock-in (HDR)</button>
+    <button type="button" class="crispr-tab" data-mode="deletion" aria-selected="false">Deletion</button>
+    <button type="button" class="crispr-tab" data-mode="ia" aria-selected="false">CRISPRi/a</button>
+    <button type="button" class="crispr-tab" data-mode="multiplex" aria-selected="false">Multiplex</button>
+    <button type="button" class="crispr-tab" data-mode="base" aria-selected="false">Base Editor</button>
+    <button type="button" class="crispr-tab" data-mode="prime" aria-selected="false">Prime Editor</button>
+    <button type="button" class="crispr-tab" data-mode="copilot" aria-selected="false">AI Copilot</button>
+    <button type="button" class="crispr-tab" data-mode="workflow" aria-selected="false">Workflow</button>
+    <button type="button" class="crispr-tab" data-mode="region" aria-selected="false">Region</button>
+    <button type="button" class="crispr-tab" data-mode="batch" aria-selected="false">Batch</button>
+    <button type="button" class="crispr-tab" data-mode="offtarget" aria-selected="false">Off-target</button>
   </div>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:16px">
-  <a href="/primer" class="btn" style="background:#16A34A">Try Primer Design →</a>
-  <a href="blog/crispr-grna-design-guide" class="btn" style="background:transparent;border:2px solid #2563EB;color:#2563EB">Read CRISPR Design Guide →</a>
-</div>
-<p style="font-size:13px;color:#64748B;max-width:600px;margin:0 auto">In the meantime, our <a href="/primer" style="color:#2563EB;font-weight:600">primer design tool</a> handles all your PCR and qPCR assay design needs, and our <a href="blog/crispr-grna-design-guide" style="color:#2563EB;font-weight:600">CRISPR gRNA design guide</a> covers the theory behind guide selection, efficiency prediction, and off-target minimisation.</p>
-</div></section>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 4px">
+    <label for="crispr-fetch-source" style="margin:0;font-weight:700;font-size:13px">Fetch sequence</label>
+    <select id="crispr-fetch-source" aria-label="Sequence repository" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff">
+      <option value="ncbi">NCBI Nucleotide / RefSeq</option>
+      <option value="ncbi_gene">NCBI Gene (symbol)</option>
+      <option value="ensembl">Ensembl (gene ID)</option>
+      <option value="ensembl_region">Ensembl region (chr:start-end)</option>
+      <option value="ucsc">UCSC Genome Browser (region)</option>
+      <option value="ena">ENA (accession)</option>
+      <option value="ddbj">DDBJ (accession)</option>
+    </select>
+    <input id="crispr-fetch-query" type="text" placeholder="e.g. NM_000546.6" aria-label="Sequence identifier" style="flex:1 1 240px;min-width:180px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px">
+    <select id="crispr-fetch-genome" aria-label="UCSC genome assembly" style="display:none;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff">
+      <option value="hg38">hg38 (human)</option>
+      <option value="mm39">mm39 (mouse)</option>
+      <option value="hg19">hg19 (human)</option>
+      <option value="dm6">dm6 (fly)</option>
+      <option value="ce11">ce11 (worm)</option>
+      <option value="danRer11">danRer11 (zebrafish)</option>
+      <option value="sacCer3">sacCer3 (yeast)</option>
+      <option value="TAIR10">TAIR10 (Arabidopsis)</option>
+    </select>
+    <button type="button" id="crispr-fetch-btn" class="gchip" style="margin:0">Fetch</button>
+  </div>
+  <div id="crispr-fetch-status" role="status" style="font-size:12px;color:#64748B;margin-bottom:8px"></div>
+
+  <div class="crispr-panel">
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <label style="margin:0"><input type="radio" name="crispr-input-mode" value="sequence" checked> Sequence / FASTA</label>
+      <label style="margin:0"><input type="radio" name="crispr-input-mode" value="gene"> Gene symbol</label>
+      <label style="margin:0"><input type="radio" name="crispr-input-mode" value="coordinates"> Genomic coordinates</label>
+    </div>
+    <div id="crispr-mode-sequence">
+      <label for="crispr-seq">Target DNA sequence (FASTA up to 100 kb)</label>
+      <textarea id="crispr-seq" placeholder=">target&#10;ACGTACGTACGTACGTACGT..."></textarea>
+      <button type="button" id="crispr-example" class="gchip" style="margin-top:8px">Load example sequence</button>
+    </div>
+    <div id="crispr-mode-gene" style="display:none">
+      <label for="crispr-gene">Gene symbol (human RefSeq mRNA fetched from NCBI)</label>
+      <input type="text" id="crispr-gene" placeholder="e.g. TP53">
+    </div>
+    <div id="crispr-mode-coordinates" style="display:none">
+      <label for="crispr-coords">Coordinates (chr:start-end)</label>
+      <input type="text" id="crispr-coords" placeholder="e.g. chr17:7686759-7689466">
+      <p class="crispr-note">Fetches the region directly from the installed genome bundle (e.g. hg38 for human). If the bundle for the selected organism is not installed, paste the region sequence instead.</p>
+    </div>
+    <div class="crispr-grid">
+      <div>
+        <label for="crispr-enzyme">Cas enzyme</label>
+        <select id="crispr-enzyme">
+          <option value="spcas9_wt" selected>SpCas9 WT — NGG</option>
+          <option value="spcas9_hf1">SpCas9-HF1 (high fidelity) — NGG</option>
+          <option value="spcas9_ng">SpCas9-NG — NGN</option>
+          <option value="spcas9_vqr">SpCas9-VQR — NGA/NAG</option>
+          <option value="spcas9_esp">eSpCas9(1.1) — NGG (high fidelity)</option>
+          <option value="spcas9_hypa">HypaCas9 — NGG (high fidelity)</option>
+          <option value="spcas9_spg">SpCas9-SpG — NGN</option>
+          <option value="spcas9_spry">SpCas9-SpRY — NRN/NYN (near PAM-less)</option>
+          <option value="sacas9">SaCas9 — NNGRRT (21 nt spacer)</option>
+          <option value="stcas9">StCas9 — NNAGAA</option>
+          <option value="ascas12a">AsCas12a — TTTV (23 nt)</option>
+          <option value="lbcas12a">LbCas12a — TTTV (23 nt)</option>
+          <option value="cas13a">Cas13a — RNA targeting (28 nt, no PAM)</option>
+          <option value="cas13d">Cas13d — RNA targeting (23 nt, no PAM)</option>
+        </select>
+      </div>
+      <div>
+        <label for="crispr-genome">Reference genome (server index)</label>
+        <select id="crispr-genome">
+          <option value="none" selected>None — search within provided sequence</option>
+          <option value="hg38">hg38 (human)</option>
+          <option value="mm10">mm10 (mouse)</option>
+          <option value="rn6">rn6 (rat)</option>
+          <option value="danRer11">danRer11 (zebrafish)</option>
+          <option value="cel11">cel11 (C. elegans)</option>
+          <option value="dm6">dm6 (Drosophila)</option>
+          <option value="TAIR10">TAIR10 (Arabidopsis)</option>
+          <option value="rice">Rice (IRGSP-1.0)</option>
+          <option value="ecoli_k12">E. coli K12</option>
+          <option value="s_cerevisiae">S. cerevisiae</option>
+        </select>
+      </div>
+      <div>
+        <label for="crispr-mm">Max mismatches (off-target search, 0–4)</label>
+        <select id="crispr-mm"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option></select>
+      </div>
+      <div>
+        <label for="crispr-vector">Cloning vector (oligos)</label>
+        <select id="crispr-vector"><option value="px330">pX330 (BbsI)</option><option value="px458">pX458 (BbsI)</option><option value="lenticrispr">lentiCRISPR v2 (BsmBI)</option></select>
+      </div>
+      <div>
+        <label for="crispr-organism">Organism bundle</label>
+        <select id="crispr-organism"><option value="human" selected>Human (GRCh38)</option><option value="mouse">Mouse (GRCm39)</option></select>
+      </div>
+      <div>
+        <label for="crispr-splice">Splice policy</label>
+        <select id="crispr-splice"><option value="avoid" selected>Avoid junctions (default)</option><option value="allow">Allow</option><option value="target">Target (splice-disrupting KO)</option></select>
+      </div>
+      <div>
+        <label for="crispr-ranking">Ranking profile</label>
+        <select id="crispr-ranking"><option value="balanced" selected>Balanced</option><option value="specificity_first">Specificity first</option><option value="efficiency_first">Efficiency first</option><option value="library_screen">Library screen</option></select>
+      </div>
+      <div>
+        <label for="crispr-custom-pam">Custom PAM (IUPAC, optional)</label>
+        <input type="text" id="crispr-custom-pam" placeholder="e.g. NGG or NNGRRT">
+      </div>
+      <div>
+        <label for="crispr-custom-len">Custom spacer length</label>
+        <input type="number" id="crispr-custom-len" min="15" max="35" value="20">
+      </div>
+    </div>
+    <div class="crispr-grid" style="margin-top:10px">
+      <div>
+        <label for="crispr-bmm">Bulge max mismatches (0–3)</label>
+        <input type="number" id="crispr-bmm" min="0" max="3" value="1">
+      </div>
+      <div>
+        <label for="crispr-live-sources">Live variant sources (opt-in lookup)</label>
+        <select id="crispr-live-sources">
+          <option value="clinvar,gnomad" selected>ClinVar + gnomAD</option>
+          <option value="clinvar">ClinVar only</option>
+          <option value="gnomad">gnomAD only</option>
+        </select>
+      </div>
+    </div>
+    <label style="font-weight:400;display:flex;align-items:center;gap:6px;margin:0 0 8px"><input type="checkbox" id="crispr-bulges"> Include single-base bulge off-targets (flat bulge-penalty approximation — not the published CFD bulge matrix; reference-sequence search only, not genome index)</label>
+    <label style="font-weight:400;display:flex;align-items:center;gap:6px;margin:0 0 12px"><input type="checkbox" id="crispr-live-variants"> Opt in to live ClinVar/gnomAD lookup for the target region (human GRCh38, needs genomic coordinates — a lookup that finds nothing is never a &ldquo;verified clean&rdquo; site)</label>
+    <button type="button" class="crispr-run" id="crispr-run">Design guides</button>
+    <div class="crispr-error" id="crispr-error" role="alert"></div>
+    <div class="crispr-warn" id="crispr-warn"></div>
+    <p class="crispr-note">Genome-wide off-target search runs when a reference genome bundle is installed on the server (search mode is shown on every result; measured median 151 s/guide at ≤3 mismatches on an 8-core i7 with 4 threads). Azimuth 2.0 is computed from the published Broad V3 model, validated against the official 1,000-guide oracle (MAE 0.0068, Pearson r 0.996). Full scoring references are listed under each guide.</p>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-hdr" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Knock-in — HDR donor designer</h2>
+    <p class="crispr-note" style="margin-top:0">Paste the target sequence, choose the edit position (1-based) and the new base — or an inserted sequence right after that position. The donor carries symmetric homology arms plus a silent PAM/seed mutation when the codon frame allows one.</p>
+    <label for="crispr-hdr-seq">Target sequence</label>
+    <textarea id="crispr-hdr-seq" placeholder="Paste target DNA sequence"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-hdr-enzyme">Enzyme</label>
+        <select id="crispr-hdr-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="spcas9_vqr">SpCas9-VQR</option><option value="sacas9">SaCas9</option><option value="stcas9">StCas9</option><option value="ascas12a">AsCas12a</option><option value="lbcas12a">LbCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option></select></div>
+      <div><label for="crispr-hdr-pos">Edit position (1-based)</label><input type="number" id="crispr-hdr-pos" min="1" placeholder="e.g. 150"></div>
+      <div><label for="crispr-hdr-alt">New base (single A/C/G/T — leave blank for insertion)</label><input type="text" id="crispr-hdr-alt" maxlength="1" placeholder="G"></div>
+      <div><label for="crispr-hdr-insert">Inserted sequence (optional, after edit position)</label><input type="text" id="crispr-hdr-insert" placeholder="TTTAAA…"></div>
+      <div><label for="crispr-hdr-arm">Homology arm each side (nt)</label>
+        <select id="crispr-hdr-arm"><option>30</option><option selected>50</option><option>80</option><option>100</option><option>200</option></select></div>
+      <div><label for="crispr-hdr-frame">Codon frame (0/1/2 from sequence start)</label>
+        <select id="crispr-hdr-frame"><option value="0">0</option><option value="1">1</option><option value="2">2</option></select>
+        <label style="font-weight:400"><input type="checkbox" id="crispr-hdr-frame-ok"> Frame verified against CDS</label></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-hdr-run">Design HDR donor</button>
+    <div class="crispr-error" id="crispr-hdr-error" role="alert"></div>
+    <div id="crispr-hdr-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-deletion" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Deletion — guide pair designer</h2>
+    <p class="crispr-note" style="margin-top:0">Pick the region to delete (1-based, inclusive). The designer chooses the best upstream and downstream guides, reports the exact deletion size between cut sites, and designs flanking junction-verification primers.</p>
+    <label for="crispr-del-seq">Target sequence</label>
+    <textarea id="crispr-del-seq" placeholder="Paste target DNA sequence"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-del-enzyme">Enzyme</label>
+        <select id="crispr-del-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="spcas9_vqr">SpCas9-VQR</option><option value="sacas9">SaCas9</option><option value="stcas9">StCas9</option><option value="ascas12a">AsCas12a</option><option value="lbcas12a">LbCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option></select></div>
+      <div><label>Region to delete</label>
+        <div style="display:flex;gap:8px"><input type="number" id="crispr-del-start" placeholder="Start" style="flex:1"><input type="number" id="crispr-del-end" placeholder="End" style="flex:1"></div></div>
+      <div><label for="crispr-del-min">Min deletion (bp, sweep)</label><input type="number" id="crispr-del-min" min="1" placeholder="100"></div>
+      <div><label for="crispr-del-max">Max deletion (bp, sweep)</label><input type="number" id="crispr-del-max" min="1" placeholder="10000"></div>
+    </div>
+    <label style="font-weight:400;display:inline-flex;align-items:center;gap:6px;margin:0 0 10px"><input type="checkbox" id="crispr-del-sweep"> Sweep all guide pairs in the deletion window and rank by mean predicted activity</label>
+    <button type="button" class="crispr-run" id="crispr-del-run">Design guide pair</button>
+    <div class="crispr-error" id="crispr-del-error" role="alert"></div>
+    <div id="crispr-del-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-ia" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">CRISPRi / CRISPRa designer</h2>
+    <p class="crispr-note" style="margin-top:0">For dCas9 repression (CRISPRi, guides in the −200…+50 bp TSS window) or activation (CRISPRa, −400…−50 bp upstream). Enter the TSS position in your pasted sequence.</p>
+    <label for="crispr-ia-seq">Promoter / gene sequence</label>
+    <textarea id="crispr-ia-seq" placeholder="Paste sequence containing the promoter"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-ia-enzyme">Enzyme</label>
+        <select id="crispr-ia-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="sacas9">SaCas9</option><option value="ascas12a">AsCas12a</option><option value="lbcas12a">LbCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option></select></div>
+      <div><label for="crispr-ia-mode">Mode</label>
+        <select id="crispr-ia-mode"><option value="crispri">CRISPRi (repress)</option><option value="crispra">CRISPRa (activate)</option></select></div>
+      <div><label for="crispr-ia-tss">TSS position (1-based)</label><input type="number" id="crispr-ia-tss" min="1" placeholder="e.g. 500"></div>
+      <div><label for="crispr-ia-strand">Gene strand</label>
+        <select id="crispr-ia-strand"><option value="+">+ (forward)</option><option value="-">− (reverse)</option></select></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-ia-run">Find i/a guides</button>
+    <div class="crispr-error" id="crispr-ia-error" role="alert"></div>
+    <div id="crispr-ia-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-multiplex" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Multiplex CRISPR designer</h2>
+    <p class="crispr-note" style="margin-top:0">One target per line as <strong>NAME&lt;TAB&gt;SEQUENCE</strong> (a tab or spaces between name and sequence). Picks top guides per target, flags cross-homology, assigns plate wells, and exports IDT/Twist order tables.</p>
+    <label for="crispr-mux-targets">Targets (NAME&lt;TAB&gt;SEQUENCE per line)</label>
+    <textarea id="crispr-mux-targets" placeholder="GENEA&#9;ACGTACGT...&#10;GENEB&#9;ACGTACGT..."></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-mux-enzyme">Enzyme</label>
+        <select id="crispr-mux-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_ng">SpCas9-NG</option><option value="sacas9">SaCas9</option><option value="ascas12a">AsCas12a</option><option value="lbcas12a">LbCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option></select></div>
+      <div><label for="crispr-mux-plate">Plate</label>
+        <select id="crispr-mux-plate"><option value="96">96-well</option><option value="384">384-well</option></select></div>
+      <div><label for="crispr-mux-n">Guides per target</label>
+        <select id="crispr-mux-n"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+      <div><label for="crispr-mux-solver">Pool solver</label>
+        <select id="crispr-mux-solver"><option value="ranked" selected>Top-ranked per target</option><option value="ilp">ILP (min cross-homology)</option></select></div>
+      <div><label for="crispr-mux-minact">Min activity (0–1, optional)</label><input type="number" id="crispr-mux-minact" min="0" max="1" step="0.05" placeholder="e.g. 0.5"></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-mux-run">Design multiplex pool</button>
+    <div class="crispr-error" id="crispr-mux-error" role="alert"></div>
+    <div id="crispr-mux-out"></div>
+  </div>
+
+
+  <div class="crispr-panel" id="crispr-panel-base" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Base editor designer (CBE / ABE)</h2>
+    <p class="crispr-note" style="margin-top:0">Enter the exact base to convert (1-based). Guides placing it in the deaminase window (default protospacer positions 4–8 — confirm for your editor variant) are returned with every bystander base in the window and the predicted amino-acid changes.</p>
+    <label for="crispr-be-seq">Target sequence</label>
+    <textarea id="crispr-be-seq" placeholder="Paste target DNA sequence"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-be-editor">Editor</label>
+        <select id="crispr-be-editor"><option value="cbe">CBE — cytosine editor (C→T)</option><option value="abe">ABE — adenine editor (A→G)</option><option value="be4max">BE4max — CBE (C→T)</option><option value="ancbe4max">AncBE4max — CBE (C→T)</option><option value="abe8e">ABE8e — ABE (A→G)</option></select></div>
+      <div><label for="crispr-be-enzyme">Enzyme</label>
+        <select id="crispr-be-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="spcas9_vqr">SpCas9-VQR</option><option value="sacas9">SaCas9</option><option value="ascas12a">AsCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option><option value="spcas9_spg">SpCas9-SpG</option></select></div>
+      <div><label for="crispr-be-pos">Target base position (1-based)</label><input type="number" id="crispr-be-pos" min="1" placeholder="e.g. 120"></div>
+      <div><label for="crispr-be-frame">Codon frame (0/1/2)</label>
+        <select id="crispr-be-frame"><option value="0">0</option><option value="1">1</option><option value="2">2</option></select>
+        <label style="font-weight:400"><input type="checkbox" id="crispr-be-frame-ok"> Frame verified against CDS</label></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-be-run">Find base-editing guides</button>
+    <div class="crispr-error" id="crispr-be-error" role="alert"></div>
+    <div id="crispr-be-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-prime" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Prime editor designer (pegRNA)</h2>
+    <p class="crispr-note" style="margin-top:0">Describe the edit: a new base at the edit position (SNV), an inserted sequence right after it, or a deletion length starting at it. Candidates vary PBS length (10/13/16 nt); test 2–3 per edit experimentally. Cas9-family enzymes only in Phase 3.</p>
+    <label for="crispr-pe-seq">Target sequence</label>
+    <textarea id="crispr-pe-seq" placeholder="Paste target DNA sequence"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-pe-enzyme">Enzyme</label>
+        <select id="crispr-pe-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="spcas9_vqr">SpCas9-VQR</option><option value="sacas9">SaCas9</option><option value="stcas9">StCas9</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option><option value="spcas9_spg">SpCas9-SpG</option></select></div>
+      <div><label for="crispr-pe-pos">Edit position (1-based)</label><input type="number" id="crispr-pe-pos" min="1" placeholder="e.g. 150"></div>
+      <div><label for="crispr-pe-alt">New base for SNV (blank = insertion/deletion)</label><input type="text" id="crispr-pe-alt" maxlength="1" placeholder="T"></div>
+      <div><label for="crispr-pe-insert">Inserted sequence (optional)</label><input type="text" id="crispr-pe-insert" placeholder="TTTAAA…"></div>
+      <div><label for="crispr-pe-del">Deletion length (nt, optional)</label><input type="number" id="crispr-pe-del" min="0" value="0"></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-pe-run">Design pegRNAs</button>
+    <div class="crispr-error" id="crispr-pe-error" role="alert"></div>
+    <div id="crispr-pe-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-copilot" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">AI Copilot — describe your edit</h2>
+    <p class="crispr-note" style="margin-top:0">Rule-based intent parser (Phase 3): it reads your sentence, picks the designer mode/enzyme, and fills that form. It does not call an LLM yet — check the parsed config before running. Try: “Knockout TP53 with 4 guides” · “CBE base editing c.1799T&gt;A” · “Prime edit EGFR PE3” · “HDR knock-in FLAG with 80 bp arms”.</p>
+    <label for="crispr-cp-query">What do you want to do?</label>
+    <textarea id="crispr-cp-query" placeholder="e.g. Design CRISPR to knockout BRAF V600E with 5 guides + HDR donor for FLAG tag"></textarea>
+    <label for="crispr-cp-seq">Target sequence (optional — fills the matching panel)</label>
+    <textarea id="crispr-cp-seq" placeholder="Paste sequence (optional)"></textarea>
+    <button type="button" class="crispr-run" id="crispr-cp-run">Parse my request</button>
+    <div class="crispr-error" id="crispr-cp-error" role="alert"></div>
+    <div id="crispr-cp-out"></div>
+  </div>
+
+
+  <div class="crispr-panel" id="crispr-panel-workflow" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">End-to-end workflow</h2>
+    <p class="crispr-note" style="margin-top:0">Guide → HDR donor (when an edit is given) → flanking verification primers → cloning oligos → order row, in one run. Then continue in <a href="/primer">Primer Design</a> or the <a href="/cloning-simulator">Cloning Simulator</a>.</p>
+    <label for="crispr-wf-seq">Target sequence</label>
+    <textarea id="crispr-wf-seq" placeholder="Paste target DNA sequence"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-wf-enzyme">Enzyme</label>
+        <select id="crispr-wf-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="spcas9_vqr">SpCas9-VQR</option><option value="sacas9">SaCas9</option><option value="ascas12a">AsCas12a</option><option value="lbcas12a">LbCas12a</option><option value="spcas9_esp">eSpCas9(1.1)</option><option value="spcas9_hypa">HypaCas9</option></select></div>
+      <div><label for="crispr-wf-vector">Cloning vector</label>
+        <select id="crispr-wf-vector"><option value="px330">pX330 (BbsI)</option><option value="px458">pX458 (BbsI)</option><option value="lenticrispr">lentiCRISPR v2 (BsmBI)</option></select></div>
+      <div><label for="crispr-wf-pos">Edit position (optional, for HDR donor)</label><input type="number" id="crispr-wf-pos" min="1" placeholder="Leave blank for knockout only"></div>
+      <div><label for="crispr-wf-alt">New base (single A/C/G/T)</label><input type="text" id="crispr-wf-alt" maxlength="1" placeholder="G"></div>
+      <div><label for="crispr-wf-insert">Inserted sequence (optional, after edit position)</label><input type="text" id="crispr-wf-insert" placeholder="TTTAAA…"></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-wf-run">Run end-to-end workflow</button>
+    <div class="crispr-error" id="crispr-wf-error" role="alert"></div>
+    <div id="crispr-wf-out"></div>
+    <p class="crispr-note" id="crispr-fb-stats" style="margin-top:14px">Wet-lab feedback: loading recorded outcomes…</p>
+    <p class="crispr-note" id="crispr-fb-calibration" style="margin-top:4px"></p>
+    <p class="crispr-note" style="margin-top:4px"><a href="/api/crispr/feedback/calibration?format=csv" download>Download feedback calibration CSV</a> — descriptive aggregation of recorded outcomes only; post-hoc, not model validation, and no model is retrained.</p>
+  </div>
+
+
+  <div class="crispr-panel" id="crispr-panel-region" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Region card</h2>
+    <p class="crispr-note" style="margin-top:0">Resolve a gene symbol (HGNC alias aware), Ensembl ID, genomic region, BED line or pasted sequence to a structured card: gene identity, MANE Select transcript, exon map, domain bars and ClinVar ticks. Needs a locally installed genome bundle. Sequence mapping scans the reference and can take up to a minute.</p>
+    <div class="crispr-grid">
+      <div><label for="crispr-region-kind">Input kind</label>
+        <select id="crispr-region-kind"><option value="gene" selected>Gene symbol</option><option value="ensembl">Ensembl gene ID</option><option value="region">Region (chr:start-end)</option><option value="bed">BED line</option><option value="sequence">Pasted sequence</option></select></div>
+      <div><label for="crispr-region-organism">Organism bundle</label>
+        <select id="crispr-region-organism"><option value="human" selected>Human (GRCh38)</option><option value="mouse">Mouse (GRCm39)</option></select></div>
+    </div>
+    <label for="crispr-region-value">Value</label>
+    <textarea id="crispr-region-value" placeholder="e.g. TP53  ·  chr17:7686759-7689466  ·  chr17&#9;7686758&#9;7689466  ·  or paste DNA"></textarea>
+    <button type="button" class="crispr-run" id="crispr-region-run">Resolve region</button>
+    <div class="crispr-error" id="crispr-region-error" role="alert"></div>
+    <div id="crispr-region-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-batch" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Batch design (job engine)</h2>
+    <p class="crispr-note" style="margin-top:0">One gene symbol per line (up to 500). Runs as a content-addressed background job with retries; the same request returns the cached result. Output: per-target top guides plus a pooled multiplex plan.</p>
+    <label for="crispr-batch-genes">Targets (one gene per line)</label>
+    <textarea id="crispr-batch-genes" placeholder="TP53&#10;BRCA1&#10;EGFR"></textarea>
+    <div class="crispr-grid">
+      <div><label for="crispr-batch-enzyme">Enzyme</label>
+        <select id="crispr-batch-enzyme"><option value="spcas9_wt">SpCas9 WT</option><option value="spcas9_hf1">SpCas9-HF1</option><option value="spcas9_ng">SpCas9-NG</option><option value="sacas9">SaCas9</option><option value="ascas12a">AsCas12a</option></select></div>
+      <div><label for="crispr-batch-organism">Organism bundle</label>
+        <select id="crispr-batch-organism"><option value="human" selected>Human (GRCh38)</option><option value="mouse">Mouse (GRCm39)</option></select></div>
+    </div>
+    <button type="button" class="crispr-run" id="crispr-batch-run">Run batch job</button>
+    <div class="crispr-error" id="crispr-batch-error" role="alert"></div>
+    <div id="crispr-batch-out"></div>
+  </div>
+
+  <div class="crispr-panel" id="crispr-panel-offtarget" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:17px;font-weight:800;margin:0 0 6px">Off-target search — PAM-aware and bulge-aware</h2>
+    <p class="crispr-note" style="margin-top:0">Search a guide spacer against a reference sequence you paste here (or an installed genome index). Selecting an enzyme keeps only hits whose PAM is actually present next to the match. Bulge search adds single-base DNA (extra base in the target) and RNA (extra base in the guide) bulge alignments, scored with a documented flat penalty approximation — not the published CFD bulge matrix.</p>
+    <div class="crispr-grid">
+      <div><label for="crispr-ot-spacer">Spacer (guide) sequence</label><input type="text" id="crispr-ot-spacer" placeholder="e.g. GTCAGTCCAGTAGCTAGCTA"></div>
+      <div><label for="crispr-ot-enzyme">Enzyme (PAM filter)</label>
+        <select id="crispr-ot-enzyme">
+          <option value="" selected>No PAM filter</option>
+          <option value="spcas9_wt">SpCas9 WT — NGG</option>
+          <option value="spcas9_hf1">SpCas9-HF1 — NGG</option>
+          <option value="spcas9_ng">SpCas9-NG — NGN</option>
+          <option value="spcas9_vqr">SpCas9-VQR — NGA/NAG</option>
+          <option value="sacas9">SaCas9 — NNGRRT</option>
+          <option value="stcas9">StCas9 — NNAGAA</option>
+          <option value="ascas12a">AsCas12a — TTTV</option>
+          <option value="lbcas12a">LbCas12a — TTTV</option>
+          <option value="cas13a">Cas13a — RNA targeting (no DNA PAM)</option>
+        </select></div>
+      <div><label for="crispr-ot-genome">Genome index</label>
+        <select id="crispr-ot-genome">
+          <option value="none" selected>None — use reference sequence below</option>
+          <option value="hg38">hg38 (human)</option>
+          <option value="mm10">mm10 (mouse)</option>
+          <option value="rn6">rn6 (rat)</option>
+          <option value="danRer11">danRer11 (zebrafish)</option>
+          <option value="cel11">cel11 (C. elegans)</option>
+          <option value="dm6">dm6 (Drosophila)</option>
+          <option value="TAIR10">TAIR10 (Arabidopsis)</option>
+          <option value="rice">Rice (IRGSP-1.0)</option>
+          <option value="ecoli_k12">E. coli K12</option>
+          <option value="s_cerevisiae">S. cerevisiae</option>
+        </select></div>
+      <div><label for="crispr-ot-mm">Max mismatches (0–4)</label>
+        <select id="crispr-ot-mm"><option>0</option><option>1</option><option>2</option><option>3</option><option selected>3</option><option>4</option></select></div>
+      <div><label for="crispr-ot-bmm">Bulge max mismatches (0–3)</label><input type="number" id="crispr-ot-bmm" min="0" max="3" value="1"></div>
+    </div>
+    <label style="font-weight:400;display:inline-flex;align-items:center;gap:6px;margin:0 0 10px"><input type="checkbox" id="crispr-ot-bulges"> Include single-base bulge off-targets (flat-penalty approximation; reference sequence search only)</label>
+    <label for="crispr-ot-ref">Reference sequence (optional when a genome index is selected)</label>
+    <textarea id="crispr-ot-ref" placeholder="Paste reference DNA sequence to search within"></textarea>
+    <button type="button" class="crispr-run" id="crispr-ot-run">Search off-targets</button>
+    <div class="crispr-error" id="crispr-ot-error" role="alert"></div>
+    <div id="crispr-ot-out"></div>
+  </div>
+
+
+  <div id="crispr-results" style="display:none">
+    <h2 style="font-family:var(--font-h);font-size:20px;font-weight:800;margin:26px 0 4px">Ranked guides</h2>
+    <p id="crispr-summary" style="font-size:13px;color:#475569"></p>
+    <div id="crispr-extra-notes" style="font-size:12.5px;color:#475569;line-height:1.55"></div>
+    <svg id="crispr-viewer" width="100%" height="86" role="img" aria-label="Guide positions on target track" style="background:#fff;border:1px solid #E2E5EA;border-radius:12px;margin-top:12px"></svg>
+    <p style="font-size:12px;color:#64748B;margin-top:6px">Target track (pasted sequence — no exon annotation in paste mode). Tick colour = VigyanLLM AI Score.</p>
+    <div class="crispr-controls">
+      <div><label for="crispr-sort">Sort by</label><select id="crispr-sort"><option value="ai">AI Score</option><option value="doench2016">Doench 2016</option><option value="offtarget">Off-target count</option><option value="gc">GC%</option></select></div>
+      <div><label for="crispr-gcmin">GC min %</label><input type="number" id="crispr-gcmin" min="0" max="100" value="0" style="width:80px"></div>
+      <div><label for="crispr-gcmax">GC max %</label><input type="number" id="crispr-gcmax" min="0" max="100" value="100" style="width:80px"></div>
+      <div><label for="crispr-otmax">Max off-targets (searched runs)</label><input type="number" id="crispr-otmax" min="0" value="10" style="width:90px"></div>
+      <div><label><input type="checkbox" id="crispr-exon-only"> Exon only (when annotation present)</label></div>
+      <div><label><input type="checkbox" id="crispr-variant-free"> Variant-free only (when data loaded)</label></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button type="button" class="gchip" id="crispr-export-fasta">Export FASTA</button>
+      <button type="button" class="gchip" id="crispr-export-csv">Export CSV</button>
+      <button type="button" class="gchip" id="crispr-export-pdf">Export PDF report</button>
+    </div>
+    <div id="crispr-cards"></div>
+    <div id="crispr-recent" style="margin-top:22px"></div>
+  </div>
+</section>
+
+
+<section class="crispr-tool" aria-label="CRISPR REST API documentation">
+  <details style="background:#F8FAFC;border:1px solid #E2E5EA;border-radius:16px;padding:20px 24px">
+    <summary style="cursor:pointer;font-family:var(--font-h);font-size:16px;font-weight:800">REST API (example only free; custom queries need Pro)</summary>
+    <p style="font-size:13px;color:#475569;margin:12px 0">Base paths <code>/api/crispr</code> and <code>/v1/crispr</code> · machine-readable descriptor at <code>GET /api/crispr/docs</code> · max input 100 kb, off-target search up to 4 mismatches (Bowtie2 genome-wide when an index is installed, otherwise within the sequence you supply — every response labels its search space). Bulge search is an optional flat-penalty approximation (not the CFD bulge matrix) and runs on a supplied reference sequence only. Live variant lookup is opt-in, covers human GRCh38 ClinVar pathogenic records + gnomAD v4, is cached, and finding nothing is never a &ldquo;verified clean&rdquo; result.</p>
+    <table class="score-table">
+      <tr><th>Endpoint</th><th>Purpose</th></tr>
+      <tr><td><code>POST /design</code></td><td>Ranked knockout guides with full score breakdowns + cloning oligos; optional <code>include_bulges</code> + <code>include_live_variants</code> (opt-in region lookup, never &ldquo;verified clean&rdquo;)</td></tr>
+      <tr><td><code>POST /hdr</code></td><td>HDR donor with silent PAM/seed mutations</td></tr>
+      <tr><td><code>POST /guide-pair</code></td><td>Deletion guide pair + junction primers</td></tr>
+      <tr><td><code>POST /crispr-ia</code></td><td>CRISPRi/a promoter-window guides</td></tr>
+      <tr><td><code>POST /multiplex</code></td><td>Multi-target pool + plate map + IDT/Twist order file</td></tr>
+      <tr><td><code>POST /base-editor</code></td><td>CBE/ABE in-window guides with bystanders + AA changes</td></tr>
+      <tr><td><code>POST /prime-editor</code></td><td>pegRNA candidates (PBS + RTT)</td></tr>
+      <tr><td><code>POST /ai-copilot</code></td><td>Natural-language request → designer config (rule-based)</td></tr>
+      <tr><td><code>POST /workflow</code></td><td>End-to-end bundle: guide → donor → primers → oligos → order row</td></tr>
+      <tr><td><code>POST /report</code></td><td>MIQE-adapted experiment report (JSON or PDF)</td></tr>
+      <tr><td><code>POST /feedback</code> · <code>GET /feedback/stats</code></td><td>Wet-lab outcomes (worked/partial/failed, optional score context) + aggregate counts</td></tr>
+      <tr><td><code>GET /feedback/calibration</code> · <code>POST /feedback/calibration</code></td><td>Descriptive wet-lab feedback calibration by enzyme and score bin (<code>?format=csv</code>; post-hoc aggregation only — no model retrained)</td></tr>
+      <tr><td><code>POST /variants/live</code></td><td>Opt-in live ClinVar (pathogenic) + gnomAD v4 lookup for a human GRCh38 region (<code>chrom,start,end</code>; cached; <code>not_verified_clean</code>)</td></tr>
+      <tr><td><code>GET /index-status</code></td><td>Genome-wide off-target readiness: bundle FASTA, <code>.vlfai.json</code> index sidecar, Bowtie2 status, persistent search cache config</td></tr>
+      <tr><td><code>POST /export</code> · <code>GET /enzymes</code></td><td>FASTA/CSV/GenBank/PDF export · enzyme &amp; genome lists</td></tr>
+      <tr><td><code>POST /region-card</code> · <code>GET /bundles</code></td><td>Gene/Ensembl/region/BED/sequence → structured region card · installed genome bundles</td></tr>
+      <tr><td><code>POST /jobs</code> · <code>GET /jobs/&lt;id&gt;</code> · <code>GET /jobs/&lt;id&gt;/events</code></td><td>Content-addressed jobs (design, pipeline, batch, transcriptome, custom_bundle) · status · SSE events</td></tr>
+      <tr><td><code>POST /pipeline</code> · <code>POST /batch</code></td><td>Stage verifiers + provenance ledger · batch design (≤20 sync, more via jobs)</td></tr>
+      <tr><td><code>GET /openapi.json</code></td><td>OpenAPI 3.1.0 specification for this API (generated from the live route table by <code>scripts/gen_crispr_openapi.py</code>)</td></tr>
+    </table>
+    <pre style="font-size:12px;background:#0F172A;color:#E2E8F0;border-radius:10px;padding:14px;overflow-x:auto">curl -X POST https://www.vigyanllm.in/v1/crispr/design \
+  -H "Content-Type: application/json" \
+  -d '{"sequence":"ACGTACGT...","enzyme":"spcas9_wt","genome":"none","top_n":5}'</pre>
+    <p style="font-size:12px;color:#64748B">Research use only. Scores are computational predictions from the cited published models; validate experimentally.</p>
+  </details>
+</section>
 
 <section style="background:#F0F7FF;border-top:1px solid #DBEAFE;border-bottom:1px solid #DBEAFE;padding:48px 24px;text-align:center">
 <div style="max-width:500px;margin:0 auto">
-  <h2 style="font-family:var(--font-h);font-size:13px;font-weight:800;margin-bottom:6px">Get Early Access</h2>
-  <p style="font-size:14px;color:#475569;margin-bottom:20px">Join the waitlist for priority access when we launch the CRISPR gRNA design tool.</p>
+  <h2 style="font-family:var(--font-h);font-size:13px;font-weight:800;margin-bottom:6px">Get notified for new CRISPR modes</h2>
+  <p style="font-size:14px;color:#475569;margin-bottom:20px">All CRISPR modes — knockout, HDR knock-in, deletion, CRISPRi/a, multiplex, base editing, prime editing and the AI copilot — are available above. Join the waitlist for future assay-design modules.</p>
   <form action="https://formspree.io/f/xkgnqkav" method="POST" style="display:flex;gap:8px;max-width:420px;margin:0 auto">
     <input type="email" name="email" placeholder="Your email address" required style="flex:1;padding:11px 14px;border:1px solid #CBD5E1;border-radius:8px;font-family:var(--font-b);font-size:14px;outline:none">
     <button type="submit" style="padding:11px 24px;background:#2563EB;color:#fff;border:none;border-radius:8px;font-family:var(--font-b);font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap">Notify me</button>
@@ -655,8 +1044,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section class="features"><div class="container">
 <h2>CRISPR gRNA Design Capabilities</h2>
 <div class="grid">
-<div class="card"><h3>Cas9 gRNA Design</h3><p>Design 20 nt guide RNAs with NGG PAM recognition. On-target efficiency scoring, off-target CFD scoring, and synthesis-ready oligo output.</p><ul><li>SpCas9, SaCas9, StCas9 variants</li><li>NGG, NGA, NAG PAM support</li><li>Azimuth 2.0 on-target scoring</li><li>CFD off-target scoring (3-mismatch)</li></ul></div>
-<div class="card"><h3>Cas12a (Cpf1) Design</h3><p>Design 23-25 nt crRNAs with TTTV PAM recognition for Cas12a (Cpf1) nucleases. Supports both wild-type and enhanced variants.</p><ul><li>AsCas12a and LbCas12a</li><li>TTTV PAM recognition</li><li>5' TTTV-anchored design</li><li>DeepCRISPR on-target score</li></ul></div>
+<div class="card"><h3>Cas9 gRNA Design</h3><p>Design 20 nt guide RNAs with NGG PAM recognition. On-target efficiency scoring, off-target CFD scoring, and synthesis-ready oligo output.</p><ul><li>SpCas9, SaCas9, StCas9 variants</li><li>NGG, NGA, NAG PAM support</li><li>Doench 2016 + Moreno-Mateos on-target scoring</li><li>CFD off-target scoring (3-mismatch)</li></ul></div>
+<div class="card"><h3>Cas12a (Cpf1) Design</h3><p>Design 23-25 nt crRNAs with TTTV PAM recognition for Cas12a (Cpf1) nucleases. Supports both wild-type and enhanced variants.</p><ul><li>AsCas12a and LbCas12a</li><li>TTTV PAM recognition</li><li>5' TTTV-anchored design</li><li>23 nt spacer downstream of TTTV PAM</li></ul></div>
 <div class="card"><h3>Base Editor Guides</h3><p>Design guides for cytosine and adenine base editors with editing window placement optimisation and bystander editing prediction.</p><ul><li>CBE and ABE support</li><li>Editing window (positions 4-8)</li><li>Bystander editing prediction</li><li>Protospacer-adjacent motif check</li></ul></div>
 <div class="card"><h3>Off-Target Analysis</h3><p>Genome-wide off-target prediction with CFD scores, mismatch tolerance, and exonic/intronic target classification.</p><ul><li>Genome-wide BLAST search</li><li>CFD and MIT scoring</li><li>Exonic, intronic, intergenic classification</li><li>Top 10 off-target report</li></ul></div>
 </div></div></section>
@@ -679,12 +1068,45 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </table>
 </section>
 
+<!-- ══ Validation & Benchmarks ══ -->
+<section id="crispr-validation" style="max-width:900px;margin:48px auto;padding:0 24px">
+  <h2 style="font-family:var(--font-h);font-size:20px;font-weight:800;margin-bottom:10px">Validation &amp; Benchmarks</h2>
+  <p style="font-size:14px;color:var(--text2);line-height:1.8">Every release is checked with a 40-case local evaluation covering knockout design, Cas12a/Cas13, custom PAMs, off-target scoring, HDR donors, base editors, prime editors, multiplex pools, region cards, compliance reports, feedback calibration, jobs and provenance replay — plus runtime measurements of the main design paths. The tables below are generated by <code>scripts/run_crispr_eval.py</code> and <code>scripts/crispr_benchmark.py</code>; numbers are measured, not estimated.</p>
+  <div id="crispr-eval-summary" style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0"></div>
+  <h3 style="font-family:var(--font-h);font-size:15px;font-weight:800;margin:18px 0 6px">Runtime benchmarks</h3>
+  <div id="crispr-eval-runtime" style="overflow-x:auto;font-size:12px"></div>
+  <h3 style="font-family:var(--font-h);font-size:15px;font-weight:800;margin:18px 0 6px">Enzyme panel &amp; model applicability</h3>
+  <div id="crispr-eval-models" style="font-size:13px;color:var(--text2);line-height:1.8"></div>
+  <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Evaluation cases (40)</summary><div id="crispr-eval-cases" style="overflow-x:auto;font-size:12px;margin-top:8px"></div></details>
+</section>
+<script>
+(function(){
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  fetch('/crispr-eval.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+    var sum=document.getElementById('crispr-eval-summary'); if(!sum||!d) return;
+    var e=d.eval||{};
+    sum.innerHTML=
+      '<div style="padding:10px 14px;border:1px solid '+(e.fail?'#fecaca':'#bbf7d0')+';background:'+(e.fail?'#fef2f2':'#f0fdf4')+';border-radius:10px;font-size:13px"><strong>'+esc(e.pass)+'/'+esc(e.total)+'</strong> evaluation cases passed'+(e.blocked?' ('+esc(e.blocked)+' blocked)':'')+'</div>'+
+      '<div style="padding:10px 14px;border:1px solid var(--outline,#E2E5EA);border-radius:10px;font-size:13px">'+esc(d.enzyme_count)+' enzymes in panel</div>'+
+      '<div style="padding:10px 14px;border:1px solid var(--outline,#E2E5EA);border-radius:10px;font-size:13px">Generated '+esc(d.generated_date||'')+'</div>';
+    var rt=d.runtime||{};
+    var rlabels={design_500bp:'Knockout design · 500 bp',design_2kb:'Knockout design · 2 kb',design_10kb:'Knockout design · 10 kb',design_cas12a_2kb:'Cas12a design · 2 kb',design_cas13d_2kb:'Cas13d design · 2 kb',offtarget_score:'Off-target scoring',base_editor_2kb:'Base editor design · 2 kb',prime_editor_2kb:'Prime editor design · 2 kb'};
+    var rows=Object.keys(rt).map(function(k){var v=rt[k];return '<tr style="border-bottom:1px solid var(--outline,#E2E5EA)"><td style="padding:6px 10px">'+esc(rlabels[k]||k)+'</td><td style="padding:6px 10px;text-align:right;font-family:monospace">'+esc(Number(v.ms).toFixed(1))+' ms</td><td style="padding:6px 10px;text-align:right;font-family:monospace">'+esc(v.guides!=null?v.guides:'—')+'</td></tr>';}).join('');
+    document.getElementById('crispr-eval-runtime').innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:var(--slate,#F1F5F9);font-weight:700"><th style="padding:6px 10px;text-align:left">Benchmark</th><th style="padding:6px 10px;text-align:right">Time</th><th style="padding:6px 10px;text-align:right">Guides</th></tr></thead><tbody>'+rows+'</tbody></table><p style="font-size:11px;color:var(--muted);margin-top:6px">'+esc(d.runtime_note||'')+'</p>';
+    var m=d.models||{};
+    document.getElementById('crispr-eval-models').innerHTML='<p><strong>Published on-target models applicable:</strong> '+esc((m.applicable_enzymes||[]).join(', '))+'</p><p><strong>No published model shipped (on-target heuristic only):</strong> '+esc((m.not_applicable_enzymes||[]).join(', '))+'</p><p>'+esc(m.note||'')+'</p>';
+    var cs=(d.eval||{}).cases||[];
+    document.getElementById('crispr-eval-cases').innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:var(--slate,#F1F5F9);font-weight:700"><th style="padding:6px 10px;text-align:left">#</th><th style="padding:6px 10px;text-align:left">Case</th><th style="padding:6px 10px;text-align:left">Status</th></tr></thead><tbody>'+cs.map(function(c){return '<tr style="border-bottom:1px solid var(--outline,#E2E5EA)"><td style="padding:6px 10px">'+esc(c.case)+'</td><td style="padding:6px 10px">'+esc(c.name)+'</td><td style="padding:6px 10px;color:'+(c.status==='PASS'?'#166534':'#b91c1c')+'">'+esc(c.status)+'</td></tr>';}).join('')+'</tbody></table>';
+  }).catch(function(){});
+})();
+</script>
+
 <div class="seo-content" style="max-width:var(--max-w);margin:0 auto;padding:48px 24px 24px">
 <h2 style="font-family:var(--font-h);font-size:13px;font-weight:800;margin-bottom:8px">Frequently Asked Questions About CRISPR Guide RNA Analysis</h2>
 <p style="color:var(--muted);font-size:14px;margin-bottom:32px">Everything you need to know about using this tool</p>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">How do I design CRISPR guide RNA for genome editing?</h3>
-  <p style="font-size:14px;color:var(--text2);line-height:1.7">VigyanLLM's CRISPR tool (currently in development) will accept a target DNA sequence or gene symbol, identify all PAM sequences, rank guide RNAs by on-target efficiency score using Azimuth 2.0, and predict genome-wide off-target effects using CFD scoring. Design synthesis-ready oligos with the required adapters for your preferred delivery method.</p>
+  <p style="font-size:14px;color:var(--text2);line-height:1.7">Paste a target DNA sequence (FASTA, up to 100 kb), choose one of 14 Cas enzymes — SpCas9 WT, HF1, NG, VQR, SpG, SpRY, eSpCas9 and HypaCas9, SaCas9, StCas9, AsCas12a, LbCas12a, and RNA-targeting Cas13a and Cas13d — and the tool scans both strands for PAM sites. Guides are ranked with published on-target models (Doench 2014, Doench 2016 Rule Set 2 and Moreno-Mateos 2015) and off-target specificity (Hsu 2013/MIT and CFD) computed from the search actually performed, with hairpin ΔG from Primer3 thermodynamics and synthesis-ready px330/lentiCRISPR cloning oligos. Free access covers the built-in example; custom queries need a Pro subscription. Research use only — validate experimentally.</p>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">What is guide RNA (gRNA) and how is it designed?</h3>
@@ -692,11 +1114,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">How does VigyanLLM score CRISPR gRNA efficiency?</h3>
-  <p style="font-size:14px;color:var(--text2);line-height:1.7">VigyanLLM uses validated scoring algorithms including Azimuth 2.0 for on-target efficiency prediction, which considers nucleotide preferences at each position in the guide, GC content, and thermodynamic stability. Off-target scoring uses the CFD (Cutting Frequency Determination) algorithm that accounts for mismatch position sensitivity and bulges.</p>
+  <p style="font-size:14px;color:var(--text2);line-height:1.7">On-target scores combine the Doench 2014 and Doench 2016 Rule Set 2 feature models with the Moreno-Mateos 2015 model (trained for zebrafish and C. elegans), using GC content, melting temperature, position-specific nucleotides and poly-T penalties. Azimuth 2.0 (Chuai et al. 2018) is computed from the published Broad V3 model, validated against the official 1,000-guide oracle (MAE 0.0068, Pearson r 0.996). Off-target scoring uses Hsu 2013/MIT and CFD (Doench et al. 2016), computed from the off-target sites actually found — up to 4 mismatches, exact seeded search over an installed reference bundle, or within the provided sequence in paste mode. Every guide shows the full score breakdown.</p>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">How does VigyanLLM check for CRISPR off-target effects?</h3>
-  <p style="font-size:14px;color:var(--text2);line-height:1.7">Off-target analysis searches the genome for sequences with partial complementarity to the gRNA spacer, allowing up to 3 mismatches and 1 DNA bulge. Each potential off-target site is scored using CFD and MIT specificity scores that weight mismatches differently based on their position within the guide. Results include a ranked list of the top potential off-target sites.</p>
+  <p style="font-size:14px;color:var(--text2);line-height:1.7">Off-target analysis searches for sequences with partial complementarity to the guide spacer, allowing up to 4 mismatches. When a reference genome bundle is installed the search is genome-wide (measured median 151 s per guide at ≤3 mismatches on an 8-core i7 with 4 threads); in paste mode it searches within the sequence you provided, and every result labels which search space was used. Each site is scored with CFD and Hsu 2013/MIT specificity scores that weight mismatches by their position in the guide (PAM-proximal seed mismatches penalised most). Results include a ranked list of the top potential off-target sites. No computational method predicts off-targets perfectly — validate experimentally.</p>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">What PAM sequences does VigyanLLM CRISPR tool support?</h3>
@@ -708,11 +1130,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">Does VigyanLLM support base editing gRNA design?</h3>
-  <p style="font-size:14px;color:var(--text2);line-height:1.7">Base editing guides require the target base to be positioned within the editing window of the deaminase enzyme (typically positions 4-8 of the spacer for APOBEC-based cytosine editors). VigyanLLM will support CBE and ABE base editor guide design with editing window placement optimization and prediction of bystander editing events.</p>
+  <p style="font-size:14px;color:var(--text2);line-height:1.7">Base editing guides require the target base to sit inside the editor's activity window (typically positions 4-8 of the spacer). VigyanLLM designs CBE (C→T), BE4max/AncBE4max and ABE/ABE8e (A→G) guides with window placement, bystander prediction, and codon-level amino-acid consequences.</p>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">How to design pegRNA for prime editing?</h3>
-  <p style="font-size:14px;color:var(--text2);line-height:1.7">Prime editing uses a pegRNA that combines a guide RNA with a reverse transcriptase template encoding the desired edit. Design requires determining optimal primer binding site (PBS) length (typically 10-15 nt), reverse transcriptase template (RTT) length (10-30 nt), and nicking sgRNA positioning. This capability is planned for a future VigyanLLM update.</p>
+  <p style="font-size:14px;color:var(--text2);line-height:1.7">Prime editing uses a pegRNA that combines a guide RNA with a reverse transcriptase template encoding the desired edit. VigyanLLM designs pegRNA candidates across PBS lengths with RTT/PBS quality scoring and suggests PE3/PE3b nicking guides on the opposite strand (30-120 nt downstream for PE3, within the edit/RTT window for PE3b); add a 3-prime protective motif for epegRNA designs. Test 2-3 PBS lengths experimentally.</p>
 </div>
 <div class="faq-item" style="margin-bottom:24px">
   <h3 style="font-family:var(--font-h);font-size:13px;font-weight:700;margin-bottom:8px">Can VigyanLLM design multiple gRNAs for multiplex CRISPR?</h3>
@@ -745,25 +1167,22 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 
 
-<div id="vl-footer"><!--vl-footer-bake-start-->
-
-
 </main>
-<footer>
+<div id="vl-footer"><!--vl-footer-bake-start--><footer>
 
 <div class="footer-grid">
   <div class="footer-col">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:36px;width:auto;object-fit:contain" loading="lazy">
-      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:#fff">VigyanLLM</span>
+      <img src="/logo.png" alt="VigyanLLM Logo" class="site-logo" style="height:56px;width:auto;object-fit:contain" width="482" height="334" decoding="async">
+      <span style="font-family:var(--font-h);font-size:var(--font-sm);font-weight:800;color:rgba(255,255,255,.6)">VigyanLLM</span>
     </div>
-    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.60);line-height:1.6">Sovereign Healthcare &amp; Life Sciences AI.<br>Built in India. For the world.</p>
-    <a href="mailto:contact@vigyanllm.in" style="color:var(--saffron-light,#ff8a7a);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
+    <p style="font-size:var(--font-sm);color:rgba(255,255,255,.45);line-height:1.6">A sovereign biomedical AI and bioinformatics platform.<br>Built in India. For the world.</p>
+    <a href="mailto:contact@vigyanllm.in" style="color:rgba(255,255,255,.5);font-size:var(--font-sm);display:block;margin-top:12px">contact@vigyanllm.in</a>
     <div class="footer-social">
       <a href="https://github.com/vigyanllm" rel="me" aria-label="GitHub"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg></a>
       <a href="https://www.linkedin.com/company/vigyanllm/" rel="me" aria-label="LinkedIn"><svg aria-hidden="true" fill="#0077B5" viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></a>
       <a href="https://www.facebook.com/vigyanllm" rel="me" aria-label="Facebook"><svg aria-hidden="true" fill="#1877F2" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
-      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#FF0000" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
+      <a href="https://www.youtube.com/@VigyanLLM" rel="me" aria-label="YouTube"><svg aria-hidden="true" fill="#fff" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>
     </div>
   </div>
   <div class="footer-col">
@@ -773,8 +1192,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <a href="/blast">BLAST</a>
     <a href="/msa">MSA</a>
     <a href="/pcr-analysis">PCR Analysis</a>
-    <a href="/crispr-analysis">CRISPR <span style="font-size:var(--font-xs);font-weight:700;color:#1a1a1a;background:#FEF3C7;padding:2px 6px;border-radius:var(--radius-pill);line-height:1.3">Coming Soon</span></a>
-    <a href="/protein-docking">Docking</a>
+    <a href="/crispr-analysis">CRISPR</a>
+    <a href="/docking">Docking</a>
     <a href="/biostatistics-calculator">Biostatistics</a>
     <a href="/antibiotic-stock-calculator">Antibiotic Stocks</a>
   </div>
@@ -822,6 +1241,966 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script defer src="/review-modal.js"></script>
 <script src="/includes.js"></script>
 <script defer src="/analytics.js"></script>
+<script defer src="/feature-gate.js"></script>
   <script defer src="/auth-shared.js"></script>
+<script>
+(function(){
+  "use strict";
+  var EXAMPLE = ">demo TP53-like target (synthetic example)\nATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAGCCCCGGGGCAGGGCACAGGCAGAGGGGCCTGGGCAGGGAGTCTTCCCATGTCAGGGAGAGAAGGGCTTCACTGACAGACACGGGGAGTGTCTGTCTCT\nTTCTTTGGTTAGAAACTGGGATGATTTGTTACTACTTCTGCATCTCACTTCTGACATTAAAGGCTAAAGCAAAGCTGACTTGCAGGCCTCTGGGGTAAAAGAAAAGAGGAGTATTGGCTGATTGCAGT";
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { guides: [], seqLen: 0, preview: false, enzyme: "spcas9_wt", lastResult: null };
+  var ENZ = {
+    spcas9_wt:[/[ACGT]GG/,20,"cas9"], spcas9_hf1:[/[ACGT]GG/,20,"cas9"],
+    spcas9_ng:[/[ACGT]G[ACGT]/,20,"cas9"], spcas9_vqr:[/[ACGT]GA|[ACGT]AG/,20,"cas9"],
+    sacas9:[/[ACGT][ACGT]G[AG][AG]T/,21,"cas9"], stcas9:[/[ACGT][ACGT]AGAA/,20,"cas9"],
+    ascas12a:[/TTT[ACG]/,23,"cas12a"], lbcas12a:[/TTT[ACG]/,23,"cas12a"], cas13a:[null,28,"cas13a"]
+  };
+  function revcomp(s){ var m={A:"T",C:"G",G:"C",T:"A",U:"A",N:"N"}; return s.split("").map(function(c){return m[c]||"N";}).reverse().join(""); }
+  function cleanSeq(raw){
+    var t = String(raw||"");
+    if (t.trim().indexOf(">") === 0) t = t.split("\n").filter(function(l){return l[0] !== ">";}).join("");
+    return t.replace(/[\s\d]/g,"").toUpperCase().replace(/U/g,"T");
+  }
+  function gcOf(s){ return Math.round((s.split("G").length-1 + s.split("C").length-1) / s.length * 1000)/10; }
+  function localDesign(seq, enzyme){
+    var cfg = ENZ[enzyme] || ENZ.spcas9_wt, out = [], L = seq.length;
+    function scan(oriented, strand){
+      var res = [];
+      if (cfg[2] === "cas13a"){
+        for (var i=0;i+cfg[1]<=oriented.length;i++){
+          var sp = oriented.slice(i,i+cfg[1]); if (sp.indexOf("N")>=0) continue;
+          var a = strand==="+" ? i+1 : L-(i+cfg[1])+1;
+          res.push({spacer:sp,pam:"",strand:strand,start:a,end:a+cfg[1]-1,cut_site:null});
+        }
+        return res;
+      }
+      var re = new RegExp(cfg[0].source, "g"), m;
+      while ((m = re.exec(oriented))){
+        var ps = m.index, pe = ps + m[0].length, sp2, cut0;
+        if (cfg[2] === "cas9"){ if (ps-cfg[1] < 0) continue; sp2 = oriented.slice(ps-cfg[1],ps); cut0 = ps-3; }
+        else { if (pe+cfg[1] > oriented.length) continue; sp2 = oriented.slice(pe,pe+cfg[1]); cut0 = pe+18; }
+        if (sp2.indexOf("N")>=0) continue;
+        var s0 = cfg[2]==="cas9" ? ps-cfg[1] : pe;
+        var a2 = strand==="+" ? s0+1 : L-(s0+cfg[1])+1;
+        res.push({spacer:sp2,pam:m[0],strand:strand,start:a2,end:a2+cfg[1]-1,cut_site: strand==="+"?cut0+1:L-cut0,pam_start: strand==="+"?ps+1:L-pe+1});
+      }
+      return res;
+    }
+    scan(seq,"+").forEach(function(g){out.push(g);});
+    scan(revcomp(seq),"-").forEach(function(g){out.push(g);});
+    return out.slice(0,200).map(function(g,i){
+      var gc = gcOf(g.spacer), polyT = /T{4,}/.test(g.spacer);
+      var base = Math.max(0, 1 - Math.abs(gc-55)/60) - (polyT?0.35:0);
+      var ai = Math.round(Math.max(0,Math.min(1,base))*1000)/1000;
+      return { id:"PREVIEW-"+(i+1), spacer:g.spacer, pam:g.pam||"", enzyme:enzyme, strand:g.strand,
+        start:g.start, end:g.end, cut_site:g.cut_site, gc_content:gc,
+        scores:{ vigyanllm_ai_score:{score:ai}, doench_2016:null, doench_2014:null, moreno_mateos_2015:null,
+          azimuth_2_0:null, azimuth_status:"preview_local", cfd_score:null, hsu_2013:null, mit_score:null },
+        secondary_structure:{ gc_content:gc, hairpin_dg:null, poly_t:{has_poly_t:polyT} },
+        off_targets:[], off_target_search:{search_mode:"preview_local_no_offtarget_search"},
+        variant_status:{status:"not_available", variant_free:null},
+        oligos:{ forward_oligo:"CACC"+(g.spacer[0]!=="G"?"G":"")+g.spacer, reverse_oligo:"AAAC"+revcomp(g.spacer)+"C", vector:"px330" } };
+    });
+  }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function aiOf(g){ var s=g.scores && g.scores.vigyanllm_ai_score; return s && typeof s.score==="number" ? s.score : null; }
+  function aiClass(a){ return a==null?"ai-bad":(a>=0.80?"ai-good":(a>=0.60?"ai-mid":"ai-bad")); }
+  function fmt(v,d){ return (v==null||v==="") ? "—" : (typeof v==="number" ? v.toFixed(d==null?2:d) : String(v)); }
+  function showError(msg){ var e=$("crispr-error"); e.style.display="block"; e.textContent=msg; }
+  function hideMsgs(){ $("crispr-error").style.display="none"; $("crispr-warn").style.display="none"; }
+
+  document.querySelectorAll('input[name="crispr-input-mode"]').forEach(function(r){
+    r.addEventListener("change", function(){
+      ["sequence","gene","coordinates"].forEach(function(m2){ $("crispr-mode-"+m2).style.display = (m2===r.value?"block":"none"); });
+    });
+  });
+  $("crispr-example").addEventListener("click", function(){ $("crispr-seq").value = EXAMPLE; });
+
+  function filteredGuides(){
+    var gcmin = parseFloat($("crispr-gcmin").value||"0"), gcmax = parseFloat($("crispr-gcmax").value||"100");
+    var otmax = parseInt($("crispr-otmax").value||"10",10);
+    var exonOnly = $("crispr-exon-only").checked, varFree = $("crispr-variant-free").checked;
+    var list = state.guides.filter(function(g){
+      if (g.gc_content < gcmin || g.gc_content > gcmax) return false;
+      if ((g.off_targets||[]).length > otmax && otmax >= 0 && state.preview===false && g.off_target_search && g.off_target_search.status==="ok") return false;
+      if (exonOnly && g.region && g.region!=="exon") return false;
+      if (varFree && g.variant_status && g.variant_status.variant_free === false) return false;
+      return true;
+    });
+    var sort = $("crispr-sort").value;
+    list.sort(function(a,b){
+      if (sort==="doench2016") return (b.scores.doench_2016||0)-(a.scores.doench_2016||0);
+      if (sort==="offtarget") return (a.off_targets||[]).length-(b.off_targets||[]).length;
+      if (sort==="gc") return Math.abs((b.gc_content||0)-55)-Math.abs((a.gc_content||0)-55);
+      return (aiOf(b)||0)-(aiOf(a)||0);
+    });
+    return list;
+  }
+
+  function renderViewer(list){
+    var svg = $("crispr-viewer"), W = 1000, H = 86, L = Math.max(state.seqLen,1);
+    var parts = ['<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>',
+      '<line x1="20" y1="44" x2="'+(W-20)+'" y2="44" stroke="#94A3B8" stroke-width="3"/>'];
+    list.slice(0,60).forEach(function(g){
+      var x = 20 + ((g.start||1)-1)/L*(W-40), w = Math.max(4, ((g.end||g.start)- (g.start||1) +1)/L*(W-40));
+      var a = aiOf(g), col = a==null?"#DC2626":(a>=0.8?"#16A34A":(a>=0.6?"#D97706":"#DC2626"));
+      parts.push('<rect x="'+x.toFixed(1)+'" y="34" width="'+w.toFixed(1)+'" height="20" rx="3" fill="'+col+'" opacity="0.85"><title>'+esc(g.id)+' AI '+(a==null?"—":a)+'</title></rect>');
+    });
+    svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.innerHTML = parts.join("");
+  }
+
+  function render(){
+    var list = filteredGuides();
+    $("crispr-results").style.display = "block";
+    var mode = list.length && list[0].off_target_search ? (list[0].off_target_search.search_mode||"") : "";
+    $("crispr-summary").textContent = list.length + " guide(s) shown of " + state.guides.length +
+      (state.preview ? " · PREVIEW (local scoring — server unreachable)" : "") +
+      (mode ? " · Search: " + mode : "");
+    var extra = "";
+    var lr = state.lastResult || {};
+    var bsum = lr.bulge_search || {};
+    if (bsum.requested){
+      extra += bsum.included
+        ? '<p style="margin:4px 0">Bulge search: included — flat bulge-penalty approximation (<code>'+esc(bsum.approximation||"")+'</code>), not the published CFD bulge matrix'+(bsum.n_guides_with_bulge_hits!=null?' · guides with bulge hits: '+esc(bsum.n_guides_with_bulge_hits):'')+'.</p>'
+        : '<p style="margin:4px 0">Bulge search: not included ('+esc(bsum.reason||"unavailable")+').</p>';
+    }
+    var lv = lr.live_variants || {};
+    if (lv.requested){
+      if (lv.status === "ok" || lv.status === "partial"){
+        extra += '<p style="margin:4px 0">Live variant lookup ('+esc(lv.status)+' · '+esc(lv.assembly||"")+' · '+esc((lv.sources_requested||[]).join(", "))+'): '+esc(lv.n_variants==null?"?":lv.n_variants)+' variant(s) found, '+esc(lv.n_merged==null?0:lv.n_merged)+' merged into the variant checker. Cached public-database lookup — <strong>not verified clean</strong>.</p>';
+      } else {
+        extra += '<p style="margin:4px 0">Live variant lookup: unavailable ('+esc(lv.reason||lv.status||"unknown")+')'+(lv.note?' — '+esc(lv.note):'')+'.</p>';
+      }
+    }
+    var notesEl = $("crispr-extra-notes"); if (notesEl) notesEl.innerHTML = extra;
+    renderViewer(list);
+    var html = "";
+    list.forEach(function(g, idx){
+      var sc = g.scores||{}, ai = aiOf(g);
+      var ss = g.secondary_structure||{};
+      var varTxt = "Variant status unknown (no data loaded)";
+      if (g.variant_status && g.variant_status.variant_free === true) varTxt = "No known SNP/ClinVar overlap in loaded data";
+      if (g.variant_status && g.variant_status.variant_free === false) varTxt = "⚠ Variant overlap flagged — see details";
+      var ots = (g.off_targets||[]).slice(0,5).map(function(o){
+        return "<li>"+esc(o.target_sequence||"")+" — "+(o.mismatch_count==null?"?":o.mismatch_count)+" mismatches"+
+          (o.mismatch_positions&&o.mismatch_positions.length?" @ "+o.mismatch_positions.join(", "):"")+
+          (o.start?" · pos "+o.start+" ("+(o.strand||"")+")":"")+"</li>";
+      }).join("");
+      /* PAM-awareness of the search that produced these hits */
+      var pf = (g.off_target_search||{}).pam_filter;
+      var pfTxt = "";
+      if (pf) pfTxt = pf.applied
+        ? " · PAM-aware: "+(pf.kept_with_pam||0)+" hit(s) kept with PAM, "+(pf.dropped_without_pam||0)+" dropped without one"
+        : " · PAM filter not applied ("+esc(pf.reason||"unavailable")+")";
+      /* Model applicability: published on-target models are SpCas9(NGG)-only */
+      var applTxt = "";
+      if (sc.on_target_mean == null && sc.on_target_method) {
+        applTxt = '<br><span style="color:#92400E">Published on-target models (Doench 2014/2016, Moreno-Mateos 2015, Azimuth 2.0) are n/a for this enzyme — validated on SpCas9 (NGG) only. Ranking uses the documented GC/poly-T proxy ('+fmt(sc.on_target_heuristic,3)+'), which is not a cleavage-efficiency prediction.</span>';
+      }
+      /* Allele-specificity from known population variants */
+      var alleleTxt = "";
+      var al = g.allele_specificity;
+      if (al && al.allele_specific) alleleTxt = '<br><strong style="color:#DC2626">Allele-specific risk ('+esc(al.severity||"")+'): '+esc(al.note||"")+'</strong>';
+      else if (al && al.status === "unknown") alleleTxt = '<br><span style="color:#64748B">Allele specificity not assessed — '+esc(al.note||"no variant data loaded")+'</span>';
+      html += '<article class="guide-card"><div class="guide-head">'+
+        '<span class="ai-badge '+aiClass(ai)+'">VigyanLLM AI: '+(ai==null?"—":ai.toFixed(2))+'</span>'+
+        '<span class="guide-seq">'+esc(g.spacer)+(g.pam?' <span style="color:#1565C0">['+esc(g.pam)+']</span>':'')+'</span></div>'+
+        '<div class="guide-meta">Position: '+(g.start||"—")+'–'+(g.end||"—")+' ('+esc(g.strand||"") +') · Cut site: '+(g.cut_site||"—")+
+        ' · GC: '+fmt(g.gc_content,1)+'% · Off-targets shown: '+(g.off_targets||[]).length+pfTxt+
+        ' · Hairpin ΔG: '+fmt(ss.hairpin_dg,2)+' · Tm: '+fmt(ss.tm_nn,1)+'°C'+
+        (g.bulge_search && g.bulge_search.included ? ' · Bulge hits: '+(g.bulge_search.n_bulge_hits==null?"—":g.bulge_search.n_bulge_hits) : '')+
+        (g.variant_status && g.variant_status.status && String(g.variant_status.status).indexOf("live_lookup")>=0 ? ' · Variant data: '+esc(g.variant_status.status) : '')+
+        '<br>'+esc(varTxt)+
+        applTxt+alleleTxt+
+        (ss.poly_t&&ss.poly_t.has_poly_t?' · <strong style="color:#DC2626">Poly-T run (Pol III termination risk)</strong>':'')+'</div>'+
+        '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:700">Score breakdown &amp; evidence</summary>'+
+        '<table class="score-table">'+
+        '<tr><th>Score</th><th>Value</th><th>Source</th></tr>'+
+        '<tr><td>Doench 2014 (on-target)</td><td>'+fmt(sc.doench_2014,1)+'</td><td>Doench et al. 2014</td></tr>'+
+        '<tr><td>Doench 2016 Rule Set 2</td><td>'+fmt(sc.doench_2016,3)+'</td><td>Doench et al. 2016</td></tr>'+
+        '<tr><td>Moreno-Mateos 2015</td><td>'+fmt(sc.moreno_mateos_2015,3)+'</td><td>Moreno-Mateos et al. 2015 (zebrafish/C. elegans-trained)</td></tr>'+
+        '<tr><td>Azimuth 2.0 (RS2)</td><td>'+(sc.azimuth_2_0==null?esc(sc.azimuth_status||"unavailable"):fmt(sc.azimuth_2_0,3))+'</td><td>Chuai et al. 2018 (published Broad V3 trees)</td></tr>'+
+        '<tr><td>Hsu 2013 / MIT specificity</td><td>'+fmt(sc.hsu_2013,3)+' / '+fmt(sc.mit_score,1)+'</td><td>Hsu et al. 2013</td></tr>'+
+        '<tr><td>CFD off-target</td><td>'+fmt(sc.cfd_score,3)+'</td><td>Doench et al. 2016 (CFD)</td></tr>'+
+        '<tr><td>Composite specificity (0–100)</td><td>'+fmt(sc.specificity_score,1)+(sc.specificity_label?' ('+esc(sc.specificity_label)+')':'')+'</td><td>0.5 × CFD + 0.5 × Hsu/MIT</td></tr>'+
+        '<tr><td>Structure score</td><td>'+fmt(sc.structure_score,3)+'</td><td>Hairpin ΔG + poly-T + homopolymers</td></tr>'+
+        (sc.on_target_mean==null?'<tr><td colspan="3" style="color:#92400E">Applicability: Doench 2014/2016, Moreno-Mateos 2015 and Azimuth 2.0 were validated on SpCas9 (NGG) only — n/a for this enzyme. Ranking uses <code>on_target_heuristic</code> = '+fmt(sc.on_target_heuristic,3)+' (GC/poly-T proxy, not a published model).</td></tr>':'')+'</table>'+
+        (ots?'<p style="font-size:13px;font-weight:700;margin-top:10px">Top off-targets (up to 4 mismatches, '+(esc((g.off_target_search||{}).search_mode||"provided sequence"))+esc(pfTxt)+')</p><ul class="ot-list">'+ots+'</ul>':'<p class="ot-list">No off-targets found within the searched space (≤ selected mismatches).'+esc(pfTxt)+'</p>')+
+        (g.oligos&&g.oligos.forward_oligo?'<div class="oligo-box">'+(g.oligos.oligo_label?esc(g.oligos.oligo_label)+'<br>':'Forward oligo: ')+esc(g.oligos.forward_oligo)+'<br>Reverse oligo: '+esc(g.oligos.reverse_oligo)+'<br><span style="color:#64748B">'+(g.oligos.oligo_label?esc(g.oligos.cloning_note||''):'Vector: '+esc(g.oligos.vector||"px330")+' · cloning enzyme: '+esc(g.oligos.cloning_enzyme||"BbsI"))+'</span></div>':'')+
+        (g.oligos&&g.oligos.crrna&&g.oligos.crrna.status==="ok"?'<div class="oligo-box">Mature crRNA (5′→3′, RNA): '+esc(g.oligos.crrna.mature_crrna_rna)+'<br><span style="color:#64748B">Direct repeat '+esc(g.oligos.crrna.direct_repeat)+' ('+g.oligos.crrna.direct_repeat_len+' nt) + spacer · '+esc(g.oligos.crrna.source)+'</span></div>':'')+
+        (g.oligos&&g.oligos.crrna&&g.oligos.crrna.status==="unavailable"?'<div class="oligo-box" style="border-style:dashed">crRNA oligos unavailable ('+esc(g.oligos.crrna.reason||"")+'): '+esc(g.oligos.crrna.note||"")+'</div>':'')+
+        '</details>'+
+        '<div class="guide-actions"><a class="gchip" href="/primer">→ Verification primers</a><a class="gchip" href="/cloning-simulator">→ Cloning Sim</a><a class="gchip" href="/tm-calculator">→ Tm Calculator</a>'+
+        '<button type="button" class="gchip" data-copy="'+esc(g.spacer)+'">Copy spacer</button></div>'+
+        '<div class="feedback-row"><span>Ran this guide? (saved locally — closed-loop learning in Phase 4)</span>'+
+        '<button type="button" class="gchip" data-fb="worked" data-gid="'+esc(g.id)+'">Worked</button>'+
+        '<button type="button" class="gchip" data-fb="partial" data-gid="'+esc(g.id)+'">Partial</button>'+
+        '<button type="button" class="gchip" data-fb="failed" data-gid="'+esc(g.id)+'">Failed</button></div></article>';
+    });
+    $("crispr-cards").innerHTML = html || '<p style="color:#475569;font-size:14px;margin-top:14px">No guides match the current filters. Widen the GC range or clear filters.</p>';
+    document.querySelectorAll("[data-copy]").forEach(function(b){ b.addEventListener("click", function(){ if(navigator.clipboard) navigator.clipboard.writeText(b.getAttribute("data-copy")); b.textContent="Copied"; }); });
+    document.querySelectorAll("[data-fb]").forEach(function(b){ b.addEventListener("click", function(){
+      var fb = JSON.parse(localStorage.getItem("vl_crispr_feedback")||"{}");
+      fb[b.getAttribute("data-gid")] = {outcome:b.getAttribute("data-fb"), at:new Date().toISOString()};
+      localStorage.setItem("vl_crispr_feedback", JSON.stringify(fb)); b.textContent = "Saved — thank you";
+    });});
+  }
+
+  function saveRecent(enzyme, n){
+    var rec = JSON.parse(localStorage.getItem("vl_crispr_recent")||"[]");
+    rec.unshift({enzyme:enzyme, guides:n, at:new Date().toISOString().slice(0,10)});
+    localStorage.setItem("vl_crispr_recent", JSON.stringify(rec.slice(0,5)));
+    $("crispr-recent").innerHTML = "<p style='font-size:13px;color:#64748B'>Recent designs (this browser): "+rec.slice(0,5).map(function(r){return esc(r.enzyme)+" · "+r.guides+" guides · "+esc(r.at);}).join(" &nbsp;|&nbsp; ")+"</p>";
+  }
+
+  function download(name, text, type){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type:type||"text/plain"}));
+    a.download = name; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);}, 500);
+  }
+
+  $("crispr-run").addEventListener("click", function(){
+    hideMsgs();
+    var mode = document.querySelector('input[name="crispr-input-mode"]:checked').value;
+    var enzyme = $("crispr-enzyme").value, genome = $("crispr-genome").value;
+    var payload = { enzyme:enzyme, genome:genome, vector:$("crispr-vector").value,
+      max_mismatches:parseInt($("crispr-mm").value,10), top_n:50,
+      organism:$("crispr-organism").value, splice_policy:$("crispr-splice").value,
+      ranking_profile:$("crispr-ranking").value,
+      custom_pam:$("crispr-custom-pam").value.trim(),
+      custom_spacer_len:parseInt($("crispr-custom-len").value||"20",10),
+      include_bulges:$("crispr-bulges").checked,
+      bulge_max_mismatches:parseInt($("crispr-bmm").value||"1",10),
+      include_live_variants:$("crispr-live-variants").checked };
+    if (payload.include_live_variants){
+      var srcSel = $("crispr-live-sources");
+      if (srcSel) payload.live_variant_sources = srcSel.value.split(",").filter(function(s){ return s; });
+    }
+    var rawSeq = "";
+    if (mode === "sequence"){ rawSeq = $("crispr-seq").value; payload.sequence = rawSeq; }
+    else if (mode === "gene"){ payload.gene = $("crispr-gene").value.trim(); rawSeq = $("crispr-seq").value; }
+    else { payload.coordinates = $("crispr-coords").value.trim(); rawSeq = $("crispr-seq").value; }
+    var btn = $("crispr-run"); btn.disabled = true; btn.textContent = "Designing…";
+    fetch("/api/crispr/design", {method:"POST", headers:{"Content-Type":"application/json"},
+      credentials:"include", body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
+      .then(function(res){
+        btn.disabled = false; btn.textContent = "Design guides";
+        if (!res.ok){
+          if (mode === "sequence" && rawSeq && !(res.j && (res.j.code === 'TRIAL_EXHAUSTED' || res.j.code === 'PRO_REQUIRED'))){
+            state.guides = localDesign(cleanSeq(rawSeq), enzyme); state.seqLen = cleanSeq(rawSeq).length;
+            state.preview = true; state.enzyme = enzyme; state.lastResult = null;
+            var w = $("crispr-warn"); w.style.display="block";
+            w.textContent = "Server design unavailable (" + (res.j.error||res.status) + "). Showing local preview scoring (PAM + GC only) — reconnect for full published-model scores.";
+            render(); saveRecent(enzyme, state.guides.length);
+          } else { showError(res.j.error || "Design failed. Paste a sequence to use preview mode."); }
+          return;
+        }
+        state.guides = res.j.guides||[]; state.seqLen = res.j.input_length_bp||0; state.preview=false; state.enzyme=enzyme;
+        state.lastResult = res.j;
+        render(); saveRecent(enzyme, state.guides.length);
+      })
+      .catch(function(){
+        btn.disabled = false; btn.textContent = "Design guides";
+        if (mode === "sequence" && rawSeq){
+          state.guides = localDesign(cleanSeq(rawSeq), enzyme); state.seqLen = cleanSeq(rawSeq).length;
+          state.preview = true; state.enzyme = enzyme; state.lastResult = null;
+          var w2 = $("crispr-warn"); w2.style.display="block";
+          w2.textContent = "Server unreachable. Showing local preview scoring (PAM + GC only) — full scores need the backend.";
+          render(); saveRecent(enzyme, state.guides.length);
+        } else { showError("Could not reach the design server. Paste a sequence for local preview, or try again."); }
+      });
+  });
+
+  ["crispr-sort","crispr-gcmin","crispr-gcmax","crispr-otmax","crispr-exon-only","crispr-variant-free"].forEach(function(id){
+    $(id).addEventListener("change", render);
+  });
+
+  $("crispr-export-fasta").addEventListener("click", function(){
+    var lines = [];
+    filteredGuides().forEach(function(g){
+      lines.push(">"+g.id+" spacer enzyme="+g.enzyme+" gc="+g.gc_content);
+      lines.push(g.spacer);
+      if (g.oligos && g.oligos.forward_oligo){ lines.push(">"+g.id+" forward_oligo"); lines.push(g.oligos.forward_oligo); lines.push(">"+g.id+" reverse_oligo"); lines.push(g.oligos.reverse_oligo); }
+    });
+    download("crispr-guides.fasta", lines.join("\n")+"\n");
+  });
+  $("crispr-export-csv").addEventListener("click", function(){
+    var rows = [["guide_id","spacer","pam","enzyme","strand","start","end","cut_site","gc_content","ai_score","doench_2016","cfd_score","forward_oligo","reverse_oligo"]];
+    filteredGuides().forEach(function(g){ var sc=g.scores||{};
+      rows.push([g.id,g.spacer,g.pam||"",g.enzyme,g.strand,g.start,g.end,g.cut_site||"",g.gc_content, aiOf(g)||"", sc.doench_2016||"", sc.cfd_score||"", (g.oligos||{}).forward_oligo||"", (g.oligos||{}).reverse_oligo||""]); });
+    download("crispr-guides.csv", rows.map(function(r){return r.join(",");}).join("\n")+"\n", "text/csv");
+  });
+  $("crispr-export-pdf").addEventListener("click", function(){
+    var w = window.open("", "_blank");
+    var rows = filteredGuides().map(function(g){ var sc=g.scores||{};
+      return "<tr><td>"+esc(g.spacer)+"</td><td>"+esc(g.pam||"")+"</td><td>"+(aiOf(g)==null?"—":aiOf(g).toFixed(2))+"</td><td>"+fmt(sc.doench_2016,3)+"</td><td>"+fmt(sc.cfd_score,3)+"</td><td>"+esc((g.oligos||{}).forward_oligo||"")+"</td></tr>"; }).join("");
+    w.document.write("<html><head><title>CRISPR Guide Report</title><style>body{font-family:sans-serif}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;font-size:12px}</style></head><body><h1>VigyanLLM CRISPR Guide Report</h1><p>Research use only. Scores are computational predictions.</p><table><tr><th>Spacer</th><th>PAM</th><th>AI</th><th>Doench2016</th><th>CFD</th><th>Forward oligo</th></tr>"+rows+"</table></body></html>");
+    w.document.close(); w.focus(); w.print();
+  });
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function fmt(v,d){ return (v==null||v==="")?"—":(typeof v==="number"?v.toFixed(d==null?2:d):String(v)); }
+  function download(name, text, type){
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain"}));
+    a.download=name; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},500);
+  }
+  function post(path, payload){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); });
+  }
+  function errOut(id, msg){ var e=$(id); if(e){ e.style.display="block"; e.textContent=msg; } }
+  function clearErr(id){ var e=$(id); if(e) e.style.display="none"; }
+
+  /* --- Tab switching: knockout (default panels) vs Phase 2 panels --- */
+  var tabs = document.querySelectorAll(".crispr-tab[data-mode]");
+  function activate(mode){
+    tabs.forEach(function(b){
+      var on = b.getAttribute("data-mode") === mode;
+      b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    var koPanel = document.querySelector(".crispr-panel:not([id^='crispr-panel-'])");
+    var isKO = (mode === "knockout");
+    if (koPanel) koPanel.style.display = isKO ? "" : "none";
+    ["hdr","deletion","ia","multiplex","base","prime","copilot","workflow","region","batch","offtarget"].forEach(function(m){
+      var p = $("crispr-panel-"+m); if (p) p.style.display = (m === mode) ? "" : "none";
+    });
+    var res = $("crispr-results"); if (res && !isKO) res.style.display = "none";
+    if (res && isKO && res.querySelector(".guide-card")) res.style.display = "";
+  }
+  tabs.forEach(function(b){ b.addEventListener("click", function(){ activate(b.getAttribute("data-mode")); }); });
+
+  /* --- HDR donor --- */
+  $("crispr-hdr-run").addEventListener("click", function(){
+    clearErr("crispr-hdr-error");
+    var payload = { sequence:$("crispr-hdr-seq").value, enzyme:$("crispr-hdr-enzyme").value,
+      edit_position:parseInt($("crispr-hdr-pos").value,10), alt_base:$("crispr-hdr-alt").value.trim(),
+      insert_sequence:$("crispr-hdr-insert").value.trim(), arm_length:parseInt($("crispr-hdr-arm").value,10),
+      donor_type:"ssodn", frame:parseInt($("crispr-hdr-frame").value,10),
+      frame_verified:$("crispr-hdr-frame-ok").checked };
+    post("/api/crispr/hdr", payload).then(function(res){
+      if (!res.ok){ errOut("crispr-hdr-error", res.j.error || "HDR design failed."); return; }
+      var j = res.j, muts = (j.mutations||[]).map(function(m){
+        return "<li>"+esc(m.kind||"edit")+" @ "+esc(m.position)+(m.ref?" "+esc(m.ref)+"→"+esc(m.alt):"")+(m.inserted?" +"+esc(m.inserted):"")+"</li>";
+      }).join("");
+      var warns = (j.warnings||[]).map(function(w){ return "<li>"+esc(w)+"</li>"; }).join("");
+      $("crispr-hdr-out").innerHTML =
+        '<div class="guide-card"><div class="guide-meta" style="font-size:14px">'+
+        '<strong>Donor ('+esc(j.donor_type)+', '+j.donor_length+' nt)</strong> — arms '+j.left_arm_length+' / '+j.right_arm_length+' nt · '+
+        'silent protection: '+(j.silent_protection? esc(j.silent_protection.kind)+" @ pos "+j.silent_protection.position+" ("+esc(j.silent_protection.ref)+"→"+esc(j.silent_protection.alt)+") · synonymous verified: "+(j.silent_synonymous_verified?"yes":"NOT verified") : "<strong>none — re-cutting possible</strong>")+
+        '<br>Mutations:</div><ul class="ot-list">'+muts+'</ul>'+
+        (warns?'<ul class="ot-list" style="color:#92400E">'+warns+'</ul>':'')+
+        '<div class="oligo-box">'+esc(j.donor_sequence)+'</div>'+
+        (function(vp){
+          if (!vp) return "";
+          if (vp.status !== "ok") return '<p class="crispr-note">Verification primers unavailable ('+esc(vp.reason||"")+'): '+esc(vp.note||"")+'</p>';
+          return '<p class="crispr-note" style="margin-top:10px"><strong>Verification primers</strong> — '+vp.amplicon_bp+' bp amplicon spanning the edit, annealing outside the homology arms (left arm ends at '+vp.homology_arm_bounds.left_arm_last_base+', right arm starts at '+vp.homology_arm_bounds.right_arm_first_base+'):</p>'+
+            '<table class="score-table"><tr><th>Primer</th><th>Sequence (5′→3′)</th><th>Position</th><th>Tm °C</th><th>GC %</th></tr>'+
+            '<tr><td>Forward</td><td><code>'+esc(vp.forward.oligo)+'</code></td><td>'+vp.forward.start+'–'+vp.forward.end+'</td><td>'+fmt(vp.forward.tm,1)+'</td><td>'+fmt(vp.forward.gc,1)+'</td></tr>'+
+            '<tr><td>Reverse</td><td><code>'+esc(vp.reverse.oligo)+'</code></td><td>'+vp.reverse.start+'–'+vp.reverse.end+'</td><td>'+fmt(vp.reverse.tm,1)+'</td><td>'+fmt(vp.reverse.gc,1)+'</td></tr></table>'+
+            '<p class="crispr-note">'+esc(vp.note||"")+'</p>';
+        })(j.verification_primers)+
+        '<p class="crispr-note">'+esc(j.recommendation||"")+'</p>'+
+        '<div class="guide-actions"><button type="button" class="gchip" id="crispr-hdr-dl">Download donor FASTA</button></div></div>';
+      $("crispr-hdr-dl").addEventListener("click", function(){
+        download("hdr-donor.fasta", ">hdr_donor enzyme="+j.enzyme+" edit=@"+j.edit_position+"\n"+j.donor_sequence+"\n");
+      });
+    }).catch(function(){ errOut("crispr-hdr-error","Could not reach the server. HDR design needs the backend (knockout preview works offline)."); });
+  });
+
+  /* --- Guide pair deletion --- */
+  $("crispr-del-run").addEventListener("click", function(){
+    clearErr("crispr-del-error");
+    var sweep = $("crispr-del-sweep").checked;
+    var payload = { sequence:$("crispr-del-seq").value, enzyme:$("crispr-del-enzyme").value,
+      region_start:parseInt($("crispr-del-start").value,10), region_end:parseInt($("crispr-del-end").value,10) };
+    if (sweep){
+      payload.mode = "sweep";
+      payload.min_deletion_bp = parseInt($("crispr-del-min").value||"100",10);
+      payload.max_deletion_bp = parseInt($("crispr-del-max").value||"10000",10);
+      payload.top_n = 10;
+    }
+    post("/api/crispr/guide-pair", payload)
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-del-error", res.j.error || "Guide pair design failed."); return; }
+      var j = res.j;
+      if (j.mode === "guide_pair_sweep"){
+        var srows = (j.candidates||[]).map(function(c,i){
+          return '<tr><td><strong>#'+(i+1)+'</strong></td><td>'+c.deletion_size_bp+' bp</td>'+
+            '<td style="font-family:monospace">'+esc(c.upstream_guide.spacer)+' ['+esc(c.upstream_guide.pam||"")+'] @ cut '+c.upstream_guide.cut_site+'</td>'+
+            '<td style="font-family:monospace">'+esc(c.downstream_guide.spacer)+' ['+esc(c.downstream_guide.pam||"")+'] @ cut '+c.downstream_guide.cut_site+'</td>'+
+            '<td>'+fmt(c.mean_activity,3)+'</td><td>'+fmt(c.min_activity,3)+'</td></tr>';
+        }).join("");
+        $("crispr-del-out").innerHTML = '<div class="guide-card"><p class="guide-meta" style="font-size:14px"><strong>'+j.pair_count+' guide pairs</strong> flanking region '+j.region_to_delete.start+'–'+j.region_to_delete.end+' with deletions '+j.deletion_window.min_bp+'–'+j.deletion_window.max_bp+' bp'+(j.candidates&&j.candidates.length?' (showing top '+j.candidates.length+')':'')+'</p>'+
+          (srows ? '<table class="score-table"><tr><th>Rank</th><th>Deletion</th><th>Upstream guide</th><th>Downstream guide</th><th>Mean activity</th><th>Min activity</th></tr>'+srows+'</table>'
+                 : '<p class="guide-meta" style="color:#92400E"><strong>0 guide pairs found</strong> for deletion window '+(j.deletion_window||{}).min_bp+'–'+(j.deletion_window||{}).max_bp+' bp. '+
+                   'Upstream guides in region: '+(j.n_upstream_guides==null?"?":j.n_upstream_guides)+' · downstream guides: '+(j.n_downstream_guides==null?"?":j.n_downstream_guides)+
+                   ((j.n_upstream_guides===0 && j.n_downstream_guides===0)
+                      ? ' — no PAM sites were found on either side of the region; check the enzyme/PAM and that the region is inside the sequence.'
+                      : (j.n_upstream_guides===0 ? ' — no upstream guide before the region; move the region start later or widen it.'
+                         : (j.n_downstream_guides===0 ? ' — no downstream guide after the region; move the region end earlier or widen it.'
+                            : ' — guides exist on both sides but none fit the requested deletion size; widen min/max deletion bp.')))+
+                   '</p>')+
+          '<p class="crispr-note">'+esc(j.ranking||"")+'. '+esc(j.note||"")+'</p></div>';
+        return;
+      }
+      var up = j.upstream_guide, down = j.downstream_guide, jp = j.junction_primers;
+      var html = '<div class="guide-card"><p class="guide-meta" style="font-size:14px"><strong>Deletion: '+j.deletion_size_bp+' bp</strong> between cuts '+(up.cut_site||"—")+' and '+(down.cut_site||"—")+'</p>'+
+        '<div class="oligo-box">Upstream: '+esc(up.spacer)+' ['+esc(up.pam||"")+'] @ '+up.start+'–'+up.end+' (cut '+up.cut_site+')<br>Downstream: '+esc(down.spacer)+' ['+esc(down.pam||"")+'] @ '+down.start+'–'+down.end+' (cut '+down.cut_site+')</div>';
+      if (jp){
+        html += '<table class="score-table"><tr><th>Primer</th><th>Oligo (5\'→3\')</th><th>Tm °C</th></tr>'+
+          '<tr><td>Forward (junction)</td><td style="font-family:monospace">'+esc(jp.forward_primer.oligo)+'</td><td>'+fmt(jp.forward_primer.tm_nn,1)+'</td></tr>'+
+          '<tr><td>Reverse (junction)</td><td style="font-family:monospace">'+esc(jp.reverse_primer.oligo)+'</td><td>'+fmt(jp.reverse_primer.tm_nn,1)+'</td></tr></table>'+
+          '<p class="guide-meta">WT product: '+jp.wt_product_bp+' bp · Deleted allele: '+jp.deleted_allele_product_bp+' bp</p>';
+      } else { html += '<p class="guide-meta">No junction primer pair found in the ±400 bp windows.</p>'; }
+      html += '</div>';
+      $("crispr-del-out").innerHTML = html;
+    }).catch(function(){ errOut("crispr-del-error","Could not reach the server."); });
+  });
+
+  /* --- CRISPRi/a --- */
+  $("crispr-ia-run").addEventListener("click", function(){
+    clearErr("crispr-ia-error");
+    post("/api/crispr/crispr-ia", { sequence:$("crispr-ia-seq").value, enzyme:$("crispr-ia-enzyme").value,
+      tss_position:parseInt($("crispr-ia-tss").value,10), gene_strand:$("crispr-ia-strand").value,
+      mode:$("crispr-ia-mode").value, top_n:20 })
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-ia-error", res.j.error || "CRISPRi/a design failed."); return; }
+      var j = res.j;
+      var rows = (j.guides||[]).map(function(g){
+        return '<tr><td style="font-family:monospace">'+esc(g.spacer)+' ['+esc(g.pam||"")+']</td><td>'+g.start+'–'+g.end+'</td><td>'+g.distance_to_tss+'</td><td>'+fmt(g.doench_2016,3)+'</td><td>'+fmt(g.gc_content,1)+'%</td></tr>';
+      }).join("");
+      $("crispr-ia-out").innerHTML = '<div class="guide-card"><p class="guide-meta"><strong>'+j.guide_count_in_window+' guides</strong> in window '+j.window_bp.start+'–'+j.window_bp.end+' ('+esc(j.mode)+')</p>'+
+        '<table class="score-table"><tr><th>Spacer [PAM]</th><th>Position</th><th>Dist. to TSS</th><th>Doench 2016</th><th>GC</th></tr>'+rows+'</table>'+
+        '<p class="crispr-note">'+esc(j.note||"")+'</p></div>';
+    }).catch(function(){ errOut("crispr-ia-error","Could not reach the server."); });
+  });
+
+  /* --- Multiplex --- */
+  $("crispr-mux-run").addEventListener("click", function(){
+    clearErr("crispr-mux-error");
+    var targets = $("crispr-mux-targets").value.split("\n").map(function(l){ return l.trim(); }).filter(Boolean).map(function(l){
+      var parts = l.split(/[\t ]+/);
+      return { name: parts[0], sequence: parts.slice(1).join("") };
+    });
+    var muxMinAct = $("crispr-mux-minact").value.trim();
+    function muxBody(extra){
+      var b = Object.assign({ targets:targets, enzyme:$("crispr-mux-enzyme").value,
+        guides_per_target:parseInt($("crispr-mux-n").value,10), plate:$("crispr-mux-plate").value,
+        solver:$("crispr-mux-solver").value }, extra||{});
+      if (muxMinAct !== "") b.min_activity = parseFloat(muxMinAct);
+      return b;
+    }
+    post("/api/crispr/multiplex", muxBody())
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-mux-error", res.j.error || "Multiplex design failed."); return; }
+      var j = res.j, pm = j.plate_map||[];
+      var warns = (j.cross_homology_warnings||[]).map(function(w){ return "<li>"+esc(w)+"</li>"; }).join("");
+      var rows = pm.map(function(r){
+        var actLabel = r.doench_2016 == null ? "heuristic" : "Doench 2016";
+        var olCell = r.oligo_status === "unavailable" ? '<span style="color:#92400E" title="'+esc(r.oligo_note||"")+'">unavailable</span>' : esc(r.oligo_kind||"");
+        return '<tr><td><strong>'+esc(r.well)+'</strong></td><td>'+esc(r.target_name)+'</td><td style="font-family:monospace">'+esc(r.spacer)+' ['+esc(r.pam||"")+']</td><td>'+fmt(r.activity,3)+' <span style="color:#64748B">('+actLabel+')</span></td><td>'+olCell+'</td></tr>';
+      }).join("");
+      var arr = j.array || {};
+      var arrHtml = "";
+      if (arr.array_dna) {
+        arrHtml = '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:12px">Cas12a crRNA array (DR + spacer)n — '+esc((arr.segments||[]).length)+' crRNAs</summary>'+
+          '<div style="font-family:monospace;font-size:11px;word-break:break-all;margin-top:6px">'+esc(arr.array_rna||"")+'</div>'+
+          '<p class="crispr-note">'+esc(arr.note||'')+' · '+esc(arr.source||'')+'</p></details>';
+      } else if (arr.note) {
+        arrHtml = '<p class="crispr-note"><strong>'+esc(arr.kind||'')+':</strong> '+esc(arr.note)+'</p>';
+      }
+      $("crispr-mux-out").innerHTML = '<div class="guide-card"><p class="guide-meta"><strong>'+j.total_guides+' guides</strong> · '+esc(j.plate)+' well plate · pool: '+esc(j.pool.volume_per_guide_uL)+' µL/guide from '+esc(j.pool.stock_uM)+' µM stock ('+esc(j.pool.per_guide_pmol)+' pmol each)'+(j.min_activity>0?' · min activity floor '+fmt(j.min_activity,2):'')+'</p>'+
+        (warns?'<ul class="ot-list" style="color:#92400E">'+warns+'</ul>':'')+
+        '<table class="score-table"><tr><th>Well</th><th>Target</th><th>Spacer [PAM]</th><th>Activity</th><th>Oligo</th></tr>'+rows+'</table>'+
+        arrHtml+
+        '<div class="guide-actions"><button type="button" class="gchip" id="crispr-mux-idt">Download IDT order</button><button type="button" class="gchip" id="crispr-mux-twist">Download Twist order</button></div></div>';
+      function order(vendor){
+        fetch("/api/crispr/multiplex",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",
+          body:JSON.stringify(muxBody({export_format:vendor}))})
+          .then(function(r){
+            if (!r.ok) return r.json().then(function(e){ errOut("crispr-mux-error", e.error || "Export failed."); });
+            return r.blob();
+          }).then(function(b){
+            if (!b) return;
+            var a=document.createElement("a"); a.href=URL.createObjectURL(b);
+            a.download="crispr-"+vendor+"-order.tsv"; a.click();
+          }).catch(function(){ errOut("crispr-mux-error","Could not reach the server."); });
+      }
+      $("crispr-mux-idt").addEventListener("click", function(){ order("idt"); });
+      $("crispr-mux-twist").addEventListener("click", function(){ order("twist"); });
+    }).catch(function(){ errOut("crispr-mux-error","Could not reach the server."); });
+  });
+
+  /* --- Off-target search (PAM-aware, optional bulge search) --- */
+  $("crispr-ot-run").addEventListener("click", function(){
+    clearErr("crispr-ot-error");
+    var payload = { spacer:$("crispr-ot-spacer").value.trim(), genome:$("crispr-ot-genome").value,
+      max_mismatches:parseInt($("crispr-ot-mm").value,10),
+      include_bulges:$("crispr-ot-bulges").checked,
+      bulge_max_mismatches:parseInt($("crispr-ot-bmm").value||"1",10) };
+    var enz = $("crispr-ot-enzyme").value; if (enz) payload.enzyme = enz;
+    var ref = $("crispr-ot-ref").value.trim(); if (ref) payload.reference_sequence = ref;
+    post("/api/crispr/offtarget", payload)
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-ot-error", res.j.error || "Off-target search failed."); return; }
+      var j = res.j, sc = j.scores || {};
+      var pf = j.pam_filter || {};
+      var pfTxt = pf.applied ? ("PAM filter: applied — kept "+pf.kept_with_pam+(pf.dropped_without_pam?" · dropped "+pf.dropped_without_pam+" without a matching PAM":"")+(pf.dropped_pam_uncheckable?" · dropped "+pf.dropped_pam_uncheckable+" whose PAM could not be checked":""))
+        : ("PAM filter: not applied ("+(pf.reason||"unknown")+")"+(pf.note?" — "+pf.note:""));
+      var bs = j.bulge_search || {};
+      var bsTxt = "";
+      if (bs.included){
+        bsTxt = '<p class="crispr-note">Bulge search: included — '+(bs.n_bulge_hits==null?"—":bs.n_bulge_hits)+' bulge hit(s); approximation: <code>'+esc(bs.approximation||"")+'</code> — flat bulge penalty, not the published CFD bulge matrix.</p>';
+      } else if (bs.reason || payload.include_bulges){
+        bsTxt = '<p class="crispr-note">Bulge search: not included ('+esc(bs.reason||"not_requested")+').</p>';
+      }
+      var tm = j.timing || {};
+      var tmTxt = tm.search_ms!=null
+        ? '<p class="crispr-note">Search timing: '+esc(tm.search_ms)+' ms'+(tm.cache_hit?' · served from the persistent search cache (raw hits cached before PAM filtering)':'')+'</p>'
+        : '';
+      var hits = j.hits || [];
+      var rows = hits.map(function(h){
+        var extra = h.bulge_type ? (" · bulge "+esc(h.bulge_type)+" @"+esc(h.bulge_position)) : "";
+        return '<tr><td>'+esc(h.chrom||"")+(h.start!=null?(" "+h.start+"–"+h.end):"")+' '+esc(h.strand||"")+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;word-break:break-all">'+esc(h.target_sequence||"")+'</td>'+
+          '<td>'+esc(h.mismatch_count==null?"":h.mismatch_count)+(h.pam?(" ["+esc(h.pam)+"]"):"")+extra+(h.region?(" · "+esc(h.region)):"")+'</td></tr>';
+      }).join("");
+      var scoreRows = '<tr><td>Hsu 2013 / MIT specificity</td><td>'+fmt(sc.hsu_2013,3)+'</td></tr>'+
+        '<tr><td>CFD specificity</td><td>'+fmt(sc.cfd_score,3)+'</td></tr>'+
+        '<tr><td>Composite specificity (0–100)</td><td>'+fmt(sc.specificity_score,1)+(sc.specificity_label?' ('+esc(sc.specificity_label)+')':'')+'</td></tr>'+
+        '<tr><td>Off-targets scored</td><td>'+fmt(sc.n_off_targets_scored,0)+'</td></tr>'+
+        (sc.n_bulge_off_targets!=null?'<tr><td>Bulge off-targets</td><td>'+fmt(sc.n_bulge_off_targets,0)+'</td></tr>':'');
+      $("crispr-ot-out").innerHTML = '<div class="guide-card"><p class="guide-meta"><strong>'+esc(j.spacer)+'</strong> · '+esc(j.search_mode||j.status||"")+' (up to '+payload.max_mismatches+' mismatches)'+
+        (j.message?(' · '+esc(j.message)):'')+'</p>'+
+        '<table class="score-table"><tr><th>Score</th><th>Value</th></tr>'+scoreRows+'</table>'+
+        '<p class="crispr-note">'+pfTxt+'</p>'+bsTxt+tmTxt+
+        (hits.length?'<table class="score-table"><tr><th>Position</th><th>Target sequence</th><th>Mismatches / PAM</th></tr>'+rows+'</table>'
+          :'<p class="guide-meta">No off-target hits in the searched space.</p>')+
+        '<p class="crispr-note">'+esc(j.disclaimer||"Research use only — validate experimentally.")+'</p></div>';
+    }).catch(function(){ errOut("crispr-ot-error","Could not reach the server."); });
+  });
+})();
+</script>
+
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function fmt(v,d){ return (v==null||v==="")?"—":(typeof v==="number"?v.toFixed(d==null?2:d):String(v)); }
+  function post(path, payload){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); });
+  }
+  function errOut(id,msg){ var e=$(id); if(e){ e.style.display="block"; e.textContent=msg; } }
+  function clearErr(id){ var e=$(id); if(e) e.style.display="none"; }
+  function setIfOption(sel, val){ if(!sel||!val) return false; for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===val){ sel.value=val; return true; } } return false; }
+
+  /* --- Base editor --- */
+  $("crispr-be-run").addEventListener("click", function(){
+    clearErr("crispr-be-error");
+    post("/api/crispr/base-editor", { sequence:$("crispr-be-seq").value, enzyme:$("crispr-be-enzyme").value,
+      editor:$("crispr-be-editor").value, target_position:parseInt($("crispr-be-pos").value,10),
+      frame:parseInt($("crispr-be-frame").value,10), frame_verified:$("crispr-be-frame-ok").checked, top_n:20 })
+    .then(function(res){
+      if(!res.ok){ errOut("crispr-be-error", res.j.error||"Base editor design failed."); return; }
+      var j=res.j;
+      var rows=(j.guides||[]).map(function(g){
+        var by=(g.bystanders||[]).map(function(b){return "pos "+b.position_in_spacer+" (genomic "+b.genomic_position+")";}).join(", ")||"none";
+        var aa=(g.aa_changes||[]).map(function(a){return "codon "+a.codon_index+" "+a.from_aa+"→"+a.to_aa;}).join(", ")||"no AA change";
+        return '<tr><td style="font-family:monospace">'+esc(g.spacer)+' ['+esc(g.pam||"")+']</td><td>pos '+g.position_in_spacer+' in window ['+g.in_window.join("–")+']</td><td>'+esc(by)+'</td><td style="font-family:monospace">'+esc(g.edited_spacer||"")+'</td><td>'+esc(aa)+'</td></tr>';
+      }).join("");
+      $("crispr-be-out").innerHTML='<div class="guide-card"><p class="guide-meta"><strong>'+j.guide_count_in_window+' guides</strong> place base '+j.target_position+' ('+esc(j.target_base_forward)+') in-window for '+esc(j.editor_name)+' ('+esc(j.enzyme)+')</p>'+
+        '<table class="score-table"><tr><th>Spacer [PAM]</th><th>Target position</th><th>Bystanders</th><th>Edited spacer</th><th>AA changes</th></tr>'+rows+'</table>'+
+        ((j.warnings||[]).length?'<p class="crispr-note">'+esc(j.warnings.join(" "))+'</p>':'')+
+        '<p class="crispr-note">'+esc(j.note||"")+'</p></div>';
+    }).catch(function(){ errOut("crispr-be-error","Could not reach the server."); });
+  });
+
+  /* --- Prime editor --- */
+  $("crispr-pe-run").addEventListener("click", function(){
+    clearErr("crispr-pe-error");
+    post("/api/crispr/prime-editor", { sequence:$("crispr-pe-seq").value, enzyme:$("crispr-pe-enzyme").value,
+      edit_position:parseInt($("crispr-pe-pos").value,10), alt_base:$("crispr-pe-alt").value.trim(),
+      insert_sequence:$("crispr-pe-insert").value.trim(), delete_length:parseInt($("crispr-pe-del").value||"0",10), top_n:12 })
+    .then(function(res){
+      if(!res.ok){ errOut("crispr-pe-error", res.j.error||"Prime editor design failed."); return; }
+      var j=res.j;
+      var rows=(j.candidates||[]).map(function(c,i){
+        var q=c.rt_template_quality||{};
+        var qBadge=q.score==null?"":'<br><span style="color:'+(q.label==="strong"?"#166534":q.label==="moderate"?"#92400E":"#B91C1C")+'">RT-template quality '+fmt(q.score,2)+' ('+esc(q.label||"")+', heuristic)</span>';
+        return '<tr><td><strong>#'+(i+1)+'</strong> '+esc(c.spacer)+' ['+esc(c.pam||"")+']<br><span style="color:#64748B">PBS '+c.pbs_length+' nt · RTT '+c.rtt_length+' nt · edit '+c.edit_distance_from_nick+' nt from nick</span>'+qBadge+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;word-break:break-all">PBS: '+esc(c.pbs_sequence)+'<br>RTT: '+esc(c.rtt_sequence)+'</td>'+
+          '<td><button type="button" class="gchip" data-peg="'+esc(c.pegrna_sequence_dna_alphabet||"")+'">Copy pegRNA</button></td></tr>';
+      }).join("");
+      var pe3Html="";
+      if(j.pe3_recommended){var pg=j.pe3_recommended;
+        pe3Html='<p class="crispr-note"><strong>PE3/PE3b nicking guide suggestion:</strong> spacer <span style="font-family:monospace">'+esc(pg.spacer)+'</span> ['+esc(pg.pam||"")+'] on strand '+esc(pg.strand)+' — '+esc(pg.mode_label||pg.mode)+', '+pg.distance_from_edit+' nt from the edit (Doench 2016 '+fmt(pg.doench_2016,2)+')</p>';
+      } else { pe3Html='<p class="crispr-note">No PE3/PE3b nicking guide candidate found in the 30–120 nt downstream window for this edit.</p>'; }
+      $("crispr-pe-out").innerHTML='<div class="guide-card"><p class="guide-meta"><strong>'+j.candidate_count+' pegRNA candidates</strong> ('+esc(j.edit_kind)+' @ '+j.edit_position+')</p>'+
+        '<table class="score-table"><tr><th>Spacer / lengths</th><th>PBS + RTT (DNA alphabet)</th><th></th></tr>'+rows+'</table>'+
+        pe3Html+
+        '<p class="crispr-note">RT-template quality is a documented heuristic (PBS Tm/length/GC, RTT GC/length, extension hairpin ΔG) — not a published model; '+esc(j.rt_template_quality_method||"heuristic")+'.</p>'+
+        '<p class="crispr-note">'+esc(j.pe3_note||"")+' '+esc(j.epegRNA_note||"")+' '+esc(j.note||"")+'</p></div>';
+      document.querySelectorAll("[data-peg]").forEach(function(b){ b.addEventListener("click", function(){
+        if(navigator.clipboard) navigator.clipboard.writeText(b.getAttribute("data-peg"));
+        b.textContent="Copied"; }); });
+    }).catch(function(){ errOut("crispr-pe-error","Could not reach the server."); });
+  });
+
+  /* --- AI Copilot (rule-based parser) --- */
+  var LAST_CFG = null;
+  $("crispr-cp-run").addEventListener("click", function(){
+    clearErr("crispr-cp-error");
+    post("/api/crispr/ai-copilot", { query:$("crispr-cp-query").value })
+    .then(function(res){
+      if(!res.ok){ errOut("crispr-cp-error", res.j.error||"Parse failed."); return; }
+      LAST_CFG = res.j;
+      var j = res.j;
+      var rows = [["Mode", j.mode],["Enzyme", j.enzyme],["Editor", j.editor_type||"—"],
+        ["Genes", (j.genes||[]).join(", ")||"—"],["Guides/target", j.guides_per_target||"—"],
+        ["Arm length", j.arm_length? j.arm_length+" bp":"—"],
+        ["Edit", j.edit? esc(JSON.stringify(j.edit)) : "—"],
+        ["Deletion size", j.deletion_size_bp? j.deletion_size_bp+" bp":"—"],
+        ["Spacer length", j.spacer_length_nt? j.spacer_length_nt+" nt":"—"],
+        ["TSS position", j.tss_position? j.tss_position:"—"],
+        ["Strand", j.strand||"—"],["Exon", j.exon? j.exon:"—"],
+        ["Organism", j.organism||"—"],["Vector", j.vector||"—"],
+        ["Confidence", j.confidence||"—"]].map(function(r){
+          return '<tr><td><strong>'+esc(r[0])+'</strong></td><td>'+esc(r[1])+'</td></tr>';
+        }).join("");
+      $("crispr-cp-out").innerHTML='<div class="guide-card"><p class="guide-meta"><strong>Parsed intent</strong> (rule-based — verify before running)</p>'+
+        '<table class="score-table">'+rows+'</table>'+
+        ((j.notes||[]).length?'<p class="crispr-note">'+esc(j.notes.join(" "))+'</p>':'')+
+        '<div class="guide-actions"><button type="button" class="gchip" id="crispr-cp-apply">Apply to designer form →</button></div></div>';
+      $("crispr-cp-apply").addEventListener("click", applyCopilot);
+    }).catch(function(){ errOut("crispr-cp-error","Could not reach the server."); });
+  });
+
+  function applyCopilot(){
+    var j = LAST_CFG; if(!j) return;
+    var seq = $("crispr-cp-seq").value || "";
+    var modeMap = { knockout:"knockout", hdr:"hdr", deletion:"deletion", crispri:"ia", crispra:"ia",
+      multiplex:"multiplex", base_editor:"base", prime_editor:"prime" };
+    var tabMode = modeMap[j.mode] || "knockout";
+    var tabBtn = document.querySelector('[data-mode="'+tabMode+'"]');
+    if (tabBtn) tabBtn.click();
+    /* enzyme selects across panels */
+    ["crispr-enzyme","crispr-hdr-enzyme","crispr-del-enzyme","crispr-ia-enzyme","crispr-be-enzyme","crispr-pe-enzyme","crispr-mux-enzyme"].forEach(function(id){
+      setIfOption($(id), j.enzyme);
+    });
+    /* sequence textareas */
+    ["crispr-seq","crispr-hdr-seq","crispr-del-seq","crispr-ia-seq","crispr-be-seq","crispr-pe-seq"].forEach(function(id){
+      var el = $(id); if(el && seq) el.value = seq;
+    });
+    if (tabMode === "ia") { setIfOption($("crispr-ia-mode"), j.mode === "crispra" ? "crispra" : "crispri");
+      if (j.tss_position) $("crispr-ia-tss").value = j.tss_position;
+      if (j.strand) setIfOption($("crispr-ia-strand"), j.strand); }
+    if (tabMode === "deletion") { if (j.deletion_size_bp && $("crispr-del-min")) $("crispr-del-min").value = j.deletion_size_bp;
+      if (j.guides_per_target && $("crispr-del-max")) $("crispr-del-max").value = Math.max(j.deletion_size_bp||0, j.deletion_size_bp ? j.deletion_size_bp*10 : 0) || 10000; }
+    if (j.spacer_length_nt && $("crispr-custom-len")) $("crispr-custom-len").value = j.spacer_length_nt;
+    if (tabMode === "workflow" && j.vector) setIfOption($("crispr-wf-vector"), j.vector);
+    if (tabMode === "multiplex" && j.genes && j.genes.length){
+      /* Multiplex expects NAME<TAB>SEQUENCE lines; pre-fill the names only. */
+      var muxTa = $("crispr-mux-targets");
+      if (muxTa && !muxTa.value.trim()) muxTa.value = j.genes.join("\t\n") + "\t";
+    }
+    if (tabMode === "base") { setIfOption($("crispr-be-editor"), j.editor_type || "cbe");
+      if (j.edit && j.edit.position) $("crispr-be-pos").value = j.edit.position; }
+    if (tabMode === "prime") { if (j.edit && j.edit.position) $("crispr-pe-pos").value = j.edit.position;
+      if (j.edit && j.edit.alt) $("crispr-pe-alt").value = j.edit.alt; }
+    if (tabMode === "hdr") { if (j.arm_length) setIfOption($("crispr-hdr-arm"), String(j.arm_length));
+      if (j.edit && j.edit.position) $("crispr-hdr-pos").value = j.edit.position;
+      if (j.edit && j.edit.alt) $("crispr-hdr-alt").value = j.edit.alt; }
+    if (tabMode === "multiplex" && j.guides_per_target) setIfOption($("crispr-mux-n"), String(j.guides_per_target));
+    if (tabMode === "knockout" && j.genes && j.genes[0]){
+      var modeRadio = document.querySelector('input[name="crispr-input-mode"][value="gene"]');
+      if (modeRadio){ modeRadio.checked = true; modeRadio.dispatchEvent(new Event("change")); }
+      var gi = $("crispr-gene"); if (gi) gi.value = j.genes[0];
+    }
+    var tool = $("crispr-tool"); if (tool) tool.scrollIntoView({behavior:"smooth"});
+  }
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function post(path, payload){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); });
+  }
+  function downloadBlob(name, blob){
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},600);
+  }
+  function downloadText(name, text){ downloadBlob(name, new Blob([text],{type:"text/plain"})); }
+
+  /* --- Load example into every panel --- */
+  var EXAMPLE = ">demo TP53-like target (synthetic example)\nATGGAGGAGCCGCAGTCAGATCCTAGCGTCGAGCCCCGGGGCAGGGCACAGGCAGAGGGGCCTGGG\nCAGGGAGTCTTCCCATGTCAGGGAGAGAAGGGCTTCACTGACAGACACGGGGAGTGTCTGTCTCT\nTTCTTTGGTTAGAAACTGGGATGATTTGTTACTACTTCTGCATCTCACTTCTGACATTAAAGGC\nTAAAGCAAAGCTGACTTGCAGGCCTCTGGGGTAAAAGAAAAGAGGAGTATTGGCTGATTGCAGT";
+  var fillBtn = $("crispr-fill-example");
+  if (fillBtn) fillBtn.addEventListener("click", function(){
+    ["crispr-seq","crispr-hdr-seq","crispr-del-seq","crispr-ia-seq","crispr-be-seq","crispr-pe-seq","crispr-wf-seq"].forEach(function(id){
+      var el = $(id); if (el) el.value = EXAMPLE;
+    });
+    fillBtn.textContent = "Example loaded into every panel";
+  });
+
+  /* --- Feedback stats line --- */
+  function refreshFbStats(){
+    var el = $("crispr-fb-stats"); if (!el) return;
+    fetch("/api/crispr/feedback/stats",{credentials:"include"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var b = j.by_outcome || {};
+        el.textContent = "Wet-lab feedback recorded: " + (j.total_records||0) + " outcome(s)" +
+          " (worked " + (b.worked||0) + " · partial " + (b.partial||0) + " · failed " + (b.failed||0) + ")" +
+          " — stored for future model calibration; no model is retrained on them yet.";
+      })
+      .catch(function(){ el.textContent = "Wet-lab feedback: stats unavailable offline (local preview)."; });
+    var cal = $("crispr-fb-calibration");
+    if (cal) fetch("/api/crispr/feedback/calibration",{credentials:"include"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var bins = [];
+        Object.keys(j.by_score_bin||{}).forEach(function(k){
+          var bb = j.by_score_bin[k] || {};
+          if (bb.n) bins.push(k + ": " + bb.n + " (" + (bb.worked_rate==null?"—":bb.worked_rate) + " worked)");
+        });
+        cal.textContent = "Descriptive calibration report (" + (j.calibration_status||"") + "): " +
+          (j.n_with_score||0) + " of " + (j.total_records||0) + " outcome(s) carry a recorded score" +
+          (bins.length ? " — " + bins.join("; ") : "") + ". Post-hoc feedback aggregation only; no model is retrained.";
+      })
+      .catch(function(){});
+  }
+  refreshFbStats();
+
+  /* --- Feedback buttons (Phase 1 cards): POST to backend, keep local save --- */
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-fb]") : null;
+    if (!b) return;
+    var card = b.closest(".guide-card");
+    var seqEl = card ? card.querySelector(".guide-seq") : null;
+    var spacer = seqEl ? seqEl.textContent.trim().split(/[\s[]/)[0] : "";
+    var enzSel = $("crispr-enzyme");
+    post("/api/crispr/feedback", { guide_id:b.getAttribute("data-gid"), spacer:spacer,
+      enzyme: enzSel ? enzSel.value : "", outcome:b.getAttribute("data-fb") })
+      .then(function(res){ if (res.ok) refreshFbStats(); })
+      .catch(function(){});
+  });
+
+  /* --- End-to-end workflow panel --- */
+  var LAST_BUNDLE = null;
+  var wfBtn = $("crispr-wf-run");
+  if (wfBtn) wfBtn.addEventListener("click", function(){
+    var errEl = $("crispr-wf-error"); errEl.style.display = "none";
+    var posVal = $("crispr-wf-pos").value.trim();
+    post("/api/crispr/workflow", { sequence:$("crispr-wf-seq").value, enzyme:$("crispr-wf-enzyme").value,
+      vector:$("crispr-wf-vector").value,
+      edit_position: posVal ? parseInt(posVal,10) : null,
+      alt_base:$("crispr-wf-alt").value.trim(),
+      insert_sequence:$("crispr-wf-insert").value.trim() })
+    .then(function(res){
+      if (!res.ok){ errEl.style.display="block"; errEl.textContent = res.j.error || "Workflow failed."; return; }
+      LAST_BUNDLE = res.j;
+      var j = res.j, g = j.selected_guide, ol = j.cloning_oligos || {}, sp = j.screening_primers;
+      var steps = (j.steps||[]).map(function(s){
+        return "<li><strong>Step "+s.step+": "+esc(s.name)+"</strong> — "+esc(s.detail||"")+" "+(s.tool?'<a href="'+esc(s.tool)+'">open →</a>':"")+"</li>";
+      }).join("");
+      var html = '<div class="guide-card"><p class="guide-meta" style="font-size:14px"><strong>Selected guide:</strong> '+
+        '<span style="font-family:monospace">'+esc(g.spacer)+' ['+esc(g.pam||"")+']</span> · AI '+(g.scores&&g.scores.vigyanllm_ai_score?g.scores.vigyanllm_ai_score.score.toFixed(2):"—")+'</p>'+
+        '<ol class="ot-list" style="font-size:13px">'+steps+'</ol>';
+      if (j.hdr_donor) html += '<div class="oligo-box">HDR donor ('+j.hdr_donor.donor_length+' nt): '+esc((j.hdr_donor.donor_sequence||"").slice(0,120))+'…</div>';
+      if (sp) html += '<div class="oligo-box">Screening amplicon '+sp.amplicon_bp+' bp<br>F: '+esc(sp.forward.oligo)+'<br>R: '+esc(sp.reverse.oligo)+'</div>';
+      if (ol.forward_oligo) html += '<div class="oligo-box">'+esc(ol.oligo_label || ('Cloning oligos ('+(ol.vector||"px330")+')'))+'<br>F: '+esc(ol.forward_oligo)+'<br>R: '+esc(ol.reverse_oligo)+(ol.cloning_note?'<br><span style="color:#64748B">'+esc(ol.cloning_note)+'</span>':'')+'</div>';
+      if (ol.crrna && ol.crrna.status==="ok") html += '<div class="oligo-box">Mature crRNA (5′→3′, RNA): '+esc(ol.crrna.mature_crrna_rna)+'<br><span style="color:#64748B">'+esc(ol.crrna.source)+'</span></div>';
+      if (ol.crrna && ol.crrna.status==="unavailable") html += '<div class="oligo-box" style="border-style:dashed">crRNA oligos unavailable ('+esc(ol.crrna.reason||"")+'): '+esc(ol.crrna.note||"")+'</div>';
+      html += '<div class="guide-actions"><button type="button" class="gchip" id="crispr-wf-bundle">Download bundle JSON</button>'+
+        '<button type="button" class="gchip" id="crispr-wf-report">MIQE-style report (PDF)</button></div></div>';
+      $("crispr-wf-out").innerHTML = html;
+      $("crispr-wf-bundle").addEventListener("click", function(){
+        downloadText("crispr-workflow-bundle.json", JSON.stringify(LAST_BUNDLE, null, 2));
+      });
+      $("crispr-wf-report").addEventListener("click", function(){
+        fetch("/api/crispr/report",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",
+          body:JSON.stringify({bundle:LAST_BUNDLE, format:"pdf"})})
+          .then(function(r){ return r.blob(); }).then(function(bl){ downloadBlob("crispr-miqe-report.pdf", bl); })
+          .catch(function(){ errEl.style.display="block"; errEl.textContent="Report download failed (offline preview)."; });
+      });
+    }).catch(function(){ errEl.style.display="block"; errEl.textContent="Could not reach the server. The workflow needs the backend."; });
+  });
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function post(path, payload){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(payload)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); });
+  }
+  function errOut(id,msg){ var e=$(id); if(e){ e.style.display="block"; e.textContent=msg; } }
+  function clearErr(id){ var e=$(id); if(e) e.style.display="none"; }
+
+  /* ---- Region card ---- */
+  var regionRun = $("crispr-region-run");
+  if (regionRun) regionRun.addEventListener("click", function(){
+    clearErr("crispr-region-error");
+    var kind = $("crispr-region-kind").value;
+    var value = $("crispr-region-value").value;
+    post("/api/crispr/region-card", { kind:kind, value:value, organism:$("crispr-region-organism").value })
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-region-error", res.j.error || "Region could not be resolved."); $("crispr-region-out").innerHTML=""; return; }
+      var j = res.j;
+      if (j.status !== "ok"){
+        $("crispr-region-out").innerHTML = '<div class="guide-card"><p class="guide-meta"><strong>Unavailable:</strong> '+esc(j.reason||"unknown")+
+          (j.reason==="no_bundle"?' — build the genome bundle: <code>python scripts/build_genome_bundle.py --organism human</code>':'')+'</p></div>';
+        return;
+      }
+      var html = '<div class="guide-card"><p class="guide-meta" style="font-size:14px"><strong>'+esc(j.build||"")+'</strong> · '+esc(j.region.chrom)+':'+j.region.start.toLocaleString()+'–'+j.region.end.toLocaleString()+
+        ' · input: '+esc((j.input||{}).kind)+' = '+esc((j.input||{}).value).slice(0,80)+'</p>';
+      if (j.ambiguous) html += '<p class="crispr-note" style="color:#92400E">Sequence maps to multiple loci ('+(j.all_hits||[]).length+') — showing the first hit.</p>';
+      (j.genes||[]).forEach(function(g){
+        html += '<div style="border-top:1px solid #E2E5EA;margin-top:12px;padding-top:12px">'+
+          '<p style="font-size:16px;font-weight:800">'+esc(g.symbol)+' <span style="font-weight:400;color:#64748B;font-size:13px">'+esc(g.hgnc_id||"")+' · '+esc(g.coordinates.chrom)+':'+g.coordinates.start.toLocaleString()+'–'+g.coordinates.end.toLocaleString()+' ('+esc(g.strand)+')</span></p>'+
+          '<p class="guide-meta">'+(g.mane_select?('MANE Select: <strong>'+esc(g.mane_select.tx_name)+'</strong>'+(g.mane_select.refseq?' / '+esc(g.mane_select.refseq):'')+' · '+g.exon_count+' exons'):'No MANE transcript')+
+          ((g.essential_flags||[]).length?(' · <strong>'+g.essential_flags.map(esc).join(' · ')+'</strong>'):'')+
+          ' · Domains: '+(g.domains||[]).length+' · '+(g.clinvar_status === "ok" ? 'ClinVar (region): '+(g.clinvar||[]).length : 'ClinVar: unavailable for this organism')+'</p>'+
+          g.exon_map_svg + '</div>';
+      });
+      html += '</div>';
+      $("crispr-region-out").innerHTML = html;
+    })
+    .catch(function(){ errOut("crispr-region-error","Could not reach the server."); });
+  });
+
+  /* ---- Batch (job engine) ---- */
+  var batchRun = $("crispr-batch-run");
+  if (batchRun) batchRun.addEventListener("click", function(){
+    clearErr("crispr-batch-error");
+    var genes = $("crispr-batch-genes").value.split("\n").map(function(s){return s.trim();}).filter(Boolean);
+    if (!genes.length){ errOut("crispr-batch-error","Enter at least one gene symbol."); return; }
+    var out = $("crispr-batch-out");
+    out.innerHTML = '<p class="crispr-note">Submitting job…</p>';
+    post("/api/crispr/jobs", { task:"batch", spec:{ genes:genes, enzyme:$("crispr-batch-enzyme").value,
+      organism:$("crispr-batch-organism").value, top_n:3 } })
+    .then(function(res){
+      if (!res.ok){ errOut("crispr-batch-error", res.j.error || "Job submit failed."); return; }
+      var id = res.j.job_id;
+      out.innerHTML = '<p class="crispr-note">Job <code>'+esc(id)+'</code> submitted ('+esc(res.j.status)+') — polling…</p>';
+      var attempts = 0;
+      (function poll(){
+        attempts++;
+        fetch("/api/crispr/jobs/"+id, {credentials:"include"}).then(function(r){ return r.json(); }).then(function(job){
+          var status = job.status;
+          out.innerHTML = '<p class="crispr-note">Job <code>'+esc(id)+'</code> status: <strong>'+esc(status)+'</strong></p>';
+          if (status === "not_found"){ errOut("crispr-batch-error","Job not found on the server (it may have been cleaned up). Re-run the batch."); return; }
+          if (status === "queued" || status === "running"){
+            if (attempts < 90) setTimeout(poll, 2000);
+            else errOut("crispr-batch-error","Job still running after 3 minutes — check back later.");
+            return;
+          }
+          if (status === "failed"){ errOut("crispr-batch-error", "Job failed: "+(job.error||"unknown")); return; }
+          var res2 = job.result || {};
+          var rows = (res2.per_target||[]).map(function(t){
+            return '<tr><td>'+esc(t.target)+'</td><td>'+esc(t.status)+'</td><td>'+(t.guide_count==null?"—":t.guide_count)+'</td><td style="font-family:monospace">'+(t.top_guide?esc(t.top_guide.spacer)+' ['+esc(t.top_guide.pam||"")+']':'—')+'</td></tr>';
+          }).join("");
+          out.innerHTML = '<div class="guide-card"><p class="guide-meta"><strong>'+esc(res2.n_ok)+'/'+esc(res2.n_targets)+' targets ok</strong> · pooled multiplex: '+esc(((res2.pooled_multiplex||{}).solver)||"n/a")+' (objective '+esc((res2.pooled_multiplex||{}).objective)+')</p>'+
+            '<table class="score-table"><tr><th>Target</th><th>Status</th><th>Guides</th><th>Top guide</th></tr>'+rows+'</table></div>';
+        }).catch(function(){ errOut("crispr-batch-error","Polling failed."); });
+      })();
+    })
+    .catch(function(){ errOut("crispr-batch-error","Could not reach the server."); });
+  });
+})();
+</script>
+
+<section class="w2s4-crispr-faq">
+<h2>Quick answers from search data</h2>
+<details class="faq-item"><summary class="faq-question">What is the best CRISPR design tool?</summary><p>VigyanLLM&#x27;s free CRISPR design tool returns ranked gRNA candidates with on-target efficiency, CFD off-target scores and PAM details. Benchling and CRISPOR are strong alternatives, especially inside larger paid platforms.</p></details><details class="faq-item"><summary class="faq-question">What is CRISPR guide RNA design?</summary><p>CRISPR guide RNA design is choosing a spacer that binds Cas9 or Cas12a at the intended site, then scoring on-target efficiency and off-target risk before ordering the guide.</p></details><details class="faq-item"><summary class="faq-question">How do I choose a gRNA design tool online?</summary><p>Check whether the tool scores both on-target efficiency and genome-wide off-targets, whether it supports your nuclease and PAM, and whether it exports sequences you can order directly.</p></details>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the best CRISPR design tool?","acceptedAnswer":{"@type":"Answer","text":"VigyanLLM's free CRISPR design tool returns ranked gRNA candidates with on-target efficiency, CFD off-target scores and PAM details. Benchling and CRISPOR are strong alternatives, especially inside larger paid platforms."}},{"@type":"Question","name":"What is CRISPR guide RNA design?","acceptedAnswer":{"@type":"Answer","text":"CRISPR guide RNA design is choosing a spacer that binds Cas9 or Cas12a at the intended site, then scoring on-target efficiency and off-target risk before ordering the guide."}},{"@type":"Question","name":"How do I choose a gRNA design tool online?","acceptedAnswer":{"@type":"Answer","text":"Check whether the tool scores both on-target efficiency and genome-wide off-targets, whether it supports your nuclease and PAM, and whether it exports sequences you can order directly."}}]}</script>
+</section>
+
+<script>
+(function () {
+  var src = document.getElementById('crispr-fetch-source');
+  var q = document.getElementById('crispr-fetch-query');
+  var genome = document.getElementById('crispr-fetch-genome');
+  var btn = document.getElementById('crispr-fetch-btn');
+  var status = document.getElementById('crispr-fetch-status');
+  if (!src || !btn) return;
+  var HINTS = {
+    ncbi: 'e.g. NM_000546.6, NG_012767.1, NC_000017.11',
+    ncbi_gene: 'e.g. TP53 (gene symbol)',
+    ensembl: 'e.g. ENSG00000141510',
+    ensembl_region: 'e.g. chr17:7686759-7689466',
+    ucsc: 'e.g. chr17:7686759-7689466',
+    ena: 'e.g. U49845',
+    ddbj: 'e.g. AB000221'
+  };
+  function syncSource() {
+    var isUcsc = src.value === 'ucsc';
+    genome.style.display = isUcsc ? '' : 'none';
+    q.placeholder = HINTS[src.value] || '';
+  }
+  src.addEventListener('change', syncSource);
+  syncSource();
+
+  function fillActive(sequence, label) {
+    var panels = [].slice.call(document.querySelectorAll('.crispr-panel'));
+    var active = panels.filter(function (p) { return p.offsetParent !== null; })[0] || panels[0];
+    if (!active) return false;
+    var radio = active.querySelector('input[name="crispr-input-mode"][value="sequence"]');
+    if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+    var ta = active.querySelector('textarea');
+    if (!ta) {
+      // Tabs without a sequence box (e.g. Region) fall back to Knockout.
+      var koTab = document.querySelector('.crispr-tab[data-mode="knockout"]');
+      if (koTab) koTab.click();
+      ta = document.getElementById('crispr-seq');
+    }
+    if (!ta) return false;
+    ta.value = sequence;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return true;
+  }
+
+  btn.addEventListener('click', async function () {
+    var query = q.value.trim();
+    if (!query) { status.style.color = '#DC2626'; status.textContent = 'Enter an accession, region or gene symbol.'; return; }
+    btn.disabled = true; var old = btn.textContent; btn.textContent = 'Fetching…';
+    status.style.color = '#475569'; status.textContent = 'Retrieving ' + query + '…';
+    try {
+      var r = await fetch('/api/primer/fetch-sequence', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accession: query, source: src.value, genome: genome.value })
+      });
+      var d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Fetch failed');
+      if (!fillActive(d.sequence || '', d.description || '')) throw new Error('Could not find a sequence box to fill.');
+      status.style.color = '#16A34A';
+      status.textContent = 'Fetched ' + (d.accession || query) + ' · ' + (d.source || src.value) + ' · ' + (d.length || 0).toLocaleString() + ' bp' + (d.description ? ' · ' + String(d.description).slice(0, 90) : '');
+    } catch (e) {
+      status.style.color = '#DC2626'; status.textContent = e.message;
+    }
+    btn.disabled = false; btn.textContent = old;
+  });
+})();
+</script>
 </body>
 </html>

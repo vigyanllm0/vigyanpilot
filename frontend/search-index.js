@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
       resultsEl.classList.add('open');
       if (results.length === 0) {
-        resultsEl.innerHTML = '<div class="nav-search-no">No results for "' + q + '"</div>';
+        resultsEl.innerHTML = '<div class="nav-search-no">No results for "' + String(q).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '"</div>';
         return;
       }
       var groups = {};

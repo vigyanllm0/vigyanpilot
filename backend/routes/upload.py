@@ -285,7 +285,11 @@ async def upload_image(
     stem = os.path.splitext(file.filename)[0]
     safe_stem = "".join(c for c in stem if c.isalnum() or c in "-_")
     random_prefix = uuid.uuid4().hex[:8]
-    new_filename = f"{random_prefix}-{safe_stem}{ext}"
+    canonical_ext = {
+        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+        "image/gif": ".gif", "image/svg+xml": ".svg",
+    }.get(magic_mime, ext)
+    new_filename = f"{random_prefix}-{safe_stem}{canonical_ext}"
 
     # SVG sanitization (SEC-09 / BUG-08 FIX — replaces naive str.replace())
     if magic_mime == "image/svg+xml":

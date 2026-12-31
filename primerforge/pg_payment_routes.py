@@ -39,7 +39,7 @@ from .database import (
     get_db_standalone,
     put_db_standalone,
 )
-from .pg_auth import check_docking_usage, check_usage, log_action, require_admin, require_auth
+from .pg_auth import check_docking_usage, check_usage, get_user_plan, log_action, require_admin, require_auth
 from .price_registry import (
     ACADEMIC_DISCOUNT_PCT,
     CURRENCY,
@@ -53,6 +53,16 @@ from .price_registry import (
     validate_order_request,
 )
 from .security import validate_quantity
+from .autopay import (
+    add_billing_period,
+    client_supports_autopay,
+    confirm_subscription_payment,
+    create_autopay_subscription,
+    cycle_for_plan,
+    is_autopay_plan,
+    next_charge_at,
+    verify_subscription_signature,
+)
 
 logger = logging.getLogger("primerforge.payments")
 
@@ -311,6 +321,121 @@ def _credit_tokens_atomic(user_id: int, order_id: str, product_id: str,
     return credited
 
 
+def _pg_upsert_autopay_cur(
+    cur, user_id: int, sub_id: str, plan_id: str, billing_cycle: str,
+    amount_minor: int, currency: str, *, active: bool = True,
+    autopay_status: str = "active", is_renewal: bool = False,
+    payment_id: str = "", entity: dict | None = None, now: float | None = None,
+    promo_code: str = "", email: str = "",
+) -> dict:
+    """Create/activate/renew a Postgres autopay subscription (inside caller tx)."""
+    plan = PLAN_REGISTRY.get(plan_id)
+    if not plan:
+        return {}
+    now = int(now if now is not None else time.time())
+    cycle = billing_cycle or cycle_for_plan(plan_id)
+    tier = plan.tier.value
+    cur.execute(
+        "SELECT started_at, expires_at, last_payment_id, razorpay_plan_id, promo_code FROM subscriptions WHERE user_id = %s",
+        (user_id,),
+    )
+    existing = cur.fetchone()
+    if payment_id and existing and existing.get("last_payment_id") == payment_id:
+        exp = existing.get("expires_at")
+        return {"duplicate": True, "plan": tier, "billing": cycle,
+                "expires_at": int(exp.timestamp()) if hasattr(exp, "timestamp") else (int(exp or 0))}
+    started_at = existing["started_at"] if existing and existing.get("started_at") else None
+    if is_renewal:
+        base_ts = now
+        if existing and existing.get("expires_at"):
+            try:
+                base_ts = float(existing["expires_at"].timestamp())
+                if base_ts <= now:
+                    base_ts = now
+            except Exception:
+                base_ts = now
+        expires_at = next_charge_at(entity, base_ts, cycle)
+    else:
+        expires_at = next_charge_at(entity, now, cycle)
+    rz_plan_id = (entity or {}).get("plan_id") or (existing["razorpay_plan_id"] if existing and existing.get("razorpay_plan_id") else "") or ""
+    promo = promo_code or (existing["promo_code"] if existing and existing.get("promo_code") else "") or ""
+    from datetime import datetime, timezone
+    started_dt = datetime.fromtimestamp(int(started_at.timestamp()) if hasattr(started_at, "timestamp") else int(started_at or now), tz=timezone.utc)
+    exp_dt = datetime.fromtimestamp(int(expires_at), tz=timezone.utc)
+    now_dt = datetime.fromtimestamp(now, tz=timezone.utc)
+    cur.execute(
+        """INSERT INTO subscriptions
+           (user_id, is_active, plan_id, plan_type, monthly_quota, dock_monthly_quota,
+            quota_used, dock_quota_used, started_at, expires_at, last_renewed_at,
+            quota_reset_at, max_seats, auto_renew, razorpay_subscription_id,
+            razorpay_plan_id, tier, billing_cycle, next_charge_at, autopay_status,
+            price_minor, currency, promo_code, last_payment_id)
+           VALUES (%s, %s, %s, 'subscription', %s, %s, 0, 0, %s, %s, %s, %s, %s,
+                   TRUE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           ON CONFLICT (user_id) DO UPDATE SET
+             is_active=EXCLUDED.is_active, plan_id=EXCLUDED.plan_id, plan_type=EXCLUDED.plan_type,
+             monthly_quota=EXCLUDED.monthly_quota, dock_monthly_quota=EXCLUDED.dock_monthly_quota,
+             quota_used=0, dock_quota_used=0,
+             started_at=COALESCE(subscriptions.started_at, EXCLUDED.started_at),
+             expires_at=EXCLUDED.expires_at, last_renewed_at=EXCLUDED.last_renewed_at,
+             quota_reset_at=EXCLUDED.quota_reset_at, max_seats=EXCLUDED.max_seats,
+             auto_renew=TRUE, razorpay_subscription_id=EXCLUDED.razorpay_subscription_id,
+             razorpay_plan_id=EXCLUDED.razorpay_plan_id, tier=EXCLUDED.tier,
+             billing_cycle=EXCLUDED.billing_cycle, next_charge_at=EXCLUDED.next_charge_at,
+             autopay_status=EXCLUDED.autopay_status, price_minor=EXCLUDED.price_minor,
+             currency=EXCLUDED.currency, promo_code=EXCLUDED.promo_code,
+             last_payment_id=CASE WHEN EXCLUDED.last_payment_id <> '' THEN EXCLUDED.last_payment_id ELSE subscriptions.last_payment_id END""",
+        (user_id, bool(active), plan_id, plan.daily_analyses, plan.docking_credits,
+         started_dt, exp_dt, now_dt, exp_dt, plan.max_seats, sub_id, rz_plan_id, tier, cycle,
+         exp_dt, autopay_status, int(amount_minor or 0), currency or CURRENCY, promo, payment_id or ""),
+    )
+    cur.execute(
+        """UPDATE users SET plan=%s, billing_cycle=%s,
+               plan_activated_at=COALESCE(NULLIF(plan_activated_at, 0), %s),
+               plan_expires_at=%s, trial_ends_at=0, pro_expires_at=0,
+               razorpay_subscription_id=%s WHERE id=%s""",
+        (tier, cycle, now, expires_at, sub_id, user_id),
+    )
+    if payment_id:
+        cur.execute(
+            """SELECT id FROM payments WHERE (gateway_order_id=%s OR gateway_payment_id=%s OR gateway_order_id=%s)
+               AND user_id=%s LIMIT 1""",
+            (payment_id, payment_id, sub_id, user_id),
+        )
+        prow = cur.fetchone()
+        meta = json.dumps({
+            "subscription_id": sub_id, "gateway_payment_id": payment_id,
+            "plan_id": plan_id, "billing_cycle": cycle,
+            "autopay": True, "renewal": bool(is_renewal),
+        })
+        if prow:
+            cur.execute(
+                """UPDATE payments SET status='captured', captured_at=COALESCE(captured_at, NOW()),
+                       gateway_payment_id=COALESCE(%s, gateway_payment_id), product_type=%s,
+                       amount=%s, currency=%s, metadata=%s
+                   WHERE id=%s""",
+                (payment_id, "subscription" if not is_renewal else "subscription_renewal",
+                 int(amount_minor or 0), currency or CURRENCY, meta, prow["id"]),
+            )
+        else:
+            cur.execute(
+                """INSERT INTO payments (user_id, gateway_order_id, gateway_payment_id, amount, currency,
+                       status, product_type, tokens_purchased, metadata, captured_at)
+                   VALUES (%s, %s, %s, %s, %s, 'captured', %s, 0, %s, NOW())""",
+                (user_id, payment_id, payment_id, int(amount_minor or 0), currency or CURRENCY,
+                 "subscription" if not is_renewal else "subscription_renewal", meta),
+            )
+    if not is_renewal and promo:
+        try:
+            cur.execute("UPDATE promo_codes SET used_count=used_count+1 WHERE code=%s AND used_count<max_uses", (promo,))
+            if email:
+                cur.execute("UPDATE users SET promo_code_used=%s WHERE id=%s AND (promo_code_used IS NULL OR promo_code_used='')", (promo, user_id))
+        except Exception:
+            pass
+    return {"duplicate": False, "plan": tier, "billing": cycle, "expires_at": expires_at,
+            "subscription_id": sub_id, "autopay": True}
+
+
 # ══════════════════════════════════════════════════════════════════════════
 # ENDPOINTS
 # ══════════════════════════════════════════════════════════════════════════
@@ -340,6 +465,7 @@ def get_pricing():
             "max_seats": cfg.max_seats,
             "period": cfg.period,
             "description": cfg.description,
+            "autopay": is_autopay_plan(cfg.plan_id),
         })
 
     return jsonify({
@@ -451,6 +577,66 @@ def create_order():
     user_name = _re.sub(r"[^a-zA-Z\s]", " ", raw_name).strip()
     if len(user_name) < 3:
         user_name = "VigyanLLM User"
+
+    # ── Paid Pro/Lab plans are real recurring Razorpay Subscriptions (autopay) ──
+    if is_plan and product_id in PLAN_REGISTRY and is_autopay_plan(product_id) and client_supports_autopay(rz_client):
+        plan = PLAN_REGISTRY[product_id]
+        cycle = cycle_for_plan(product_id, plan.billing.value)
+        try:
+            rz_plan, rz_sub = create_autopay_subscription(
+                rz_client,
+                product_id=product_id,
+                plan_name=plan.display_name,
+                amount_minor=amount_minor,
+                currency=CURRENCY,
+                billing_cycle=cycle,
+                email=g.user["email"],
+                user_id=user_id,
+                promo_code=promo_code or "",
+            )
+        except Exception as e:
+            logger.error("Razorpay autopay subscription creation failed: %s", e)
+            return jsonify({"error": "Could not start autopay subscription. Please try again."}), 500
+        sub_id = rz_sub.get("id", "")
+        meta = {
+            "subscription_id": sub_id,
+            "razorpay_plan_id": rz_plan.get("id", ""),
+            "product_id": product_id,
+            "quantity": quantity,
+            "promo_code": promo_code or None,
+            "promo_discount_pct": promo_discount_pct,
+            "billing_cycle": cycle,
+        }
+        try:
+            execute(
+                """INSERT INTO payments
+                   (user_id, gateway_order_id, amount, currency, status, product_type, tokens_purchased, metadata)
+                   VALUES (%s, %s, %s, %s, 'initiated', 'autopay_pending', 0, %s)""",
+                (user_id, sub_id, amount_minor, CURRENCY, json.dumps(meta)),
+            )
+        except Exception as e:
+            logger.warning("Failed to persist autopay checkout pending row: %s", e)
+        log_action(g.user["email"], "autopay_started",
+                   f"Subscription {sub_id} for {product_id} (US${amount_minor / 100:.2f}, {cycle})")
+        return jsonify({
+            "autopay": True,
+            "subscription_id": sub_id,
+            "order_id": None,
+            "amount": amount_minor,
+            "currency": CURRENCY,
+            "key_id": RAZORPAY_KEY_ID,
+            "product_id": product_id,
+            "plan_id": product_id,
+            "plan_name": plan.display_name,
+            "tier": plan.tier.value,
+            "billing": cycle,
+            "quantity": quantity,
+            "tokens": plan.daily_analyses,
+            "description": f"VigyanLLM {plan.display_name} ({cycle}, auto-renewing)",
+            "discount_pct": promo_discount_pct,
+            "promo_code": promo_code or None,
+            "prefill": {"name": user_name, "email": g.user["email"]},
+        }), 200
 
     # Create Razorpay order
     receipt = f"pf_{int(time.time())}_{product_id}_{quantity}"
@@ -626,7 +812,96 @@ def verify_payment():
     }), 200
 
 
+@payment_bp.route("/api/payments/verify-subscription", methods=["POST"])
+@payment_bp.route("/api/verify-subscription", methods=["POST"])
+@require_auth
+def verify_subscription():
+    """Verify a Razorpay Subscription mandate and activate/renew autopay (PG)."""
+    data = request.get_json(silent=True) or {}
+    payment_id = data.get("razorpay_payment_id", "")
+    sub_id = data.get("razorpay_subscription_id", "")
+    signature = data.get("razorpay_signature", "")
+    if not payment_id or not sub_id or not signature:
+        return jsonify({"error": "Missing subscription verification fields."}), 400
+    if not verify_subscription_signature(sub_id, payment_id, signature, RAZORPAY_KEY_SECRET):
+        logger.warning("Subscription signature mismatch for %s", sub_id)
+        return jsonify({"error": "Payment verification failed. Signature mismatch."}), 400
+    email = g.user["email"]
+    user_row = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
+    if not user_row:
+        return jsonify({"error": "User not found."}), 404
+    uid = user_row["id"]
+    pay_row = fetch_one(
+        """SELECT id, user_id, amount, currency, status, metadata
+           FROM payments WHERE user_id = %s AND gateway_order_id = %s
+           ORDER BY id DESC LIMIT 1""",
+        (uid, sub_id),
+    )
+    if not pay_row:
+        return jsonify({"error": "Subscription checkout not found."}), 404
+    meta = pay_row.get("metadata") or {}
+    if isinstance(meta, str):
+        try:
+            meta = json.loads(meta)
+        except Exception:
+            meta = {}
+    plan_id = meta.get("product_id") or meta.get("plan_id") or ""
+    cycle = meta.get("billing_cycle") or cycle_for_plan(plan_id)
+    if pay_row["status"] == "captured":
+        sub_row = fetch_one("SELECT plan_id, billing_cycle FROM subscriptions WHERE user_id = %s", (uid,))
+        plan_key = (sub_row["plan_id"] if sub_row else get_user_plan(email)).split("-")[0]
+        return jsonify({
+            "success": True, "message": "Subscription already verified.",
+            "plan": plan_key, "billing": (sub_row["billing_cycle"] if sub_row else cycle),
+            "subscription_id": sub_id, "autopay": True,
+        }), 200
+    expected_amount = pay_row["amount"] if (pay_row["currency"] or "") == "USD" else None
+    if not confirm_subscription_payment(
+        rz_client, payment_id, sub_id,
+        expected_amount=expected_amount, expected_currency=pay_row["currency"] or None,
+    ):
+        logger.error("Subscription payment confirmation failed for %s / %s", sub_id, payment_id)
+        return jsonify({
+            "error": "Payment could not be confirmed with the payment gateway. Please contact support if you were charged.",
+            "code": "PAYMENT_UNCONFIRMED",
+        }), 400
+    now = time.time()
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """UPDATE payments SET status='captured', captured_at=COALESCE(captured_at, NOW()),
+                   gateway_payment_id=COALESCE(%s, gateway_payment_id), product_type='subscription'
+               WHERE id=%s""",
+            (payment_id, pay_row["id"]),
+        )
+        result = _pg_upsert_autopay_cur(
+            cur, uid, sub_id, plan_id, cycle, pay_row["amount"], pay_row["currency"] or CURRENCY,
+            active=True, autopay_status="active", is_renewal=False,
+            payment_id=payment_id, now=now, promo_code=meta.get("promo_code") or "",
+            entity={"plan_id": meta.get("razorpay_plan_id", "")}, email=email,
+        )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error("verify_subscription failed for %s: %s", sub_id, e, exc_info=True)
+        return jsonify({"error": "Could not activate subscription. Contact support."}), 500
+    finally:
+        cur.close()
+    log_action(email, "autopay_activated", f"Subscription {sub_id} activated for {plan_id}")
+    return jsonify({
+        "success": True,
+        "message": "Subscription activated with autopay. You can cancel anytime from Usage & Billing.",
+        "plan": result.get("plan") or get_user_plan(email),
+        "billing": result.get("billing") or cycle,
+        "expires_at": result.get("expires_at", 0),
+        "subscription_id": sub_id,
+        "autopay": True,
+    }), 200
+
+
 @payment_bp.route("/api/payments/webhook", methods=["POST"])
+@payment_bp.route("/api/payment/webhook", methods=["POST"])
 def razorpay_webhook():
     """
     Razorpay server-to-server webhook.
@@ -773,71 +1048,103 @@ def razorpay_webhook():
                 )
                 conn.commit()
 
-        # ── Subscription Events ───────────────────────────────────────────
-        elif event_type == "subscription.charged":
-            # Monthly renewal — reset quota for next billing cycle
+        # ── Subscription Events (all autopay / trial renewals) ─────────────
+        elif event_type in ("subscription.authenticated", "subscription.activated"):
             payload = event.get("payload", {}).get("subscription", {}).get("entity", {})
             sub_id = payload.get("id", "")
-            if sub_id:
-                cur.execute(
-                    """UPDATE subscriptions SET quota_used = 0,
-                              dock_quota_used = 0,
-                              quota_reset_at = NOW() + INTERVAL '30 days',
-                              last_renewed_at = NOW(),
-                              expires_at = NOW() + INTERVAL '30 days'
-                       WHERE razorpay_subscription_id = %s AND is_active = TRUE""",
-                    (sub_id,)
-                )
-                conn.commit()
-                logger.info("Webhook: subscription.charged — quota reset for sub %s", sub_id)
+            notes = payload.get("notes", {}) or {}
+            email = notes.get("email") or notes.get("user_email") or ""
+            plan_id = notes.get("plan_id") or notes.get("product_id") or ""
+            if sub_id and email:
+                cur.execute("SELECT user_email FROM trial_subscriptions WHERE razorpay_subscription_id=%s", (sub_id,))
+                trial = cur.fetchone()
+                if trial:
+                    cur.execute("UPDATE trial_subscriptions SET status='authenticated' WHERE razorpay_subscription_id=%s", (sub_id,))
+                    conn.commit()
+                    logger.info("Webhook: trial subscription %s authenticated; trial continues", sub_id)
+                elif plan_id in PLAN_REGISTRY:
+                    cur.execute("SELECT id FROM users WHERE email=%s", (email,))
+                    urow = cur.fetchone()
+                    if urow:
+                        cycle = notes.get("billing_cycle") or cycle_for_plan(plan_id)
+                        amount = int(payload.get("amount") or PLAN_REGISTRY[plan_id].price_minor or 0)
+                        _pg_upsert_autopay_cur(
+                            cur, urow["id"], sub_id, plan_id, cycle, amount, CURRENCY,
+                            active=True, autopay_status="active", is_renewal=False,
+                            payment_id="", entity=payload,
+                            promo_code=notes.get("promo_code") or "", email=email,
+                        )
+                        conn.commit()
+                        logger.info("Webhook: %s — %s autopay activated %s", event_type, email, plan_id)
 
-        elif event_type == "subscription.authenticated":
-            # New subscription authorized — activate plan
-            payload = event.get("payload", {}).get("subscription", {}).get("entity", {})
-            sub_id = payload.get("id", "")
-            plan_id = payload.get("notes", {}).get("plan_id", "")
-            email = payload.get("notes", {}).get("email", "")
-            if sub_id and email and plan_id:
-                user_row = cur.execute("SELECT id FROM users WHERE email = %s", (email,))
-                user_row = cur.fetchone()
-                if user_row and plan_id in PRICE_REGISTRY:
-                    product = PRICE_REGISTRY[plan_id]
-                    expiry_days = 1 if product.period == "daily" else 30
-                    cur.execute(
-                        """INSERT INTO subscriptions (user_id, is_active, plan_id, plan_type,
-                               monthly_quota, dock_monthly_quota, quota_used, dock_quota_used,
-                               started_at, expires_at, last_renewed_at, max_seats,
-                               razorpay_subscription_id, quota_reset_at)
-                           VALUES (%s, TRUE, %s, %s, %s, %s, 0, 0,
-                                   NOW(), NOW() + (%s * INTERVAL '1 day'), NOW(), %s, %s, NOW() + (%s * INTERVAL '1 day'))
-                           ON CONFLICT (user_id) DO UPDATE SET
-                             is_active = TRUE, plan_id = %s, plan_type = %s,
-                             monthly_quota = %s, dock_monthly_quota = %s,
-                             quota_used = 0, dock_quota_used = 0,
-                             expires_at = NOW() + (%s * INTERVAL '1 day'),
-                             last_renewed_at = NOW(), max_seats = %s,
-                             razorpay_subscription_id = %s,
-                             quota_reset_at = NOW() + (%s * INTERVAL '1 day')""",
-                        (user_row["id"], plan_id, plan_id, product.designs_included, product.dock_runs_included,
-                         expiry_days, product.max_seats, sub_id, expiry_days,
-                         plan_id, plan_id, product.designs_included, product.dock_runs_included,
-                         expiry_days, product.max_seats, sub_id, expiry_days)
+        elif event_type == "subscription.charged":
+            sub_entity = event.get("payload", {}).get("subscription", {}).get("entity", {})
+            pay_entity = event.get("payload", {}).get("payment", {}).get("entity", {}) or {}
+            sub_id = sub_entity.get("id", "")
+            if sub_id:
+                payment_id = pay_entity.get("id") or f"chg_{sub_id}_{int(time.time())}"
+                cur.execute(
+                    """SELECT s.user_id, s.plan_id, s.billing_cycle, s.price_minor, s.currency, u.email
+                       FROM subscriptions s JOIN users u ON u.id = s.user_id
+                       WHERE s.razorpay_subscription_id = %s""",
+                    (sub_id,),
+                )
+                row = cur.fetchone()
+                if row:
+                    amount = int(pay_entity.get("amount") or row["price_minor"] or 0)
+                    currency = pay_entity.get("currency") or row["currency"] or CURRENCY
+                    _pg_upsert_autopay_cur(
+                        cur, row["user_id"], sub_id, row["plan_id"], row["billing_cycle"] or "monthly",
+                        amount, currency, active=True, autopay_status="active",
+                        is_renewal=True, payment_id=payment_id, entity=sub_entity, email=row["email"],
                     )
                     conn.commit()
-                    logger.info("Webhook: subscription.authenticated — %s activated %s", email, plan_id)
+                    logger.info("Webhook: subscription.charged renewal for sub %s (payment %s)", sub_id, payment_id)
+                else:
+                    cur.execute(
+                        "SELECT user_email, promo_code FROM trial_subscriptions WHERE razorpay_subscription_id=%s",
+                        (sub_id,),
+                    )
+                    trial = cur.fetchone()
+                    if trial:
+                        cur.execute("SELECT id FROM users WHERE email=%s", (trial["user_email"],))
+                        urow = cur.fetchone()
+                        cur.execute("SELECT tier, price_inr, currency FROM promo_codes WHERE code=%s", (trial["promo_code"],))
+                        promo = cur.fetchone()
+                        tier = ((promo["tier"] if promo and promo.get("tier") else "pro") or "pro").lower()
+                        plan_id = f"{tier}-monthly" if f"{tier}-monthly" in PLAN_REGISTRY else "pro-monthly"
+                        amount = int(pay_entity.get("amount") or (promo["price_inr"] if promo else PLAN_REGISTRY[plan_id].price_minor) or 0)
+                        currency = pay_entity.get("currency") or (promo["currency"] if promo else CURRENCY) or CURRENCY
+                        if urow:
+                            _pg_upsert_autopay_cur(
+                                cur, urow["id"], sub_id, plan_id, "monthly", amount, currency,
+                                active=True, autopay_status="active", is_renewal=False,
+                                payment_id=payment_id, entity=sub_entity, email=trial["user_email"],
+                            )
+                            cur.execute("UPDATE trial_subscriptions SET status='active' WHERE razorpay_subscription_id=%s", (sub_id,))
+                            cur.execute("UPDATE users SET trial_ends_at=0 WHERE id=%s", (urow["id"],))
+                            conn.commit()
+                            logger.info("Webhook: trial→paid autopay conversion completed for %s", trial["user_email"])
 
-        elif event_type in ("subscription.halted", "subscription.cancelled"):
-            # Subscription stopped — deactivate
+        elif event_type in ("subscription.halted", "subscription.paused", "subscription.resumed",
+                            "subscription.cancelled", "subscription.completed"):
             payload = event.get("payload", {}).get("subscription", {}).get("entity", {})
             sub_id = payload.get("id", "")
             if sub_id:
+                status = event_type.split(".", 1)[1]
+                auto_renew = status in ("active", "authenticated", "resumed")
                 cur.execute(
-                    """UPDATE subscriptions SET is_active = FALSE
-                       WHERE razorpay_subscription_id = %s""",
-                    (sub_id,)
+                    """UPDATE subscriptions SET autopay_status=%s, auto_renew=%s,
+                           is_active=CASE WHEN %s THEN FALSE ELSE is_active END
+                       WHERE razorpay_subscription_id=%s""",
+                    (status, auto_renew, status in ("cancelled", "completed"), sub_id),
+                )
+                cur.execute(
+                    "UPDATE trial_subscriptions SET status=%s WHERE razorpay_subscription_id=%s",
+                    (status, sub_id),
                 )
                 conn.commit()
-                logger.info("Webhook: %s — subscription %s deactivated", event_type, sub_id)
+                logger.info("Webhook: %s — subscription %s → autopay_status=%s", event_type, sub_id, status)
 
         cur.close()
         put_db_standalone(conn)
@@ -856,6 +1163,80 @@ def razorpay_webhook():
 # ══════════════════════════════════════════════════════════════════════════
 # ADMIN: Financial Dashboard Endpoints
 # ══════════════════════════════════════════════════════════════════════════
+
+def _admin_iso(value):
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, (int, float)):
+        return value
+    return str(value)
+
+
+@payment_bp.route("/api/admin/payments", methods=["GET"])
+@require_admin
+def admin_list_payments():
+    """Admin: payment history with gateway/subscription identifiers."""
+    rows = fetch_all(
+        """SELECT p.id, p.user_id, u.email AS user_email, p.gateway_order_id,
+                  p.gateway_payment_id, p.amount, p.currency, p.status,
+                  p.product_type, p.tokens_purchased, p.metadata,
+                  p.initiated_at, p.captured_at, p.failed_at
+           FROM payments p LEFT JOIN users u ON u.id = p.user_id
+           ORDER BY p.id DESC LIMIT 500"""
+    ) or []
+    payments = []
+    for r in rows:
+        d = dict(r)
+        d["amount"] = float(d.get("amount") or 0)
+        d["order_id"] = d.get("gateway_order_id") or ""
+        d["payment_id"] = d.get("gateway_payment_id") or ""
+        d["created_at"] = _admin_iso(d.get("initiated_at"))
+        d["captured_at"] = _admin_iso(d.get("captured_at"))
+        d["failed_at"] = _admin_iso(d.get("failed_at"))
+        meta = d.pop("metadata", None) or {}
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta)
+            except Exception:
+                meta = {}
+        d["metadata"] = meta
+        d["subscription_id"] = meta.get("subscription_id", "")
+        payments.append(d)
+    return jsonify({"payments": payments, "total": len(payments)}), 200
+
+
+@payment_bp.route("/api/admin/subscriptions", methods=["GET"])
+@require_admin
+def admin_list_subscriptions():
+    """Admin: all subscriptions with autopay/cycle state."""
+    rows = fetch_all(
+        """SELECT s.*, u.email AS user_email FROM subscriptions s
+           LEFT JOIN users u ON u.id = s.user_id ORDER BY s.id DESC"""
+    ) or []
+    subs = []
+    active = autopay_active = 0
+    for r in rows:
+        d = dict(r)
+        d["is_active"] = bool(d.get("is_active"))
+        d["auto_renew"] = bool(d.get("auto_renew"))
+        for k in ("started_at", "expires_at", "last_renewed_at", "quota_reset_at",
+                  "next_charge_at", "created_at", "cancelled_at"):
+            if k in d:
+                d[k] = _admin_iso(d.get(k))
+        if d["is_active"]:
+            active += 1
+        if d["auto_renew"] and d.get("autopay_status") in ("active", "authenticated", None):
+            autopay_active += 1
+        subs.append(d)
+    return jsonify({
+        "subscriptions": subs,
+        "total": len(subs),
+        "active": active,
+        "autopay_active": autopay_active,
+    }), 200
+
 
 @payment_bp.route("/api/payments/financial-summary", methods=["GET"])
 @require_admin
@@ -961,13 +1342,15 @@ def payment_status():
     import re
     email = g.user["email"]
 
-    # Get subscription info
+    # Get subscription info (ignore expired subscription rows)
     sub = fetch_one(
         """SELECT s.is_active, s.plan_id, s.monthly_quota, s.quota_used,
-                  s.quota_reset_at, s.expires_at
+                  s.quota_reset_at, s.expires_at, s.auto_renew, s.autopay_status,
+                  s.next_charge_at, s.billing_cycle, s.razorpay_subscription_id
            FROM subscriptions s
            JOIN users u ON u.id = s.user_id
-           WHERE u.email = %s AND s.is_active = true""",
+           WHERE u.email = %s AND s.is_active = true
+             AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
         (email,)
     )
 
@@ -1004,21 +1387,30 @@ def payment_status():
     uid_row = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
     user_id = uid_row["id"] if uid_row else None
 
-    # Read plan from users table (primary source — promo/trial writes here)
+    # Read plan from users table (primary source — promo/trial/admin writes here).
+    # get_user_plan() resolves expiry and auto-downgrades expired grants.
     user_plan_row = fetch_one(
-        "SELECT plan, billing_cycle, plan_activated_at, "
+        "SELECT plan, billing_cycle, plan_activated_at, plan_expires_at, "
         "trial_ends_at, pro_expires_at FROM users WHERE email=%s",
         (email,))
-    plan = (user_plan_row or {}).get("plan") or "free"
+    plan = get_user_plan(email)
     billing_cycle = (user_plan_row or {}).get("billing_cycle") or "monthly"
     plan_activated_at = (user_plan_row or {}).get("plan_activated_at") or 0
 
     # Determine plan expiry based on plan type
     plan_expires_at = 0
-    if plan in ("trial",) and (user_plan_row or {}).get("trial_ends_at"):
-        plan_expires_at = int(user_plan_row["trial_ends_at"])
-    elif plan in ("pro",) and (user_plan_row or {}).get("pro_expires_at"):
-        plan_expires_at = int(user_plan_row["pro_expires_at"])
+    up = user_plan_row or {}
+    if plan == "trial":
+        raw_exp = up.get("trial_ends_at") or up.get("plan_expires_at")
+    elif plan == "pro":
+        raw_exp = up.get("pro_expires_at") or up.get("plan_expires_at")
+    else:
+        raw_exp = up.get("plan_expires_at")
+    if raw_exp:
+        try:
+            plan_expires_at = int(raw_exp)
+        except Exception:
+            plan_expires_at = 0
 
     # Override with subscription data if active paid subscription exists
     if sub and sub.get("is_active") and sub.get("plan_id"):
@@ -1063,8 +1455,21 @@ def payment_status():
         remaining = max(0, daily_quota - today_usage)
 
     role = g.user.get("role", "user") if hasattr(g, 'user') else "user"
+    sub_any = sub or fetch_one(
+        """SELECT auto_renew, autopay_status, next_charge_at, billing_cycle,
+                  razorpay_subscription_id, expires_at
+           FROM subscriptions s JOIN users u ON u.id = s.user_id
+           WHERE u.email = %s""",
+        (email,),
+    ) or {}
 
-    return jsonify({
+    def _epoch(v):
+        try:
+            return int(v.timestamp()) if hasattr(v, "timestamp") else int(v or 0)
+        except Exception:
+            return 0
+
+    resp = jsonify({
         "plan": plan,
         "billing_cycle": billing_cycle,
         "plan_activated_at": plan_activated_at,
@@ -1082,7 +1487,15 @@ def payment_status():
         },
         "api": {"can_call": True, "used": 0, "limit": 0},
         "razorpay_key_id": RAZORPAY_KEY_ID,
-    }), 200
+        "razorpay_subscription_id": sub_any.get("razorpay_subscription_id") or "",
+        "auto_renew": bool(sub_any.get("auto_renew")),
+        "autopay_active": bool(sub_any.get("auto_renew")),
+        "autopay_status": sub_any.get("autopay_status") or ("inactive" if plan == "free" else "manual"),
+        "next_charge_at": _epoch(sub_any.get("next_charge_at")),
+        "billing_cycle": sub_any.get("billing_cycle") or billing_cycle,
+    })
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1098,22 +1511,20 @@ def usage_check():
     uid_row = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
     user_id = uid_row["id"] if uid_row else None
 
-    # Get subscription info
+    # Get subscription info (ignore expired rows)
     sub = fetch_one(
         """SELECT s.is_active, s.plan_id, s.monthly_quota, s.quota_used
            FROM subscriptions s JOIN users u ON u.id = s.user_id
-           WHERE u.email = %s AND s.is_active = true""",
+           WHERE u.email = %s AND s.is_active = true
+             AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
         (email,)
     )
 
-    # Determine plan tier (subscription first, then users table for trial/promo)
-    plan_key = "free"
+    # Determine plan tier (effective plan honours expiry + admin updates)
     if sub and sub.get("is_active"):
         plan_key = (sub["plan_id"] or "free").split("-")[0]
     else:
-        user_row = fetch_one("SELECT plan FROM users WHERE email=%s", (email,))
-        if user_row and user_row.get("plan") and user_row["plan"] != "free":
-            plan_key = user_row["plan"]
+        plan_key = get_user_plan(email)
 
     if sub and sub.get("is_active"):
         from .price_registry import get_tier_limits
@@ -1646,35 +2057,72 @@ def trial_status():
 @payment_bp.route('/api/subscription/cancel', methods=['POST'])
 @require_auth
 def cancel_subscription():
-    """Cancel user's active subscription (trial or pro)."""
+    """Cancel user's active subscription at cycle end (autopay disabled)."""
     try:
         email = g.user['email']
-        user = fetch_one("SELECT plan, razorpay_subscription_id, promo_code_used FROM users WHERE email=%s", (email,))
+        user = fetch_one(
+            "SELECT id, plan, plan_expires_at, trial_ends_at, pro_expires_at, razorpay_subscription_id FROM users WHERE email=%s",
+            (email,),
+        )
         if not user:
             return jsonify({"error": "User not found."}), 404
-
         plan = user.get("plan", "free")
         if plan == "free":
             return jsonify({"error": "No active subscription to cancel."}), 400
-
-        sub_id = user.get("razorpay_subscription_id", "")
-
-        # Cancel on Razorpay if subscription exists
+        sub_row = fetch_one(
+            "SELECT razorpay_subscription_id, expires_at FROM subscriptions WHERE user_id=%s",
+            (user["id"],),
+        ) or {}
+        sub_id = sub_row.get("razorpay_subscription_id") or user.get("razorpay_subscription_id", "") or ""
+        expiry = max(
+            int(user.get("plan_expires_at") or 0),
+            int(user.get("trial_ends_at") or 0),
+            int(user.get("pro_expires_at") or 0),
+        )
+        if sub_row.get("expires_at"):
+            try:
+                expiry = max(expiry, int(sub_row["expires_at"].timestamp()))
+            except Exception:
+                pass
         if sub_id and not sub_id.startswith("sub_dev_"):
             try:
-                if _current_client():
+                if _current_client() and hasattr(_current_client(), "subscription"):
                     _current_client().subscription.cancel(sub_id, {"cancel_at_cycle_end": 1})
             except Exception as e:
                 logger.warning("Razorpay cancel failed for %s: %s", sub_id, e)
-
-        # Reset user to free
-        execute("""UPDATE users SET plan='free', trial_ends_at=0, pro_expires_at=0,
-                   razorpay_subscription_id='', plan_activated_at=0 WHERE email=%s""", (email,))
-
-        log_action(email, "subscription_cancelled",
-                   f"Cancelled {plan} subscription {sub_id}")
-
-        return jsonify({"success": True, "message": "Subscription cancelled. You're back on the Free plan."}), 200
+        if sub_id:
+            execute(
+                """UPDATE subscriptions SET auto_renew=FALSE, autopay_status='cancelling'
+                   WHERE razorpay_subscription_id=%s""",
+                (sub_id,),
+            )
+            try:
+                execute("UPDATE trial_subscriptions SET status='cancelling' WHERE razorpay_subscription_id=%s", (sub_id,))
+            except Exception:
+                pass
+        if sub_id and expiry > time.time():
+            log_action(email, "subscription_cancelling",
+                       f"Autopay cancelled; access continues until {expiry}")
+            return jsonify({
+                "success": True, "status": "cancelling",
+                "message": "Subscription cancelled. Autopay is off and access continues until the end of your billing period.",
+                "access_until": expiry,
+            }), 200
+        execute(
+            """UPDATE users SET plan='free', trial_ends_at=0, pro_expires_at=0,
+                   plan_expires_at=0, razorpay_subscription_id='', plan_activated_at=0 WHERE id=%s""",
+            (user["id"],),
+        )
+        execute(
+            "UPDATE subscriptions SET is_active=FALSE, auto_renew=FALSE, autopay_status='cancelled' WHERE user_id=%s",
+            (user["id"],),
+        )
+        log_action(email, "subscription_cancelled", f"Cancelled {plan} subscription {sub_id}")
+        return jsonify({
+            "success": True, "status": "cancelled",
+            "message": "Subscription cancelled. You're back on the Free plan.",
+            "access_until": 0,
+        }), 200
     except Exception as e:
         logger.error("cancel_subscription error: %s", e, exc_info=True)
         return jsonify({"error": "Server error."}), 500
@@ -2019,7 +2467,8 @@ def subscription_details():
     sub = fetch_one(
         """SELECT plan_id, plan_type, is_active, monthly_quota, quota_used,
                   started_at, expires_at, last_renewed_at, max_seats,
-                  razorpay_subscription_id
+                  razorpay_subscription_id, auto_renew, billing_cycle,
+                  next_charge_at, autopay_status
            FROM subscriptions WHERE user_id = %s""",
         (uid,)
     )
@@ -2033,12 +2482,19 @@ def subscription_details():
             "started_at": 0,
             "expires_at": 0,
             "max_seats": 1,
+            "auto_renew": False,
+            "razorpay_subscription_id": "",
+            "billing_cycle": "monthly",
+            "next_charge_at": 0,
+            "autopay_status": "inactive",
+            "last_renewed_at": 0,
         }), 200
 
     plan_key = (sub["plan_id"] or "free").split("-")[0]
     started = 0
     expires = 0
     renewed = 0
+    next_charge = 0
     try:
         if sub.get("started_at"):
             started = int(sub["started_at"].timestamp())
@@ -2046,6 +2502,8 @@ def subscription_details():
             expires = int(sub["expires_at"].timestamp())
         if sub.get("last_renewed_at"):
             renewed = int(sub["last_renewed_at"].timestamp())
+        if sub.get("next_charge_at"):
+            next_charge = int(sub["next_charge_at"].timestamp())
     except Exception:
         pass
 
@@ -2060,6 +2518,10 @@ def subscription_details():
         "last_renewed_at": renewed,
         "max_seats": sub["max_seats"] or 1,
         "razorpay_subscription_id": sub.get("razorpay_subscription_id") or "",
+        "auto_renew": bool(sub.get("auto_renew")),
+        "billing_cycle": sub.get("billing_cycle") or "monthly",
+        "next_charge_at": next_charge,
+        "autopay_status": sub.get("autopay_status") or "inactive",
     }), 200
 
 

@@ -102,7 +102,12 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     # ── Check index exists ─────────────────────────────────────────────────
     index_exists = _check_index_exists(index_path)
     if not index_exists:
-        logger.warning("Bowtie2 index not found at '%s' — skipping alignment.", index_path)
+        # Local Bowtie2 index is absent.  If Step 12 produced real BLAST hits,
+        # derive mapping/uniqueness/pseudogene/organelle evidence from those
+        # authoritative hit locations instead of silently skipping the step.
+        if _pairs_have_blast_evidence(pairs):
+            return _run_from_blast_hits(pairs)
+        logger.warning("Bowtie2 index not found at '%s' — alignment unverified.", index_path)
         for pair in pairs:
             pair["forward"]["mapping_count"] = None
             pair["reverse"]["mapping_count"] = None
@@ -112,7 +117,8 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         return {
             "aligned_pairs": pairs,
             "bowtie2_available": True,
-            "bowtie2_note": f"Bowtie2 index not found at '{index_path}' — alignment skipped.",
+            "alignment_checked": False,
+            "bowtie2_note": f"Bowtie2 index not found at '{index_path}' — alignment unverified (no BLAST hit evidence).",
         }
 
     # ── Collect all unique primer sequences ────────────────────────────────
@@ -186,6 +192,116 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         "bowtie2_available": True,
         "alignment_checked": True,
         "bowtie2_note": f"{passed}/{len(aligned_pairs)} pairs are unique mappers without pseudogene hits.",
+    }
+
+
+def _pairs_have_blast_evidence(pairs: list[dict[str, Any]]) -> bool:
+    for pair in pairs:
+        status = str(pair.get("blast_status", ""))
+        if status in ("checked_ncbi_blast_remote", "checked_local_blast", "checked_internal_reference"):
+            return True
+        if (pair.get("forward") or {}).get("blast_hits") is not None:
+            return True
+    return False
+
+
+def _is_pseudogene_hit_text(text: str) -> bool:
+    t = str(text or "").lower()
+    return ("pseudogene" in t) or ("pseudo" in t and "gene" in t)
+
+
+def _is_organelle_hit_text(text: str) -> bool:
+    t = str(text or "").lower()
+    return ("mitochond" in t) or ("chr m" in t) or ("chrm" in t) or ("nc_012920" in t) or (" mitochondrion" in t)
+
+
+def _blast_evidence_for_primer(primer: dict[str, Any]) -> dict[str, Any]:
+    hits = primer.get("blast_hits") or []
+    significant = []
+    qlen = max(1, len(str(primer.get("sequence", ""))))
+    for hit in hits:
+        if hit.get("binding_viable") is False:
+            continue
+        ident = float(hit.get("percent_identity", 0) or 0)
+        alen = int(hit.get("alignment_length", 0) or 0)
+        qcov = float(hit.get("query_coverage", 0) or 0)
+        if qcov <= 0:
+            qcov = (abs(int(hit.get("query_end", 0) or 0) - int(hit.get("query_start", 0) or 0)) + 1) / qlen * 100
+        if ident >= 85.0 and (alen / qlen * 100.0 >= 80.0 or qcov >= 80.0):
+            significant.append(hit)
+    locations = []
+    for h in significant:
+        title = str(h.get("subject_title", ""))
+        sid = str(h.get("subject_id", ""))
+        locations.append({
+            "chromosome": sid,
+            "position": h.get("subject_start", 0),
+            "start": h.get("subject_start", 0),
+            "end": h.get("subject_end", 0),
+            "strand": h.get("strand", "+"),
+            "mapq": 0,
+            "percent_identity": h.get("percent_identity", 0),
+            "query_coverage": h.get("query_coverage", 0),
+            "alignment_length": h.get("alignment_length", 0),
+            "subject_title": title,
+            "source": "NCBI BLAST hit",
+        })
+    unique = primer.get("is_specific")
+    if unique is None:
+        unique = len({(x["chromosome"], x["position"] // 100) for x in locations}) <= 1 if locations else None
+    pseudo = any(_is_pseudogene_hit_text(x.get("subject_title", "")) or _is_pseudogene_hit_text(x.get("chromosome", "")) for x in locations)
+    organelle = any(_is_organelle_hit_text(x.get("subject_title", "")) or _is_organelle_hit_text(x.get("chromosome", "")) for x in locations)
+    return {
+        "mapping_count": len({(x["chromosome"], x["position"]) for x in locations}) if locations else 0,
+        "locations": locations,
+        "unique": unique,
+        "pseudogene": pseudo,
+        "organelle": organelle,
+    }
+
+
+def _run_from_blast_hits(pairs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Derive Bowtie2-equivalent evidence from real Step 12 BLAST hit locations."""
+    aligned_pairs = []
+    checked = 0
+    for i, pair in enumerate(pairs):
+        pair.setdefault("penalties", {})
+        fwd = pair.get("forward") or {}
+        rev = pair.get("reverse") or {}
+        f_ev = _blast_evidence_for_primer(fwd)
+        r_ev = _blast_evidence_for_primer(rev)
+        for primer, ev in ((fwd, f_ev), (rev, r_ev)):
+            primer["mapping_count"] = ev["mapping_count"]
+            primer["alignment_locations"] = ev["locations"]
+            primer["is_unique_mapper"] = ev["unique"]
+            primer["pseudogene_hit"] = ev["pseudogene"]
+            primer["organelle_hit"] = ev["organelle"]
+            primer["mapping_source"] = "NCBI BLAST hit locations"
+        pair["pseudogene_hit"] = bool(f_ev["pseudogene"] or r_ev["pseudogene"])
+        pair["organelle_hit"] = bool(f_ev["organelle"] or r_ev["organelle"])
+        if f_ev["unique"] is None or r_ev["unique"] is None:
+            pair["bowtie2_pass"] = None
+            pair["bowtie2_status"] = "unverified_blast_evidence_missing"
+        else:
+            checked += 1
+            # Evidence is already derived from real Step-12 BLAST hits;
+            # annotate mapping status here without double-penalising the
+            # same off-target/pseudogene evidence in Step 22 ranking.
+            pair["bowtie2_pass"] = bool(f_ev["unique"] and r_ev["unique"] and not pair["pseudogene_hit"] and not pair["organelle_hit"])
+            pair["bowtie2_status"] = "checked_blast_hit_locations"
+        if not pair.get("pair_id"):
+            pair["pair_id"] = i + 1
+        aligned_pairs.append(pair)
+    passed = sum(1 for p in aligned_pairs if p.get("bowtie2_pass"))
+    return {
+        "aligned_pairs": aligned_pairs,
+        "bowtie2_available": False,
+        "alignment_checked": checked > 0,
+        "alignment_source": "NCBI BLAST hit locations (Bowtie2 index absent)",
+        "bowtie2_note": (
+            f"Local Bowtie2 index absent; unique/pseudogene/organelle mapping evaluated from "
+            f"real step-12 BLAST hits. {passed}/{len(aligned_pairs)} pairs passed."
+        ),
     }
 
 

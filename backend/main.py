@@ -26,13 +26,20 @@ app.add_middleware(
         "http://127.0.0.1:8001",
         "http://localhost:11436",
         "http://127.0.0.1:11436",
-        "http://13.207.60.92:8001",
-        "http://13.207.60.92:5000",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
 
 @app.on_event("startup")
 def startup():

@@ -43,26 +43,35 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
 
     usable_regions = _filter_usable_regions(conserved_regions, min_length=MIN_PRIMER_LENGTH)
 
-    if not usable_regions or msa_status in ("fallback_no_strains", "fallback_error"):
+    if not usable_regions or msa_status != "complete":
         fallback_note = (
             "No highly conserved region present across analyzed strains. "
             "Primers designed from standard regions."
         )
         if msa_status == "fallback_no_strains":
             fallback_note = (
-                "Insufficient strain data for conservation analysis. "
+                "Insufficient related-sequence data for conservation analysis. "
                 "Primers designed from standard regions."
+            )
+        elif msa_status == "fallback_no_query":
+            fallback_note = (
+                "No accession or gene symbol supplied for related-sequence conservation panel. "
+                "Primers designed from standard regions."
+            )
+        elif msa_status and msa_status != "complete":
+            fallback_note = (
+                "Conservation analysis did not complete. Primers designed from standard regions."
             )
         return _no_targeting(fallback_note, input_data)
 
-    # Pick the longest conserved region
-    best_region = max(usable_regions, key=lambda r: r["length"])
-    start = best_region["start"]
-    end = best_region["end"]
-    length = best_region["length"]
-    avg_cons = best_region["avg_conservation"]
+    # Prefer the longest conserved region that can accommodate a PCR product.
+    # Step 6 returns end-inclusive intervals; Primer3 expects (start, length).
+    best_region = max(usable_regions, key=lambda r: r.get("length", 0))
+    start = int(best_region.get("start", 0))
+    end = int(best_region.get("end", start))
+    avg_cons = float(best_region.get("avg_conservation", 0.0) or 0.0)
 
-    # Clamp to sequence bounds
+    # Clamp to sequence bounds (end inclusive)
     start = max(0, start)
     end = min(len(sequence) - 1, end)
     length = max(0, end - start + 1)
@@ -82,9 +91,12 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "design_region": [start, end],
+        "design_region_half_open": [start, end + 1],
         "conserved_targeting_active": True,
         "conserved_targeting_note": note,
         "force_included_region": [start, length],
+        "conserved_region_avg_conservation": avg_cons,
+        "usable_conserved_regions": usable_regions,
     }
 
 

@@ -60,94 +60,227 @@ class OrganelleScreeningStep(PipelineStep):
         self.mito_ref_path = mito_ref_path or DEFAULT_MITO_REF_PATH
 
     def execute(self, input_data: dict[str, Any]) -> dict[str, Any]:
+        """Screen primer pairs against mitochondrial and pseudogene evidence.
+
+        Sources (real data first):
+        - Local chrM FASTA / pseudogene TSV when present
+        - UCSC mitochondrial reference for the selected organism (cached)
+        - Real Step-12 BLAST hit descriptions for pseudogene/organelle keywords
         """
-        Screen primer alignment hits against organelle and pseudogene databases.
-
-        Input keys:
-            primer_candidates (list): Primer candidate pairs from upstream steps
-            alignment_hits (list): Alignment hits from Step 11 (Bowtie2)
-
-        Output keys:
-            primer_candidates (list): Updated with organelle/pseudogene flags
-            organelle_hits (list): Hits matching mitochondrial genome
-            pseudogene_hits (list): Hits matching pseudogene coordinates
-        """
-        primer_candidates = input_data.get("primer_candidates", [])
-        alignment_hits = input_data.get("alignment_hits", [])
-
-        # Also check aligned_pairs from step11 format
-        if not alignment_hits:
-            alignment_hits = input_data.get("aligned_pairs", [])
-        if not primer_candidates and input_data.get("aligned_pairs"):
-            primer_candidates = input_data.get("aligned_pairs", [])
-
-        if not primer_candidates and not alignment_hits:
+        # Prefer pair-shaped lists from the downstream chain; the flat
+        # primer_candidates list from Step 10/11 must not shadow pair records.
+        pairs = (
+            input_data.get("aligned_pairs")
+            or input_data.get("filtered_pairs")
+            or input_data.get("refined_pairs")
+            or input_data.get("candidate_pairs")
+            or []
+        )
+        legacy_flat = input_data.get("primer_candidates")
+        if not pairs and legacy_flat:
+            pairs = legacy_flat
+        alignment_hits = input_data.get("alignment_hits") or input_data.get("aligned_pairs") or []
+        if not pairs and not alignment_hits:
             return {
-                "primer_candidates": [],
-                "organelle_hits": [],
-                "pseudogene_hits": [],
+                "primer_candidates": [], "aligned_pairs": [],
+                "organelle_hits": [], "pseudogene_hits": [],
                 "organelle_screening_note": "No candidates or hits to screen",
+                "screening_status": "no_input",
             }
+        if not pairs:
+            pairs = alignment_hits
+        organism = input_data.get("organism", "human")
 
-        # Check database availability
         pseudogene_db_available = self._check_pseudogene_db()
         mito_ref_available = self._check_mito_ref()
+        mito_reference: dict[str, Any] | None = None
+        mito_source = ""
+        if mito_ref_available:
+            try:
+                with open(self.mito_ref_path, encoding="utf-8") as fh:
+                    lines = [ln.strip() for ln in fh if ln.strip() and not ln.startswith(">")]
+                seq = "".join(lines).upper()
+                if seq:
+                    mito_reference = {"chrom": "chrM", "sequence": seq, "source": self.mito_ref_path}
+                    mito_source = "local chrM FASTA"
+            except OSError:
+                mito_reference = None
+        if mito_reference is None:
+            try:
+                from .. import external_services as ext
+                mito_reference = ext.fetch_mitochondrial_reference(organism)
+                if mito_reference:
+                    mito_source = mito_reference.get("source", "UCSC chrM")
+            except Exception as exc:
+                logger.debug("Remote mitochondrial reference unavailable: %s", exc)
 
-        if not pseudogene_db_available and not mito_ref_available:
-            logger.warning(
-                "VigyanLLM: Pseudogene DB and mitochondrial reference both "
-                "unavailable — skipping organelle screening"
-            )
-            # Mark all candidates as unchecked per Requirement 12.5
-            for candidate in primer_candidates:
-                if "flags" not in candidate:
-                    candidate["flags"] = []
+        organelle_hits: list[dict] = []
+        if alignment_hits and (mito_ref_available or mito_reference is None):
+            # Legacy/bowtie alignment hit path.
+            organelle_hits.extend(self._check_mitochondrial(alignment_hits))
+        if mito_reference and mito_reference.get("sequence"):
+            organelle_hits.extend(self._scan_pairs_for_mito(pairs, mito_reference, mito_source))
+        if mito_reference is None and mito_ref_available is False:
+            mito_source = ""
+
+        pseudogene_hits: list[dict] = []
+        if pseudogene_db_available and alignment_hits:
+            pseudogene_hits.extend(self._check_pseudogenes(alignment_hits))
+        blast_pseudo = self._pseudogene_hits_from_blast(pairs)
+        pseudogene_hits.extend(blast_pseudo)
+        pseudo_source = "local pseudogene DB" if pseudogene_db_available else ("NCBI BLAST hit annotations" if blast_pseudo else "")
+
+        if not mito_reference and not pseudogene_db_available and not organelle_hits and not pseudogene_hits:
+            logger.warning("Organelle/pseudogene data unavailable — marking pairs unverified")
+            for candidate in pairs:
+                candidate.setdefault("flags", [])
+                candidate.setdefault("annotations", {})
                 candidate["flags"].append("organelle_pseudogene_unchecked")
-                if "annotations" not in candidate:
-                    candidate["annotations"] = {}
-                candidate["annotations"]["organelle_screening"] = "skipped_db_unavailable"
-
+                candidate["annotations"]["organelle_screening"] = "unverified_no_source"
             return {
-                "primer_candidates": primer_candidates,
-                "aligned_pairs": primer_candidates,
+                "primer_candidates": pairs,
+                "aligned_pairs": pairs,
                 "organelle_hits": [],
                 "pseudogene_hits": [],
-                "organelle_screening_note": "organelle_pseudogene_unchecked",
+                "organelle_screening_note": "Organelle/pseudogene screening unverified (no source available)",
                 "screening_status": "organelle_pseudogene_unchecked",
             }
 
-        # Screen alignment hits against mitochondrial genome
-        organelle_hits = []
-        if mito_ref_available:
-            organelle_hits = self._check_mitochondrial(alignment_hits)
+        self._flag_same_locus_pairs(pairs, organelle_hits, pseudogene_hits)
+        # Also annotate individual primer hits and pair-level risk flags.
+        per_primer_org = {(h.get("primer_id"), h.get("direction")) for h in organelle_hits}
+        per_primer_pg = {(h.get("primer_id"), h.get("direction")) for h in pseudogene_hits}
+        for idx, candidate in enumerate(pairs, start=1):
+            pair_id = candidate.get("pair_id", candidate.get("rank", idx))
+            fwd_id = f"{pair_id}_fwd"
+            rev_id = f"{pair_id}_rev"
+            candidate.setdefault("penalties", {})
+            candidate.setdefault("flags", [])
+            has_org = any(h.get("primer_id") in (fwd_id, rev_id) for h in organelle_hits)
+            has_pg = any(h.get("primer_id") in (fwd_id, rev_id) for h in pseudogene_hits)
+            candidate["organelle_hit"] = bool(candidate.get("organelle_hit") or has_org)
+            candidate["pseudogene_hit"] = bool(candidate.get("pseudogene_hit") or has_pg)
+            if has_org:
+                candidate["penalties"]["organelle"] = max(candidate["penalties"].get("organelle", 0), PSEUDOGENE_ORGANELLE_PENALTY)
+                if "organelle_hit" not in candidate["flags"]:
+                    candidate["flags"].append("organelle_hit")
+            if has_pg:
+                candidate["penalties"]["pseudogene"] = max(candidate["penalties"].get("pseudogene", 0), PSEUDOGENE_ORGANELLE_PENALTY)
+                if "pseudogene_hit" not in candidate["flags"]:
+                    candidate["flags"].append("pseudogene_hit")
 
-        # Screen alignment hits against pseudogene coordinates
-        pseudogene_hits = []
-        if pseudogene_db_available:
-            pseudogene_hits = self._check_pseudogenes(alignment_hits)
-
-        # Flag primer pairs where both fwd and rev align to same locus
-        flagged_pairs = self._flag_same_locus_pairs(
-            primer_candidates, organelle_hits, pseudogene_hits
-        )
-
-        screened_count = len(primer_candidates)
-        flagged_count = sum(
-            1 for c in primer_candidates
-            if "organelle_pseudogene_risk" in c.get("flags", [])
-        )
-
+        flagged_count = sum(1 for c in pairs if c.get("organelle_hit") or c.get("pseudogene_hit"))
+        sources = []
+        if mito_source:
+            sources.append(f"chrM: {mito_source}")
+        if pseudo_source:
+            sources.append(f"pseudogene: {pseudo_source}")
         return {
-            "primer_candidates": primer_candidates,
-            "aligned_pairs": primer_candidates,
+            "primer_candidates": pairs,
+            "aligned_pairs": pairs,
             "organelle_hits": organelle_hits,
             "pseudogene_hits": pseudogene_hits,
             "organelle_screening_note": (
-                f"{flagged_count}/{screened_count} candidates flagged for "
-                f"organelle/pseudogene risk"
+                f"{flagged_count}/{len(pairs)} candidates flagged for organelle/pseudogene risk"
+                + (f" ({'; '.join(sources)})" if sources else "")
             ),
-            "screening_status": "completed",
+            "organelle_screening_source": "; ".join(sources),
+            "screening_status": "completed" if (mito_reference or pseudogene_db_available or organelle_hits or pseudogene_hits) else "partial",
         }
+
+    def _scan_pairs_for_mito(self, pairs: list[dict], mito_ref: dict[str, Any], source: str) -> list[dict]:
+        ref = str(mito_ref.get("sequence", "")).upper()
+        chrom = mito_ref.get("chrom", "chrM")
+        hits: list[dict] = []
+        if not ref:
+            return hits
+        for idx, pair in enumerate(pairs, start=1):
+            pair_id = pair.get("pair_id", pair.get("rank", idx))
+            for direction, key in (("forward", "forward"), ("reverse", "reverse")):
+                primer = pair.get(key, {})
+                if isinstance(primer, str):
+                    primer = {"sequence": primer}
+                seq = str(primer.get("sequence", "")).upper()
+                if len(seq) < 12:
+                    continue
+                for match in self._approx_matches(seq, ref, max_mismatches=2):
+                    start, end, mismatches, strand = match
+                    hits.append({
+                        "type": "mitochondrial",
+                        "chromosome": chrom,
+                        "start": start + 1,
+                        "end": end,
+                        "percent_identity": round((len(seq) - mismatches) / len(seq) * 100, 1),
+                        "query_coverage": 100.0,
+                        "primer_id": f"{pair_id}_{'fwd' if direction == 'forward' else 'rev'}",
+                        "direction": direction,
+                        "locus": f"{chrom}:{start + 1}-{end}",
+                        "source": source,
+                        "subject_title": "mitochondrial reference",
+                    })
+        return hits
+
+    @staticmethod
+    def _approx_matches(primer: str, ref: str, max_mismatches: int = 2) -> list[tuple[int, int, int, str]]:
+        """Find primer (or its reverse complement) near-matches in a reference."""
+        out: list[tuple[int, int, int, str]] = []
+        comp = str.maketrans("ACGTN", "TGCAN")
+        variants = [(primer, "+")]
+        rc = primer.translate(comp)[::-1]
+        if rc != primer:
+            variants.append((rc, "-"))
+        for seq, strand in variants:
+            if len(seq) > len(ref):
+                continue
+            seed = seq[:8] if len(seq) >= 12 else seq
+            start = 0
+            seen: set[int] = set()
+            for _ in range(0, 200):
+                idx = ref.find(seed, start)
+                if idx < 0:
+                    break
+                start = idx + 1
+                if idx + len(seq) > len(ref):
+                    continue
+                if idx in seen:
+                    continue
+                seen.add(idx)
+                mism = sum(1 for a, b in zip(seq, ref[idx:idx + len(seq)]) if a != b)
+                if mism <= max_mismatches:
+                    out.append((idx, idx + len(seq), mism, strand))
+        out.sort(key=lambda x: (x[2], x[0]))
+        return out
+
+    def _pseudogene_hits_from_blast(self, pairs: list[dict]) -> list[dict]:
+        hits: list[dict] = []
+        for idx, pair in enumerate(pairs, start=1):
+            pair_id = pair.get("pair_id", pair.get("rank", idx))
+            for direction in ("forward", "reverse"):
+                primer = pair.get(direction, {})
+                if not isinstance(primer, dict):
+                    continue
+                for h in primer.get("blast_hits") or []:
+                    if h.get("binding_viable") is False:
+                        continue
+                    title = str(h.get("subject_title", ""))
+                    if "pseudogene" not in title.lower() and "pseudo" not in title.lower():
+                        continue
+                    hits.append({
+                        "type": "pseudogene",
+                        "pseudogene_id": h.get("subject_id", ""),
+                        "pseudogene_name": title[:120],
+                        "parent_gene": "",
+                        "chromosome": h.get("subject_id", ""),
+                        "start": h.get("subject_start", 0),
+                        "end": h.get("subject_end", 0),
+                        "percent_identity": h.get("percent_identity", 0),
+                        "query_coverage": h.get("query_coverage", 0),
+                        "primer_id": f"{pair_id}_{'fwd' if direction == 'forward' else 'rev'}",
+                        "direction": direction,
+                        "locus": f"{h.get('subject_id', '')}:{h.get('subject_start', 0)}-{h.get('subject_end', 0)}",
+                        "source": "NCBI BLAST hit annotation",
+                    })
+        return hits
 
     def _check_pseudogene_db(self) -> bool:
         """Check if the pseudogene coordinate database is accessible."""

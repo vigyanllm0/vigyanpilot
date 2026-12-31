@@ -328,7 +328,7 @@ def test_stage1_quality_analyzer_failure_is_contained(monkeypatch):
     monkeypatch.setattr(cp, "analyze_protein", boom)
     q = cp._stage1_quality(build_pdb(12), "esmfold", 95)  # must not raise
     assert q["verdict"] == "unknown"
-    assert "analyzer exploded" in q["error"]
+    assert q["error"] and "analyzer exploded" not in q["error"]
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -559,7 +559,8 @@ def test_pipeline_quality_failure_never_kills_run(monkeypatch):
     result = _run(monkeypatch)
     assert result["status"] == "success", result.get("message")
     assert result["stage1"]["quality"]["verdict"] == "unknown"
-    assert "analyzer exploded" in result["stage1"]["quality"]["error"]
+    assert result["stage1"]["quality"]["error"]
+    assert "analyzer exploded" not in result["stage1"]["quality"]["error"]
     # warn-allow: stages 2/3 ran anyway
     assert result["stage2"]["successful"] == 1
     assert result["ranked_results"]
@@ -594,7 +595,14 @@ def env(monkeypatch, tmp_path):
 
     application = create_app()
     app = application.wsgi_app if hasattr(application, "wsgi_app") else application
-    return app.test_client(), captured
+    client = app.test_client()
+    # docking is a paid, signed-in service: authenticate for route tests
+    import uuid as _uuid
+    reg = client.post("/api/auth/register", json={
+        "email": f"pval-{_uuid.uuid4().hex[:10]}@example.com",
+        "password": "Vault-Key!Pr1mer26", "name": "PVal User"})
+    assert reg.status_code == 201, reg.get_json()
+    return client, captured
 
 
 def _post(client, body):

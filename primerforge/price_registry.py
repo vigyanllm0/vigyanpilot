@@ -333,27 +333,32 @@ def get_academic_price(price_minor: int) -> int:
 
 TIER_LIMITS: dict[str, dict] = {
     "free": {
-        "daily_analyses": 5,
+        "daily_analyses": 3,
+        "daily_exports": 1,
         "batch_max_seq": 1,
         "api_calls_per_month": 0,
     },
     "trial": {
         "daily_analyses": 50,
+        "daily_exports": 5,
         "batch_max_seq": 20,
         "api_calls_per_month": 0,
     },
     "pro": {
         "daily_analyses": 100,
+        "daily_exports": 10,
         "batch_max_seq": 50,
         "api_calls_per_month": 1000,
     },
     "lab": {
         "daily_analyses": 500,
+        "daily_exports": 50,
         "batch_max_seq": 200,
         "api_calls_per_month": 10000,
     },
     "enterprise": {
         "daily_analyses": 999999,
+        "daily_exports": 999999,
         "batch_max_seq": 999999,
         "api_calls_per_month": 999999,
     },

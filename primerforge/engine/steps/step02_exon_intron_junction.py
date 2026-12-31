@@ -82,6 +82,28 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     junction_spanning_sites = []
     intron_flanking_pairs = []
 
+    # If we have a transcript→genome mapping, the true intron length between
+    # transcript-adjacent exons is available even for mRNA templates (exon
+    # coordinates are contiguous in transcript space but not in the genome).
+    genomic_gaps: dict[tuple[int, int], int] = {}
+    mapping = input_data.get("genomic_mapping")
+    if isinstance(mapping, dict) and mapping.get("blocks"):
+        blocks = sorted(mapping["blocks"], key=lambda b: int(b.get("seq_start", 0)))
+        for idx in range(len(blocks) - 1):
+            b0, b1 = blocks[idx], blocks[idx + 1]
+            if b0.get("strand", "+") != b1.get("strand", "+"):
+                continue
+            if b0.get("strand", "+") == "+":
+                gap = int(b1["g_start"]) - int(b0["g_end"])
+            else:
+                gap = int(b0["g_start"]) - int(b1["g_end"])
+            if gap >= 0:
+                genomic_gaps[(int(b0["seq_end"]), int(b1["seq_start"]))] = gap
+        # Also index by exon boundaries if seq coordinates align with exon_map
+        for ex in sorted_exons:
+            ex["_tx_start"] = int(ex.get("start", 0))
+            ex["_tx_end"] = int(ex.get("end", 0))
+
     for i in range(len(sorted_exons) - 1):
         exon_a = sorted_exons[i]
         exon_b = sorted_exons[i + 1]
@@ -97,8 +119,46 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
             "exon_a_end": exon_a_end,
             "exon_b_start": exon_b_start,
             "intron_size": intron_size,
+            "intron_size_source": "transcript_exon_coordinates",
             "transcript_id": exon_a.get("transcript_id", ""),
         }
+        # Prefer the real genomic intron gap when available.
+        g_gap = genomic_gaps.get((int(exon_a_end), int(exon_b_start)))
+        if g_gap is None:
+            # Match by cumulative transcript offsets across all exons
+            cum = 0
+            boundaries = {}
+            for ex in sorted_exons:
+                st = cum
+                en = cum + (int(ex.get("end", 0)) - int(ex.get("start", 0)))
+                boundaries[en] = (st, en)
+                cum = en
+            # locate exon_a_end/exon_b_start in cumulative boundaries
+            acc = 0
+            for ex in sorted_exons:
+                acc += int(ex.get("end", 0)) - int(ex.get("start", 0))
+                if acc == int(exon_a_end):
+                    # next block genomic gap
+                    try:
+                        idx = sorted_exons.index(ex)
+                        nxt = sorted_exons[idx + 1]
+                        # use mapping blocks in seq order
+                        if isinstance(mapping, dict) and mapping.get("blocks"):
+                            blocks = sorted(mapping["blocks"], key=lambda b: int(b.get("seq_start", 0)))
+                            if idx < len(blocks) - 1:
+                                b0, b1 = blocks[idx], blocks[idx + 1]
+                                if b0.get("strand", "+") == "+":
+                                    g_gap = int(b1["g_start"]) - int(b0["g_end"])
+                                else:
+                                    g_gap = int(b0["g_start"]) - int(b1["g_end"])
+                    except Exception:
+                        pass
+                    break
+        if g_gap is not None and g_gap >= 0:
+            junction["intron_size"] = int(g_gap)
+            junction["intron_size_source"] = "genomic_mapping"
+            intron_size = int(g_gap)
+
         junction_positions.append(junction)
 
         # ── Preferred zone: ±50nt around the junction ──────────────────────

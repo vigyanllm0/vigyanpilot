@@ -380,6 +380,49 @@ def fetch_from_ddbj(accession: str, **kwargs) -> SequenceRecord:
         raise RuntimeError(f"DDBJ fetch failed: {e}")
 
 
+def fetch_from_ucsc(query: str, genome: str = "hg38", **kwargs) -> SequenceRecord:
+    """
+    Fetch a sequence region from the UCSC Genome Browser REST API.
+
+    Args:
+        query: Region as chr:start-end (1-based, inclusive; commas allowed).
+        genome: UCSC assembly name (hg38, mm39, dm6, ce11, danRer11, ...).
+    """
+    logger.info("Fetching from UCSC: %s (%s)", query, genome)
+    import requests
+
+    m = re.match(r"^([\w.]+):([\d,]+)-([\d,]+)$", (query or "").strip())
+    if not m:
+        raise ValueError("UCSC query must be a region like chr17:7686759-7689466")
+    chrom, start, end = m.group(1), int(m.group(2).replace(",", "")), int(m.group(3).replace(",", ""))
+    if start < 1 or end <= start:
+        raise ValueError("UCSC region must satisfy 1 <= start < end")
+    if not re.match(r"^[A-Za-z0-9_]+$", genome):
+        raise ValueError("Invalid UCSC genome name")
+    try:
+        url = ("https://api.genome.ucsc.edu/getData/sequence"
+               f"?genome={genome}&chrom={chrom}&start={start - 1}&end={end}")
+        r = requests.get(url, timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        sequence = (data.get("dna") or "").upper()
+        if not sequence:
+            raise ValueError("UCSC returned no sequence for that region")
+        return SequenceRecord(
+            id=f"{genome}:{chrom}:{start}-{end}",
+            source="ucsc",
+            accession=f"{chrom}:{start}-{end}",
+            sequence=sequence,
+            description=f"{genome} {chrom}:{start}-{end}",
+            length=len(sequence),
+            metadata={"api": "api.genome.ucsc.edu", "genome": genome,
+                      "chrom": chrom, "start": start, "end": end},
+        )
+    except Exception as e:
+        logger.error("UCSC fetch failed for %s: %s", query, e)
+        raise RuntimeError(f"UCSC fetch failed: {e}")
+
+
 def resolve_gene_symbol(symbol: str, **kwargs) -> SequenceRecord:
     """
     Resolve an HGNC gene symbol to a sequence via NCBI Gene database.
@@ -688,6 +731,7 @@ _FETCHER_MAP = {
     "ensembl_region": fetch_from_ensembl_region,
     "ena": fetch_from_ena,
     "ddbj": fetch_from_ddbj,
+    "ucsc": fetch_from_ucsc,
     "ncbi_gene": resolve_gene_symbol,
 }
 

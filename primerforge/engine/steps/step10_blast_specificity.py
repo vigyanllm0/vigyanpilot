@@ -14,6 +14,7 @@ Strategy:
 
 import logging
 import os
+import re
 import subprocess
 import tempfile
 from typing import Any
@@ -35,19 +36,260 @@ DEFAULT_DB_PATH = os.environ.get("BLAST_DB_PATH", "/opt/blast_db/human_genome")
 # Public API
 # ---------------------------------------------------------------------------
 
-def execute(input_data: dict[str, Any]) -> dict[str, Any]:
+def _reverse_complement(seq: str) -> str:
+    return seq.upper().translate(str.maketrans("ACGTNacgtn", "TGCANtgcan"))[::-1]
+
+
+def _annotate_binding_viability(hit: dict[str, Any], primer_seq: str) -> dict[str, Any]:
+    """Evaluate whether a BLAST hit is a plausible PCR binding off-target.
+
+    Short primers tolerate few mismatches; the 3' terminal base must be aligned
+    and the last 5 bases mismatch-free for extension.  A BLAST alignment that
+    stops before the primer's 3' end is a dangling 3' overhang (no extension)
+    and is therefore not viable even if the aligned segment is 100% identical.
+
+    Marks the hit with ``three_prime_mismatches``, ``mismatch_positions``,
+    ``five_prime_trim``, ``three_prime_covered`` and ``binding_viable``.
     """
-    Step 10: BLAST specificity check.
+    primer = str(primer_seq or "").upper()
+    plen = len(primer)
+    qraw = str(hit.get("query_aligned") or "")
+    hraw = str(hit.get("subject_aligned") or "")
+    if not primer or not qraw or not hraw:
+        hit.setdefault("binding_viable", True)
+        hit.setdefault("three_prime_mismatches", 0)
+        hit.setdefault("mismatch_positions", [])
+        return hit
 
-    Input keys:
-        - refined_pairs (list): Primer pairs from upstream steps
-        - organism (str): Organism for DB selection (default 'human')
-        - blast_db_path (str, optional): Override path to BLAST database
+    qseq = "".join(ch for ch in qraw.upper() if ch in "ACGTN")
+    try:
+        q_start = int(hit.get("query_start") or 1)
+    except (TypeError, ValueError):
+        q_start = 1
+    if q_start < 1:
+        q_start = 1
+    try:
+        q_end = int(hit.get("query_end") or 0)
+    except (TypeError, ValueError):
+        q_end = 0
+    if q_end <= 0:
+        q_end = q_start + len(qseq) - 1 if qseq else plen
 
-    Output keys:
-        - filtered_pairs (list): Pairs annotated with specificity results
-        - blast_available (bool): Whether BLAST was available
-        - blast_note (str): Summary of results
+    mismatch_positions: list[int] = []
+    qi = 0
+    for qc, hc in zip(qraw.upper(), hraw.upper()):
+        if qc == "-":
+            continue
+        if hc == "-" or qc != hc:
+            pidx = (q_start - 1) + qi
+            if 0 <= pidx < plen:
+                mismatch_positions.append(pidx)
+        qi += 1
+    mismatch_positions = sorted(set(mismatch_positions))
+    three_prime = [p for p in mismatch_positions if p >= max(0, plen - 5)]
+    three_prime_covered = q_end >= plen
+    five_prime_trim = max(0, min(plen, q_start - 1))
+    total_defects = len(mismatch_positions) + five_prime_trim
+    hit["mismatch_positions"] = mismatch_positions
+    hit["three_prime_mismatches"] = len(three_prime)
+    hit["three_prime_covered"] = three_prime_covered
+    hit["five_prime_trim"] = five_prime_trim
+    hit["binding_viable"] = bool(three_prime_covered and len(three_prime) == 0 and total_defects <= 2)
+    return hit
+
+
+def _blast_target_tokens(input_data: dict[str, Any]) -> dict[str, Any]:
+    target_acc = str(input_data.get("resolved_accession") or input_data.get("accession") or "").strip()
+    target_gene = str(input_data.get("gene_symbol") or "").strip()
+    if not target_gene and target_acc and not re.match(r"^(NM_|XM_|NR_|XR_|NC_|NG_|NT_|NW_|ENS)", target_acc, re.I):
+        target_gene = target_acc
+    aliases: list[str] = []
+    full_name = str(input_data.get("gene_full_name") or "").strip()
+    if target_gene:
+        try:
+            from .. import external_services as ext
+            info = ext.fetch_gene_aliases(target_gene, input_data.get("organism", "human"))
+            if info.get("description"):
+                full_name = full_name or info["description"]
+            aliases = [a for a in info.get("aliases") or [] if a]
+        except Exception:
+            pass
+    return {"accession": target_acc, "acc_base": target_acc.split(".")[0].upper(),
+            "gene": target_gene, "gene_full_name": full_name, "aliases": aliases}
+
+
+def _hit_contains_gene(hit: dict[str, Any], gene: Any) -> bool:
+    """True when a BLAST hit belongs to the target gene (symbol/full name/alias)."""
+    if not gene:
+        return False
+    title = str(hit.get("subject_title", ""))
+    sid = str(hit.get("subject_id", ""))
+    low = f"{title} {sid}".lower()
+    if "pseudogene" in low:
+        return False
+    terms = gene if isinstance(gene, (list, tuple, set)) else [gene]
+    for term in terms:
+        t = str(term or "").strip()
+        if not t or len(t) < 3:
+            continue
+        if len(t.split()) > 1:
+            if t.lower() in low:
+                return True
+        elif re.search(r"\b" + re.escape(t) + r"\b", low, re.IGNORECASE):
+            return True
+    return False
+
+
+def _target_terms(target: dict[str, Any]) -> list[str]:
+    terms = []
+    for t in (target.get("gene"), target.get("gene_full_name"), target.get("accession")):
+        if t:
+            terms.append(str(t))
+    terms.extend(str(a) for a in (target.get("aliases") or []))
+    return terms
+
+
+def _hit_group_key(hit: dict[str, Any]) -> str:
+    """Group transcript records of the same gene/locus as one hit group."""
+    title = str(hit.get("subject_title", ""))
+    m = re.search(r"\(([A-Za-z0-9_-]{2,24})\)", title)
+    if m:
+        return "gene:" + m.group(1).upper()
+    # e.g. "... (GAPDH), transcript variant 1" or "... (HEL-S-162eP)"
+    words = title.split()
+    if len(words) >= 4 and words[1].lower() == "sapiens":
+        return "title:" + " ".join(words[2:6]).lower()
+    return "acc:" + str(hit.get("subject_id", "")).split(".")[0].upper()
+
+
+def _remote_blast_specificity(refined_pairs: list[dict[str, Any]], input_data: dict[str, Any]) -> dict[str, Any]:
+    """Real specificity check using NCBI BLAST URL API (multi-query XML)."""
+    from .. import external_services as ext
+
+    organism = input_data.get("organism", "human")
+    target = _blast_target_tokens(input_data)
+    queries: dict[str, str] = {}
+    for i, pair in enumerate(refined_pairs):
+        fwd = pair.get("forward", {}) if isinstance(pair.get("forward"), dict) else {}
+        rev = pair.get("reverse", {}) if isinstance(pair.get("reverse"), dict) else {}
+        if fwd.get("sequence"):
+            queries[f"p{i}_fwd"] = fwd["sequence"]
+        if rev.get("sequence"):
+            queries[f"p{i}_rev"] = rev["sequence"]
+    if not queries:
+        return {"filtered_pairs": refined_pairs, "blast_available": False, "specificity_checked": False,
+                "blast_note": "No primer sequences to check.", "blast_status": "unchecked"}
+
+    max_hits = int(input_data.get("remote_blast_max_hits", 50))
+    timeout_s = float(input_data.get("remote_blast_timeout_s", 45.0))
+    try:
+        results = ext.run_ncbi_blast(queries, organism=organism, db="core_nt", max_hits=max_hits, timeout_s=timeout_s,
+                                     refseq_only=bool(input_data.get("blast_refseq_only", True)))
+    except Exception as exc:
+        logger.warning("Remote NCBI BLAST specificity unavailable: %s", exc)
+        for pair in refined_pairs:
+            pair.setdefault("penalties", {})
+            pair["specificity_pass"] = None
+            pair["blast_status"] = "unchecked_remote_unavailable"
+            pair["blast_note"] = f"NCBI BLAST unavailable: {exc}"
+        return {
+            "filtered_pairs": refined_pairs,
+            "blast_available": False,
+            "specificity_checked": False,
+            "blast_note": f"Specificity unverified — NCBI BLAST unavailable ({exc}).",
+            "blast_source": "unavailable",
+        }
+
+    filtered_pairs: list[dict[str, Any]] = []
+    for i, pair in enumerate(refined_pairs):
+        pair.setdefault("penalties", {})
+        fwd = pair.setdefault("forward", {}) if isinstance(pair.get("forward"), dict) else {}
+        rev = pair.setdefault("reverse", {}) if isinstance(pair.get("reverse"), dict) else {}
+        if not isinstance(pair.get("forward"), dict):
+            pair["forward"] = fwd
+        if not isinstance(pair.get("reverse"), dict):
+            pair["reverse"] = rev
+        for direction, key in (("forward", f"p{i}_fwd"), ("reverse", f"p{i}_rev")):
+            primer = pair[direction]
+            seq = primer.get("sequence", "")
+            hits = results.get(key) or []
+            for h in hits:
+                _annotate_binding_viability(h, seq)
+            primer["blast_hits"] = hits
+            significant = _filter_significant_hits(hits, len(seq))
+            off_target = []
+            for hit in significant:
+                is_target = False
+                if target["acc_base"] and str(hit.get("subject_id", "")).split(".")[0].upper() == target["acc_base"]:
+                    is_target = True
+                elif _hit_contains_gene(hit, _target_terms(target)):
+                    is_target = True
+                if not is_target and hit.get("binding_viable", True):
+                    off_target.append(hit)
+            # Group off-target transcript records of the same gene/locus.
+            groups = {_hit_group_key(h) for h in off_target}
+            if target["gene"] or target["acc_base"]:
+                specific = len(groups) == 0
+            else:
+                all_groups = {_hit_group_key(h) for h in significant}
+                specific = len(all_groups) <= 1
+            primer["blast_significant_hits"] = len(significant)
+            primer["blast_off_target_groups"] = sorted(groups)
+            primer["blast_off_target_count"] = len(groups)
+            primer["is_specific"] = specific
+            primer["blast_source"] = "NCBI BLAST URL API (core_nt)"
+
+        fwd_sig = _filter_significant_hits(pair["forward"].get("blast_hits", []), len(pair["forward"].get("sequence", "")))
+        rev_sig = _filter_significant_hits(pair["reverse"].get("blast_hits", []), len(pair["reverse"].get("sequence", "")))
+        fwd_off = [h for h in fwd_sig if h.get("subject_id", "").split(".")[0].upper() != target["acc_base"]
+                   and not _hit_contains_gene(h, _target_terms(target)) and h.get("binding_viable", True)]
+        rev_off = [h for h in rev_sig if h.get("subject_id", "").split(".")[0].upper() != target["acc_base"]
+                   and not _hit_contains_gene(h, _target_terms(target)) and h.get("binding_viable", True)]
+        off_target_amplicon = _detect_off_target_amplicon(fwd_off, rev_off, allow_single=False)
+        pair["off_target_amplicon"] = off_target_amplicon
+        # PCR specificity requires both primers to bind the same off-target
+        # locus in amplifiable proximity; single-primer off-target hits are
+        # recorded as a smaller primer-binding risk, not an amplicon failure.
+        primer_off_fwd = pair["forward"].get("blast_off_target_count", 0) or 0
+        primer_off_rev = pair["reverse"].get("blast_off_target_count", 0) or 0
+        pair["primer_off_target_risk"] = {
+            "forward": primer_off_fwd,
+            "reverse": primer_off_rev,
+        }
+        if off_target_amplicon:
+            pair["penalties"]["off_target"] = OFF_TARGET_PENALTY
+        elif primer_off_fwd or primer_off_rev:
+            pair["penalties"]["primer_off_target"] = 10.0
+        pair["specificity_pass"] = not off_target_amplicon
+        pair["blast_status"] = "checked_ncbi_blast_remote"
+        pair["blast_source"] = "NCBI BLAST URL API (core_nt, organism-filtered)"
+        pair["blast_specificity_scope"] = "pair-level off-target amplicon + primer-level hit annotations"
+        filtered_pairs.append(pair)
+
+    passed = sum(1 for p in filtered_pairs if p.get("specificity_pass"))
+    for i, pair in enumerate(filtered_pairs):
+        if not pair.get("pair_id"):
+            pair["pair_id"] = i + 1
+    return {
+        "filtered_pairs": filtered_pairs,
+        "blast_available": True,
+        "specificity_checked": True,
+        "blast_source": "NCBI BLAST URL API (core_nt, organism-filtered)",
+        "blast_note": (
+            f"NCBI BLAST specificity complete: {passed}/{len(filtered_pairs)} pairs free of "
+            f"off-target amplicons (≥{IDENTITY_THRESHOLD:.0f}% identity, ≥{COVERAGE_THRESHOLD:.0f}% coverage; "
+            f"3' mismatch viability filter applied)."
+        ),
+    }
+
+
+def execute(input_data: dict[str, Any]) -> dict[str, Any]:
+    """Step 12: Real BLAST specificity checking.
+
+    1. Local BLAST+ database if configured and present.
+    2. Otherwise real NCBI BLAST URL API (multi-query XML, cached).
+    3. If neither is reachable, mark all pairs ``specificity_pass=None``
+       (unverified) instead of silently passing the step.
     """
     refined_pairs = input_data.get("refined_pairs", [])
     if not refined_pairs:
@@ -61,28 +303,21 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         return {
             "filtered_pairs": refined_pairs,
             "blast_available": False,
+            "specificity_checked": False,
             "blast_note": "Specificity check disabled by user.",
         }
 
     organism = input_data.get("organism", "human")
     db_path = input_data.get("blast_db_path", "")
-
-    # Resolve database path
     if not db_path:
         db_path = _resolve_db_path(organism)
 
     reference_sequences = _get_reference_sequences(input_data)
-
-    # ── Check BLAST availability ───────────────────────────────────────────
     blast_available = _check_blast_installed()
     if not blast_available:
         if reference_sequences:
-            logger.warning(
-                "BLAST+ not installed — running internal reference specificity scan."
-            )
+            logger.warning("BLAST+ not installed — running internal reference specificity scan.")
             return _run_internal_reference_specificity(refined_pairs, reference_sequences)
-
-        logger.warning("BLAST+ not installed — skipping specificity check.")
         for pair in refined_pairs:
             pair["specificity_pass"] = None
             pair["blast_status"] = "unchecked"
@@ -90,80 +325,51 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         return {
             "filtered_pairs": refined_pairs,
             "blast_available": False,
-            "blast_note": "BLAST+ not installed — specificity check skipped. Install BLAST+ for production use.",
+            "specificity_checked": False,
+            "blast_note": "BLAST+ not installed — specificity check unverified.",
         }
 
-    # ── Check database exists ──────────────────────────────────────────────
-    db_exists = _check_db_exists(db_path)
-    if not db_exists:
-        logger.warning("BLAST database not found at '%s' — skipping specificity check.", db_path)
-        for pair in refined_pairs:
-            pair["specificity_pass"] = None
-            pair["blast_status"] = "unchecked_no_db"
-            pair.setdefault("penalties", {})
-        return {
-            "filtered_pairs": refined_pairs,
-            "blast_available": True,
-            "blast_note": f"BLAST DB not found at '{db_path}' — specificity check skipped.",
-        }
+    if not _check_db_exists(db_path):
+        logger.info("Local BLAST DB not found at '%s' — using real NCBI BLAST API.", db_path)
+        return _remote_blast_specificity(refined_pairs, input_data)
 
-    # ── Run BLAST for each pair ────────────────────────────────────────────
+    # ── Local BLAST+ database path ─────────────────────────────────────────
     filtered_pairs = []
     for pair in refined_pairs:
         fwd_seq = pair.get("forward", {}).get("sequence", "")
         rev_seq = pair.get("reverse", {}).get("sequence", "")
         pair.setdefault("penalties", {})
-
-        # BLAST forward primer
         fwd_hits = _blast_primer(fwd_seq, db_path)
         rev_hits = _blast_primer(rev_seq, db_path)
-
         pair["forward"]["blast_hits"] = fwd_hits
         pair["reverse"]["blast_hits"] = rev_hits
-
-        # Filter significant hits (≥85% identity, ≥80% coverage)
         fwd_significant = _filter_significant_hits(fwd_hits, len(fwd_seq))
         rev_significant = _filter_significant_hits(rev_hits, len(rev_seq))
-
         pair["forward"]["blast_significant_hits"] = len(fwd_significant)
         pair["reverse"]["blast_significant_hits"] = len(rev_significant)
-
-        # Non-specific if >1 significant hit
         fwd_specific = len(fwd_significant) <= 1
         rev_specific = len(rev_significant) <= 1
         pair["forward"]["is_specific"] = fwd_specific
         pair["reverse"]["is_specific"] = rev_specific
-
-        # ── Off-target amplicon detection ──────────────────────────────────
-        off_target_amplicon = _detect_off_target_amplicon(
-            fwd_significant, rev_significant
-        )
+        off_target_amplicon = _detect_off_target_amplicon(fwd_significant, rev_significant)
         pair["off_target_amplicon"] = off_target_amplicon
-
-        # ── Assign penalties ───────────────────────────────────────────────
-        if not fwd_specific:
-            pair["penalties"]["off_target_fwd"] = OFF_TARGET_PENALTY
-        if not rev_specific:
-            pair["penalties"]["off_target_rev"] = OFF_TARGET_PENALTY
-        if off_target_amplicon:
-            pair["penalties"]["off_target_amplicon"] = OFF_TARGET_PENALTY
-
+        if not fwd_specific or not rev_specific or off_target_amplicon:
+            pair["penalties"]["off_target"] = OFF_TARGET_PENALTY
         pair["specificity_pass"] = fwd_specific and rev_specific and not off_target_amplicon
-        pair["blast_status"] = "checked"
+        pair["blast_status"] = "checked_local_blast"
+        pair["blast_source"] = f"local BLAST+ DB ({db_path})"
         filtered_pairs.append(pair)
 
     passed = sum(1 for p in filtered_pairs if p.get("specificity_pass"))
-
-    # Ensure pair_id is preserved for all pairs
     for i, pair in enumerate(filtered_pairs):
         if not pair.get("pair_id"):
             pair["pair_id"] = i + 1
-
     return {
         "filtered_pairs": filtered_pairs,
         "blast_available": True,
         "specificity_checked": True,
-        "blast_note": f"{passed}/{len(filtered_pairs)} pairs passed BLAST specificity filter.",
+        "blast_source": f"local BLAST+ DB ({db_path})",
+        "blast_note": f"{passed}/{len(filtered_pairs)} pairs passed local BLAST specificity filter.",
     }
 
 
@@ -277,12 +483,8 @@ def _run_internal_reference_specificity(
         )
         pair["off_target_amplicon"] = off_target_amplicon
 
-        if not fwd_specific:
-            pair["penalties"]["off_target_fwd"] = OFF_TARGET_PENALTY
-        if not rev_specific:
-            pair["penalties"]["off_target_rev"] = OFF_TARGET_PENALTY
-        if off_target_amplicon:
-            pair["penalties"]["off_target_amplicon"] = OFF_TARGET_PENALTY
+        if not fwd_specific or not rev_specific or off_target_amplicon:
+            pair["penalties"]["off_target"] = OFF_TARGET_PENALTY
 
         pair["specificity_pass"] = fwd_specific and rev_specific and not off_target_amplicon
         pair["blast_status"] = "checked_internal_reference"
@@ -367,15 +569,21 @@ def _filter_significant_hits(
 
 
 def _detect_off_target_amplicon(
-    fwd_hits: list[dict[str, Any]], rev_hits: list[dict[str, Any]]
+    fwd_hits: list[dict[str, Any]], rev_hits: list[dict[str, Any]],
+    allow_single: bool = True,
 ) -> bool:
     """
     Detect off-target amplicon: both primers have significant hits on the same
     chromosome/contig within MAX_AMPLICON_DISTANCE bp of each other.
+
+    ``allow_single`` keeps the legacy internal-reference contract (one hit per
+    primer on the supplied target is the intended amplicon).  For real BLAST
+    hit lists pass ``allow_single=False`` because both primers matching the
+    same off-target contig is an off-target amplicon.
     """
     if not fwd_hits or not rev_hits:
         return False
-    if len(fwd_hits) == 1 and len(rev_hits) == 1:
+    if allow_single and len(fwd_hits) == 1 and len(rev_hits) == 1:
         return False
 
     # Build a map of subject_id → positions for forward hits
@@ -501,6 +709,3 @@ def _get_reference_sequences(input_data: dict[str, Any]) -> dict[str, str]:
     return refs
 
 
-def _reverse_complement(sequence: str) -> str:
-    table = str.maketrans("ACGTNacgtn", "TGCANtgcan")
-    return sequence.translate(table)[::-1]

@@ -64,30 +64,35 @@ class TestVerificationCodeChanges:
 
 
 class TestSecurityCodeChanges:
-    """Verify security hardening exists in code."""
+    """Verify security hardening exists in code (security middleware layer)."""
 
     def test_security_headers_in_server(self):
         import inspect
-        from primerforge.primer_server import create_app
-        src = inspect.getsource(create_app)
-        for h in ["X-Content-Type-Options", "X-Frame-Options", "X-XSS-Protection",
-                   "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security",
-                   "Content-Security-Policy"]:
-            assert h in src, f"Missing: {h}"
+        from primerforge import security
+        src = inspect.getsource(security.init_security) + inspect.getsource(
+            security._register_security_header_fallback)
+        for token in ["content_security_policy", "x_content_type_options",
+                      "x_xss_protection", "frame_options", "referrer_policy",
+                      "strict_transport_security", "X-Content-Type-Options",
+                      "X-Frame-Options", "X-XSS-Protection", "Referrer-Policy",
+                      "Permissions-Policy", "Strict-Transport-Security",
+                      "Content-Security-Policy"]:
+            assert token in src, f"Missing: {token}"
 
     def test_server_header_removal(self):
         import inspect
         from primerforge.primer_server import create_app
         src = inspect.getsource(create_app)
-        assert "X-Powered-By" in src
+        assert "_ServerHeaderMiddleware" in src
+        assert "k.lower() != \"server\"" in src
 
     def test_csp_configuration(self):
         import inspect
-        from primerforge.primer_server import create_app
-        src = inspect.getsource(create_app)
-        assert "object-src 'none'" in src
-        assert "base-uri 'self'" in src
-        assert "form-action 'self'" in src
+        from primerforge import security
+        src = inspect.getsource(security.init_security)
+        assert "object-src" in src and "'none'" in src
+        assert "base-uri" in src
+        assert "form-action" in src
 
     def test_ip_brute_force_in_login(self):
         import inspect
@@ -130,9 +135,11 @@ class TestSecurityCodeChanges:
 
     def test_hsts_preload(self):
         import inspect
-        from primerforge.primer_server import create_app
-        src = inspect.getsource(create_app)
-        assert "preload" in src
+        from primerforge import security
+        src = inspect.getsource(security.init_security) + inspect.getsource(
+            security._register_security_header_fallback)
+        assert "strict_transport_security_preload=True" in src
+        assert "includeSubDomains; preload" in src
 
 
 # ── Flask integration tests (SQLite mode) ──────────────────────────────────
@@ -163,6 +170,12 @@ class TestFlaskIntegration:
         assert resp.headers.get("X-Frame-Options") == "DENY"
         assert resp.headers.get("X-XSS-Protection") == "1; mode=block"
         assert resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+        assert "permissions-policy" in {k.lower() for k in resp.headers.keys()}
+        hsts = resp.headers.get("Strict-Transport-Security") or ""
+        assert "max-age=31536000" in hsts and "includeSubDomains" in hsts and "preload" in hsts
+        csp = resp.headers.get("Content-Security-Policy") or ""
+        assert "object-src 'none'" in csp and "base-uri 'self'" in csp
+        assert "Server" not in resp.headers
 
     def test_security_headers_on_404(self, client):
         resp = client.get("/nonexistent-page-xyz")

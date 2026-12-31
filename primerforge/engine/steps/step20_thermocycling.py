@@ -60,9 +60,20 @@ class ThermocyclingProfileStep(PipelineStep):
             cycling_profiles: list of protocol dicts (one per ranked pair)
         """
         ranked_pairs = input_data.get("ranked_pairs", [])
-        polymerase_type = input_data.get("polymerase_type", "taq").lower()
-        template_ng = input_data.get("template_ng", 0.0)
-        monovalent_mm = input_data.get("monovalent_mm", 50.0)
+        polymerase_type = str(input_data.get("polymerase_type", "taq") or "taq").lower()
+        try:
+            template_ng = float(input_data.get("template_ng", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            template_ng = 0.0
+        buffer = input_data.get("buffer") or input_data.get("buffer_conditions") or {}
+        try:
+            monovalent_mm = float(
+                input_data.get("monovalent_mm")
+                if input_data.get("monovalent_mm") is not None
+                else buffer.get("monovalent_mm", input_data.get("na_mm", 50.0))
+            )
+        except (TypeError, ValueError):
+            monovalent_mm = 50.0
 
         if not ranked_pairs:
             return {
@@ -223,11 +234,12 @@ class ThermocyclingProfileStep(PipelineStep):
 
         Validates: Requirement 20.2
         """
-        if polymerase in ("hifi", "high-fidelity", "phusion", "q5"):
-            seconds_per_kb = 30.0
-        else:
-            # Default to Taq rate
-            seconds_per_kb = 60.0
+        rates = {
+            "phusion": 30.0, "q5": 30.0, "kapa": 30.0, "kapa hifi": 30.0,
+            "hifi": 30.0, "high-fidelity": 30.0, "high fidelity": 30.0,
+            "taq": 60.0, "pfu": 60.0, "vent": 60.0, "deep vent": 60.0, "tth": 60.0,
+        }
+        seconds_per_kb = rates.get(polymerase, 60.0)
 
         ext_time = (amplicon_length / 1000.0) * seconds_per_kb
 

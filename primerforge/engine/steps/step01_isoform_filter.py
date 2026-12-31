@@ -10,6 +10,7 @@ Output: target regions with transcript IDs and exon boundaries for downstream pr
 """
 
 import logging
+import os
 import re
 from typing import Any
 
@@ -50,6 +51,13 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
 
     transcripts: list[dict[str, Any]] = []
     exon_map: list[dict[str, Any]] = []
+    record = None
+    resolved_accession = (accession or "").strip()
+    gene_symbol = (gene_symbol or "").strip()
+    annotation_source = "user_sequence"
+    record_description = ""
+    gene_full_name = str(input_data.get("gene_full_name") or "")
+    genomic_mapping: dict[str, Any] | None = input_data.get("genomic_mapping") or None
 
     # ── Fetch sequence and transcript data ─────────────────────────────────
     if not sequence and (accession or gene_symbol):
@@ -60,6 +68,16 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
             sequence = record.sequence
             exon_map = getattr(record, "exon_map", []) or []
             transcripts = getattr(record, "transcripts", []) or []
+            resolved_accession = getattr(record, "accession", "") or resolved_accession
+            desc = getattr(record, "description", "") or ""
+            record_description = desc
+            m_sym = re.search(r"\(([A-Za-z0-9_-]{2,20})\)", desc)
+            if not gene_symbol:
+                gene_symbol = m_sym.group(1) if m_sym else ""
+            m_full = re.match(r"^[A-Z][a-z]+\s+[a-z]+\s+(.+?)\s*(?:\([A-Za-z0-9_-]+\))?(?:,|$)", desc)
+            if m_full:
+                gene_full_name = m_full.group(1).strip()
+            annotation_source = "ncbi_entrez_genbank"
         except Exception as e:
             logger.warning("Sequence fetch failed for '%s': %s", query, e)
             # Try Ensembl REST API as fallback
@@ -68,16 +86,132 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
             )
             if fetched_seq:
                 sequence = fetched_seq
+                resolved_accession = resolved_accession or query
+                annotation_source = "ensembl_rest"
     else:
         # User-provided sequence: extract any embedded transcript info
-        exon_map = input_data.get("exon_map", [])
-        transcripts = input_data.get("transcripts", [])
+        exon_map = input_data.get("exon_map", []) or []
+        transcripts = input_data.get("transcripts", []) or []
+        # If user selected/fetched an accession in the UI, preserve it for annotation.
+        if accession:
+            resolved_accession = resolved_accession or accession
+        if not gene_symbol and resolved_accession and not resolved_accession.startswith(("NM_", "XM_", "NR_", "XR_", "NC_", "NG_", "NT_", "NW_")):
+            gene_symbol = resolved_accession
 
     if not sequence:
         raise ValueError(
             "No sequence available after fetching. "
             "Check accession/gene_symbol or provide raw sequence."
         )
+
+    # Normalise exon records so downstream coordinates are always relative to
+    # the target sequence (0-based, half-open) and carry a transcript id.
+    norm_exons: list[dict[str, Any]] = []
+    for idx, ex in enumerate(exon_map or []):
+        if not isinstance(ex, dict):
+            continue
+        try:
+            st = int(ex.get("start", 0))
+            en = int(ex.get("end", 0))
+        except (TypeError, ValueError):
+            continue
+        if en <= st:
+            continue
+        item = dict(ex)
+        item["start"] = st
+        item["end"] = en
+        item.setdefault("exon_id", ex.get("exon_id") or f"exon_{idx+1}")
+        item.setdefault("transcript_id", ex.get("transcript_id") or resolved_accession or "target")
+        norm_exons.append(item)
+    exon_map = norm_exons
+    if exon_map and not transcripts:
+        transcripts = [{
+            "transcript_id": resolved_accession or "target",
+            "display_name": resolved_accession or "target",
+            "biotype": "mRNA",
+            "is_canonical": True,
+            "start": 0,
+            "end": len(sequence),
+            "strand": 1,
+        }]
+
+    # ── Resolve genomic mapping (transcript -> genome / coordinates) ───────
+    try:
+        from .. import external_services as ext
+        from ..external_services import organism_info
+        org_info = organism_info(organism)
+        seq_len = len(sequence)
+        if genomic_mapping is None:
+            coords = input_data.get("genomic_coordinates")
+            if coords:
+                genomic_mapping = ext.mapping_from_coordinates(str(coords), seq_len)
+                annotation_source = "user_genomic_coordinates"
+        if genomic_mapping is None:
+            # Genomic region fetch metadata
+            meta = getattr(record, "metadata", {}) if record is not None else {}
+            if meta.get("chrom") and meta.get("start") and meta.get("end"):
+                c = meta["chrom"]
+                st0 = int(meta["start"]) - 1
+                en0 = int(meta["end"])
+                if str(c).lower().startswith("chr"):
+                    genomic_mapping = {
+                        "genome": meta.get("assembly") or org_info.get("genome", ""),
+                        "chrom": c,
+                        "strand": "+",
+                        "transcript_id": resolved_accession or "target",
+                        "gene_symbol": gene_symbol,
+                        "blocks": [{"seq_start": 0, "seq_end": seq_len, "g_start": st0, "g_end": en0, "strand": "+"}],
+                        "total_length": seq_len,
+                        "source": "user genomic region metadata",
+                    }
+        if genomic_mapping is None and (resolved_accession or gene_symbol):
+            acc_for_map = resolved_accession if resolved_accession and re.match(r"^(NM_|XM_|NR_|XR_)", resolved_accession) else ""
+            try:
+                genomic_mapping = ext.resolve_transcript_mapping(
+                    acc_for_map, gene_symbol, organism, expected_length=seq_len
+                )
+                if genomic_mapping:
+                    annotation_source = genomic_mapping.get("source", annotation_source)
+                    if not gene_symbol:
+                        gene_symbol = genomic_mapping.get("gene_symbol", "") or gene_symbol
+            except Exception as exc:
+                logger.debug("Transcript genomic mapping unavailable: %s", exc)
+        if genomic_mapping is None and resolved_accession and not input_data.get("accession"):
+            # Already handled below for raw sequences
+            pass
+        if genomic_mapping is None and not input_data.get("accession") and not input_data.get("gene_symbol"):
+            # Raw pasted sequence: try real NCBI BLAST based identification.
+            allow_in_tests = os.environ.get("PRIMERFORGE_ALLOW_REMOTE_TESTS", "") == "1"
+            if not ext.remote_disabled() and (os.environ.get("PYTEST_CURRENT_TEST") is None or allow_in_tests):
+                try:
+                    res = ext.resolve_raw_sequence_via_blast(sequence, organism)
+                    if res:
+                        resolved_accession = res.get("accession") or resolved_accession
+                        gene_symbol = gene_symbol or res.get("gene_symbol", "")
+                        genomic_mapping = res.get("mapping") or genomic_mapping
+                        annotation_source = res.get("source", "NCBI BLAST")
+                except Exception as exc:
+                    logger.debug("Raw sequence BLAST resolution failed: %s", exc)
+        if genomic_mapping is not None:
+            if not genomic_mapping.get("genome") and org_info.get("genome"):
+                genomic_mapping["genome"] = org_info["genome"]
+            if not genomic_mapping.get("gene_symbol") and gene_symbol:
+                genomic_mapping["gene_symbol"] = gene_symbol
+            if not genomic_mapping.get("transcript_id") and resolved_accession:
+                genomic_mapping["transcript_id"] = resolved_accession
+    except Exception as exc:
+        logger.debug("Genomic context resolution failed: %s", exc)
+        genomic_mapping = None
+
+    genomic_coordinates = ""
+    if genomic_mapping:
+        try:
+            from ..external_services import mapping_span
+            span = mapping_span(genomic_mapping)
+            if span and span.get("chrom"):
+                genomic_coordinates = f"{span['chrom']}:{span['start']+1}-{span['end']}"
+        except Exception:
+            pass
 
     # ── Apply isoform filtering ────────────────────────────────────────────
     if targeting_mode == "isoform_specific":
@@ -103,6 +237,14 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
         "targeting_mode": targeting_mode,
         "sequence_length": len(sequence),
         "isoform_count": len(transcripts) if transcripts else 1,
+        "genomic_mapping": genomic_mapping,
+        "genomic_coordinates": genomic_coordinates,
+        "resolved_accession": resolved_accession,
+        "gene_symbol": gene_symbol,
+        "gene_full_name": gene_full_name,
+        "record_description": record_description,
+        "organism": organism,
+        "annotation_source": annotation_source,
     }
 
 
@@ -406,6 +548,13 @@ def _fetch_ensembl_transcripts(
             with urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode())
 
+        # Gene region coordinates (genomic) — needed to make exon coordinates
+        # relative to the sequence we fetch below.
+        gene_start = data.get("start")
+        gene_end = data.get("end")
+        region = data.get("seq_region_name", "")
+        strand = data.get("strand", 1)
+
         # Extract transcript information
         if "Transcript" in data:
             for tx in data["Transcript"]:
@@ -423,24 +572,25 @@ def _fetch_ensembl_transcripts(
                 # Extract exons for this transcript
                 if "Exon" in tx:
                     for i, exon in enumerate(tx["Exon"]):
+                        ex_st = int(exon.get("start", 0))
+                        ex_en = int(exon.get("end", 0))
+                        if gene_start:
+                            ex_st = max(0, ex_st - int(gene_start))
+                            ex_en = max(0, ex_en - int(gene_start))
                         exon_map.append({
                             "transcript_id": tid,
                             "exon_id": exon.get("id", f"{tid}_exon_{i+1}"),
-                            "start": exon.get("start", 0),
-                            "end": exon.get("end", 0),
+                            "start": ex_st,
+                            "end": ex_en,
                             "rank": i + 1,
                         })
 
         # 2. Fetch genomic sequence for the gene region
-        gene_start = data.get("start")
-        gene_end = data.get("end")
-        region = data.get("seq_region_name", "")
-        strand = data.get("strand", 1)
 
         if region and gene_start and gene_end:
             seq_url = (
                 f"{base_url}/sequence/region/{species}/"
-                f"{region}:{gene_start}..{gene_end}:{strand}?content-type=application/json"
+                f"{region}:{gene_start}..{gene_end}:1?content-type=application/json"
             )
             req = Request(seq_url, headers=headers)
             with urlopen(req, timeout=15) as resp:

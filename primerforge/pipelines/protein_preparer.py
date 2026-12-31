@@ -17,6 +17,10 @@ Usage:
 
 import logging
 import math
+import os
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -95,6 +99,9 @@ class PreparationReport:
     missing_residues: list
     warnings: list
     prepared_pdb: str
+    altloc_resolved: int = 0
+    protonation_engine: str = "rules"
+    obabel_protonated: bool = False
 
 
 def _parse_pdb(pdb_string: str) -> tuple:
@@ -309,6 +316,69 @@ def find_missing_residues(atoms: list) -> list:
     return gaps
 
 
+def resolve_altlocs(atom_lines: list) -> tuple:
+    """Keep one conformer per atom when altLoc labels are present.
+
+    Prefers the blank altLoc on occupancy ties, otherwise keeps the
+    highest-occupancy conformer. Returns (kept_lines, removed_count).
+    """
+    best: dict = {}
+    passthrough: list = []
+    removed = 0
+    for line in atom_lines:
+        if not (line.startswith("ATOM") or line.startswith("HETATM")) or len(line) < 27:
+            passthrough.append(line)
+            continue
+        alt = line[16]
+        key = (line[21], line[22:26], line[17:20], line[12:16],
+               line[72:76] if len(line) >= 76 else "")
+        try:
+            occ = float(line[54:60])
+        except (ValueError, IndexError):
+            occ = 0.0
+        cur = best.get(key)
+        if cur is None:
+            best[key] = (alt, occ, line)
+        else:
+            if occ > cur[1] or (occ == cur[1] and alt == " " and cur[0] != " "):
+                best[key] = (alt, occ, line)
+            removed += 1
+    if removed == 0:
+        return atom_lines, 0
+    return passthrough + [v[2] for v in best.values()], removed
+
+
+def protonate_with_obabel(prepared_pdb: str, pH: float = 7.4) -> tuple:
+    """Add hydrogens at the target pH via ``obabel -p`` when available.
+
+    Returns (pdb_text, True) on success, (None, False) when OpenBabel is
+    absent or fails — callers fall back to the rule-based protonation notes.
+    """
+    exe = shutil.which("obabel")
+    if not exe:
+        return None, False
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            inp = os.path.join(td, "in.pdb")
+            out = os.path.join(td, "out.pdb")
+            with open(inp, "w") as f:
+                f.write(prepared_pdb)
+            proc = subprocess.run(
+                [exe, "-ipdb", inp, "-opdb", "-O", out, "-p", f"{float(pH):.1f}"],
+                capture_output=True, text=True, timeout=180,
+            )
+            if proc.returncode != 0 or not os.path.exists(out):
+                return None, False
+            with open(out) as f:
+                txt = f.read()
+            if "ATOM" not in txt:
+                return None, False
+            return txt, True
+    except Exception as exc:
+        logger.debug("obabel protonation failed: %s", exc)
+        return None, False
+
+
 def prepare_protein(
     pdb_string: str,
     pH: float = 7.4,
@@ -317,6 +387,8 @@ def prepare_protein(
     keep_metals: bool = True,
     remove_hetatm_flag: bool = True,
     add_hydrogens: bool = False,
+    resolve_altlocs_flag: bool = True,
+    obabel_protonate: bool = True,
 ) -> PreparationReport:
     """
     Run full protein preparation pipeline.
@@ -337,6 +409,10 @@ def prepare_protein(
 
     atom_lines, other_lines = _parse_pdb(pdb_string)
     original_count = len(set(_get_residue_key(l) for l in atom_lines if l.startswith('ATOM')))
+
+    altloc_resolved = 0
+    if resolve_altlocs_flag:
+        atom_lines, altloc_resolved = resolve_altlocs(atom_lines)
 
     waters_removed = 0
     ions_removed = 0
@@ -400,6 +476,17 @@ def prepare_protein(
 
     prepared_pdb = '\n'.join(output_lines)
 
+    # Optional OpenBabel pH protonation (adds hydrogens properly when the
+    # binary is present; silently falls back to rule-based notes otherwise).
+    protonation_engine = "rules"
+    obabel_protonated = False
+    if obabel_protonate:
+        ob_pdb, ok = protonate_with_obabel(prepared_pdb, pH)
+        if ok and ob_pdb:
+            prepared_pdb = ob_pdb
+            protonation_engine = "obabel"
+            obabel_protonated = True
+
     report = PreparationReport(
         original_residues=original_count,
         final_residues=final_count,
@@ -412,6 +499,9 @@ def prepare_protein(
         missing_residues=missing,
         warnings=warnings,
         prepared_pdb=prepared_pdb,
+        altloc_resolved=altloc_resolved,
+        protonation_engine=protonation_engine,
+        obabel_protonated=obabel_protonated,
     )
 
     logger.info("Preparation complete: %d → %d residues, %d waters, %d ions removed",
@@ -434,6 +524,9 @@ def report_to_dict(report: PreparationReport) -> dict:
         'missing_residues': report.missing_residues,
         'warnings': report.warnings,
         'prepared_pdb': report.prepared_pdb,
+        'altloc_resolved': report.altloc_resolved,
+        'protonation_engine': report.protonation_engine,
+        'obabel_protonated': report.obabel_protonated,
         'summary': (
             f"Prepared {report.final_residues} residues. "
             f"Removed {report.waters_removed} waters, {report.ions_removed} ions. "

@@ -278,8 +278,10 @@ def predict_hairpin(sequence: str, buffer: BufferConditions = None) -> Structure
 
             # Loop penalty (Turner 2004 approximation)
             loop_size = loop_end - loop_start
+            # Jacobson-Stockmayer loop initiation penalty in kcal/mol (not cal):
+            # small loops are strongly destabilising, so add it directly to ΔG.
             loop_penalty = 1.75 * math.log(loop_size / 3.0) + 3.5 if loop_size > 3 else 3.5
-            total_dg = dg + loop_penalty / 1000.0
+            total_dg = dg + loop_penalty
 
             if total_dg < min_dg and pairs >= 3:
                 min_dg = total_dg

@@ -95,8 +95,11 @@ class MgCorrectionStep(PipelineStep):
                 "mg_correction_note": "Insufficient free Mg²+ — correction skipped",
             }
 
-        # Apply von Ahsen 2001 correction to each candidate
+        # Apply Mg correction: prefer the buffer-corrected NN Tm computed by
+        # Step 10 (sodium-equivalence model in thermodynamics.calculate_tm);
+        # only use the legacy offset if no engine value exists.
         corrected_candidates = self._apply_correction(primer_candidates, free_mg_mm)
+        _merge_mg_into_pairs(input_data, corrected_candidates)
 
         return {
             "primer_candidates": corrected_candidates,
@@ -104,7 +107,7 @@ class MgCorrectionStep(PipelineStep):
             "free_mg_mm": round(free_mg_mm, 4),
             "mg_correction_note": (
                 f"Mg²+ correction applied: free [Mg²+] = {free_mg_mm:.4f} mM "
-                f"ΔTm offset = {VON_AHSEN_COEFFICIENT * math.log(free_mg_mm):.2f}°C"
+                f"(sodium-equivalent NN buffer Tm)."
             ),
         }
 
@@ -169,40 +172,69 @@ class MgCorrectionStep(PipelineStep):
     def _apply_correction(
         self, candidates: list[dict[str, Any]], free_mg_mm: float
     ) -> list[dict[str, Any]]:
+        """Finalise Mg-adjusted Tm for every candidate.
+
+        When Step 10 provided an engine-computed ``tm_mg_adjusted`` (the
+        sodium-equivalence model in ``thermodynamics.calculate_tm``), that
+        physically consistent value is authoritative and is preserved here.
+        The legacy von Ahsen offset is only used as a fallback for callers
+        that provide a bare salt-adjusted Tm (e.g. standalone unit tests).
         """
-        Apply the von Ahsen 2001 Mg²+ Tm correction to all candidates.
-
-        Formula: Tm(Mg²+) = Tm(salt) + 7.21·ln([Mg²+_free] / [Mg²+_ref])
-        where [Mg²+_ref] = 1.5 mM (standard PCR default).
-        This yields offset ≈ 0°C at default conditions.
-
-        Args:
-            candidates: List of primer candidate dictionaries.
-            free_mg_mm: Free Mg²+ concentration in mM.
-
-        Returns:
-            Updated list of candidates with tm_mg_adjusted and delta_tm_penalty.
-        """
-        # Pre-compute the correction offset (same for all primers)
-        # Reference Mg²+ = 1.5 mM so offset is 0 at default conditions
         REF_MG_MM = 1.5
-        mg_offset = VON_AHSEN_COEFFICIENT * math.log(free_mg_mm / REF_MG_MM) if free_mg_mm > 0 else 0.0
-
+        legacy_offset = (
+            VON_AHSEN_COEFFICIENT * math.log(max(0.01, free_mg_mm) / REF_MG_MM)
+            if free_mg_mm and free_mg_mm > 0 else 0.0
+        )
         for candidate in candidates:
             tm_salt = _candidate_tm(candidate)
-
-            # Apply von Ahsen correction
-            tm_mg = tm_salt + mg_offset
-
-            # Round to 2 decimal places
+            engine_mg = candidate.get("tm_mg_adjusted")
+            if engine_mg is not None:
+                tm_mg = float(engine_mg)
+            else:
+                tm_mg = float(tm_salt) + legacy_offset
             candidate["tm_salt_adjusted"] = round(float(tm_salt), 2)
-            candidate["tm_mg_adjusted"] = round(tm_mg, 2)
-
-            # Compute delta_tm_penalty: penalty for Tm shift > 1.5°C
-            # (useful for pair-level penalty aggregation in later steps)
-            candidate["delta_tm_penalty"] = round(abs(mg_offset), 2)
-
+            candidate["tm_mg_adjusted"] = round(float(tm_mg), 2)
+            candidate["tm_nn"] = candidate.get("tm_nn") or round(float(tm_mg), 2)
+            candidate["delta_tm_penalty"] = round(abs(float(tm_mg) - float(tm_salt)), 2)
         return candidates
+
+
+def _merge_mg_into_pairs(input_data: dict[str, Any], candidates: list[dict[str, Any]]) -> None:
+    """Propagate final buffer/Mg Tm values into pair-shaped records."""
+    by_key = {}
+    for c in candidates:
+        by_key[(str(c.get("pair_id", "")), str(c.get("direction", "")))] = c
+    for list_key in ("refined_pairs", "candidate_pairs", "filtered_pairs", "aligned_pairs", "structure_checked"):
+        pairs = input_data.get(list_key)
+        if not isinstance(pairs, list):
+            continue
+        for idx, pair in enumerate(pairs, start=1):
+            if not isinstance(pair, dict):
+                continue
+            pid = str(pair.get("pair_id") or pair.get("rank") or pair.get("pair_index") or idx)
+            for direction in ("forward", "reverse"):
+                primer = pair.get(direction)
+                if not isinstance(primer, dict):
+                    continue
+                c = by_key.get((pid, direction))
+                if not c:
+                    continue
+                primer.setdefault("tm_primer3", primer.get("tm"))
+                primer["tm_salt_adjusted"] = c.get("tm_salt_adjusted")
+                primer["tm_mg_adjusted"] = c.get("tm_mg_adjusted")
+                primer["tm_nn"] = c.get("tm_nn")
+                primer["tm_final"] = c.get("tm_mg_adjusted")
+                primer["tm"] = c.get("tm_mg_adjusted")
+            if not isinstance(pair.get("forward"), dict) or not isinstance(pair.get("reverse"), dict):
+                continue
+            f_tm = (pair.get("forward") or {}).get("tm_mg_adjusted")
+            r_tm = (pair.get("reverse") or {}).get("tm_mg_adjusted")
+            if f_tm is not None and r_tm is not None:
+                pair["forward_tm"] = f_tm
+                pair["reverse_tm"] = r_tm
+                pair["delta_tm_nn"] = round(abs(float(f_tm) - float(r_tm)), 2)
+                pair["delta_tm"] = pair["delta_tm_nn"]
+                pair["thermo_pass"] = pair["delta_tm_nn"] <= 1.5
 
 
 def execute(input_data: dict[str, Any]) -> dict[str, Any]:

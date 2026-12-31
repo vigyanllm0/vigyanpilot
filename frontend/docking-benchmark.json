@@ -1,0 +1,18 @@
+{
+ "status": "not_run",
+ "generated_at": null,
+ "generated_date": null,
+ "protocol": {
+  "method": "redocking (crystal ligand re-docked in the receptor frame)",
+  "receptor_prep": "same prepare_protein() as production pipeline",
+  "box": "derived from the co-crystal ligand (box_from_bound_ligand)",
+  "rmsd_metric": "rdMolAlign.CalcRMS, symmetry-corrected, no superposition",
+  "thresholds": {"good": "< 2.0 A", "fair": "2.0 - 4.0 A", "bad": ">= 4.0 A"},
+  "exhaustiveness": 8,
+  "engine": "AutoDock Vina",
+  "targets": ["1RX2", "4DFR", "1HSG", "3PTB"],
+  "how_to_run": "python3 scripts/docking_benchmark.py"
+ },
+ "summary": {"total": 0, "completed": 0, "good_lt_2A": 0, "fair_2_to_4A": 0, "bad_ge_4A": 0, "success_rate_pct": null, "mean_rmsd": null, "median_rmsd": null},
+ "results": []
+}

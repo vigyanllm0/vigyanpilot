@@ -87,7 +87,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(pg_auth, "send_verification_email",
                         lambda em, tok: h["mail_sent"])
     monkeypatch.setattr(pg_auth, "create_token",
-                        lambda em, role, uid: "session-tok")
+                        lambda *a, **k: "session-tok")
     monkeypatch.setattr(pg_auth, "log_action",
                         lambda email, action, details="":
                         h["log_actions"].append((email, action, details)))

@@ -342,8 +342,7 @@ async def validate_redocking(pdb_text: str, resname: str | None = None,
     }
     if prep_error:
         result["preparation_note"] = (
-            f"Receptor preparation did not run ({prep_error}); the original "
-            "structure was used.")
+            "Receptor preparation did not run; the original structure was used.")
     return result
 
 

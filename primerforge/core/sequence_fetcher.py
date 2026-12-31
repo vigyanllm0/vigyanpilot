@@ -197,7 +197,7 @@ def fetch_ncbi_nucleotide(accession: str, seq_start: int = 0,
                 "strand":     loc.strand,
                 "qualifiers": {k: v[0] if isinstance(v, list) and v else v
                                for k, v in feat.qualifiers.items()
-                               if k in ["gene", "product", "note", "db_xref", "protein_id"]}
+                               if k in ["gene", "product", "note", "db_xref", "protein_id", "transcript_id", "gene_id"]}
             })
 
     return {
@@ -215,6 +215,42 @@ def fetch_ncbi_nucleotide(accession: str, seq_start: int = 0,
         "data_file_division": rec.annotations.get("data_file_division", ""),
         "source":      "NCBI Nucleotide",
     }
+
+
+def fetch_gene_refseqgene_accession(gene_id: str) -> str:
+    """Return a RefSeqGene (NG_) accession for a Gene ID, or ''.
+
+    RefSeqGene records carry the full exon/intron structure, which is what the
+    CRISPR splicing annotation needs (mRNA records are already spliced).
+    """
+    _rate_limit_ncbi()
+    try:
+        params = {"dbfrom": "gene", "db": "nuccore", "id": gene_id,
+                  "linkname": "gene_nuccore_refseqgene", "retmode": "json"}
+        if NCBI_API_KEY:
+            params["api_key"] = NCBI_API_KEY
+        r = requests.get(f"{NCBI_BASE}elink.fcgi", params=params,
+                         headers=HEADERS, timeout=15)
+        r.raise_for_status()
+        ids = []
+        for ls in r.json().get("linksets", []):
+            for ld in ls.get("linksetdbs", []):
+                ids.extend(ld.get("links", []))
+        if not ids:
+            return ""
+        _rate_limit_ncbi()
+        params2 = {"db": "nuccore", "id": ",".join(str(x) for x in ids[:3]),
+                   "rettype": "acc", "retmode": "text"}
+        if NCBI_API_KEY:
+            params2["api_key"] = NCBI_API_KEY
+        r2 = requests.get(f"{NCBI_BASE}efetch.fcgi", params=params2,
+                          headers=HEADERS, timeout=15)
+        r2.raise_for_status()
+        accs = [a.strip() for a in r2.text.split("\n") if a.strip()]
+        return accs[0] if accs else ""
+    except Exception as e:
+        logger.debug("RefSeqGene lookup failed: %s", e)
+        return ""
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))

@@ -47,6 +47,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import glob
+import hashlib
 import io
 import json
 import logging
@@ -164,21 +165,56 @@ def prep_ligand_pdbqt(smiles: str, seed: int = 0xf00d) -> str | None:
         return None
 
 
+# Persistent SMILES-keyed ligand PDBQT cache. Without it, a 10-protein
+# campaign re-runs meeko+ETKDGv3 for every ligand once per protein (10×), and
+# every new campaign re-preps the same library from scratch.
+_LIGAND_CACHE_DIR = os.path.join(SCREEN_DIR, "_ligand_cache")
+
+
+def _ligand_cache_path(smiles: str) -> str:
+    key = hashlib.sha256((smiles or "").strip().encode("utf-8")).hexdigest()
+    return os.path.join(_LIGAND_CACHE_DIR, key[:2], key + ".pdbqt")
+
+
+def prep_ligand_cached(smiles: str) -> str | None:
+    """Return ligand PDBQT text using the persistent cache when available."""
+    path = _ligand_cache_path(smiles)
+    try:
+        with open(path) as f:
+            cached = f.read()
+        if len(cached) >= 50:
+            return cached
+    except OSError:
+        pass
+    pdbqt = prep_ligand_pdbqt(smiles)
+    if pdbqt:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.tmp{os.getpid()}"
+            with open(tmp, "w") as f:
+                f.write(pdbqt)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    return pdbqt
+
+
 def prep_ligand_batch(
     ligands: list[dict], out_dir: str, chunk_idx: int,
 ) -> list[tuple[int, str]]:
     """Prep a chunk of ligands → PDBQT files. Returns [(lib_index, pdbqt_path)].
 
-    Sequential (23 ms × 500 = 11.5 s per chunk) — fast enough that
-    parallelising would compete with Vina for CPU.  Failed preps are skipped
-    (recorded in results as ``prep_failed``).
+    Sequential (23 ms × 500 = 11.5 s per chunk, and only the first time a
+    SMILES is seen — cached thereafter) — fast enough that parallelising
+    would compete with Vina for CPU.  Failed preps are skipped (recorded in
+    results as ``prep_failed``).
     """
     chunk_dir = os.path.join(out_dir, f"chunk_{chunk_idx}")
     os.makedirs(chunk_dir, exist_ok=True)
     prepared: list[tuple[int, str]] = []
     for lig in ligands:
         idx = lig["_index"]
-        pdbqt = prep_ligand_pdbqt(lig["smiles"])
+        pdbqt = prep_ligand_cached(lig["smiles"])
         if pdbqt is None:
             continue
         path = os.path.join(chunk_dir, f"{idx}.pdbqt")
@@ -615,10 +651,14 @@ def list_campaigns(user_email: str, limit: int = 20) -> list[dict]:
 async def run_campaign(
     campaign_id: str,
     progress_callback=None,
+    yield_hook=None,
 ) -> dict:
     """Process all proteins × ligands. Resumable — skips completed chunks.
 
     This is the main entry point called by ``screening_worker.py``.
+    ``yield_hook`` (optional, callable) is invoked before each chunk; it may
+    release CPU slots while an interactive docking job is queued and returns
+    the (possibly updated) number of lanes to use.
     Returns the final campaign dict.
     """
     campaign = get_campaign(campaign_id)
@@ -725,6 +765,15 @@ async def run_campaign(
                     rate=None, eta_seconds=None,
                 )
 
+                # Let the worker yield CPU slots to a queued interactive job.
+                if yield_hook:
+                    try:
+                        new_lanes = yield_hook()
+                        if isinstance(new_lanes, int) and new_lanes >= 1:
+                            lanes = new_lanes
+                    except Exception:
+                        pass
+
                 # Prep chunk
                 ligands_out_dir = os.path.join(cdir, "ligands", pid)
                 prepared = prep_ligand_batch(chunk_ligands, ligands_out_dir, chunk_idx)
@@ -797,37 +846,48 @@ async def run_campaign(
                     gnina_available = False
 
                 if gnina_available:
-                    for k, hit in enumerate(refine_hits):
-                        if _check_cancel(campaign_id):
-                            break
-                        try:
-                            gres = await run_gnina_docking(
-                                pdb_content, hit["smiles"],
-                                exhaustiveness=REFINE_EXHAUSTIVENESS, box=box,
+                    # Refine the top-K concurrently across lanes (each GNINA
+                    # call is an independent pose search).
+                    ref_sem = asyncio.Semaphore(max(1, lanes))
+                    refined_done = {"n": 0, "done": 0}
+
+                    async def _refine_hit(hit):
+                        async with ref_sem:
+                            if _check_cancel(campaign_id):
+                                return
+                            try:
+                                gres = await run_gnina_docking(
+                                    pdb_content, hit["smiles"],
+                                    exhaustiveness=REFINE_EXHAUSTIVENESS, box=box,
+                                )
+                                # run_gnina_docking reports the refined pose's
+                                # Vina energy under `binding_affinity` (same key
+                                # consensus_pipeline reads) — it has no
+                                # `gnina_score` key. Reading that key here returned
+                                # None every time, which silently collapsed the
+                                # 2-method consensus into a plain Vina score while
+                                # still claiming GNINA had refined the pose.
+                                g_score = gres.get("binding_affinity")
+                                if g_score is None:
+                                    g_score = gres.get("gnina_score")  # test fakes
+                                if g_score is not None:
+                                    hit["gnina_score"] = round(float(g_score), 3)
+                                    hit["cnn_affinity"] = gres.get("cnn_affinity")
+                                    hit["cnn_score"] = gres.get("cnn_score")
+                                    refined_done["n"] += 1
+                            except Exception as exc:
+                                logger.debug("GNINA refine failed for %s: %s", hit.get("smiles", "")[:30], exc)
+                            refined_done["done"] += 1
+                            await _report(
+                                "refining",
+                                f"GNINA refine {pname}: {refined_done['done']}/{len(refine_hits)}",
+                                current_protein=p_idx, total_proteins=total_proteins,
+                                ligands_done=total_ligands, ligands_total=total_ligands,
                             )
-                            # run_gnina_docking reports the refined pose's
-                            # Vina energy under `binding_affinity` (same key
-                            # consensus_pipeline reads) — it has no
-                            # `gnina_score` key. Reading that key here returned
-                            # None every time, which silently collapsed the
-                            # 2-method consensus into a plain Vina score while
-                            # still claiming GNINA had refined the pose.
-                            g_score = gres.get("binding_affinity")
-                            if g_score is None:
-                                g_score = gres.get("gnina_score")  # test fakes
-                            if g_score is not None:
-                                hit["gnina_score"] = round(float(g_score), 3)
-                                hit["cnn_affinity"] = gres.get("cnn_affinity")
-                                hit["cnn_score"] = gres.get("cnn_score")
-                                refined += 1
-                        except Exception as exc:
-                            logger.debug("GNINA refine failed for %s: %s", hit.get("smiles", "")[:30], exc)
-                        await _report(
-                            "refining",
-                            f"GNINA refine {pname}: {k+1}/{len(refine_hits)}",
-                            current_protein=p_idx, total_proteins=total_proteins,
-                            ligands_done=total_ligands, ligands_total=total_ligands,
-                        )
+
+                    await asyncio.gather(*[_refine_hit(h) for h in refine_hits],
+                                         return_exceptions=True)
+                    refined = refined_done["n"]
 
             # Compute consensus score (0.4×vina + 0.6×gnina when available;
             # falls back to vina-only when GNINA didn't run). Each hit is
@@ -860,6 +920,7 @@ async def run_campaign(
                 "gnina_refined": refined,
                 "total_screened": total_ligands,
                 "total_docked": len(all_results),
+                "stats": _score_stats(all_results, top_hits, total_ligands),
                 "top_hits": top_hits[:100],  # store top 100 with full detail
             }
             _atomic_json(final_path, final_data)
@@ -901,6 +962,14 @@ async def run_campaign(
                 "eta_seconds": 0,
             },
             "results_summary": results_summary,
+            "stats": {
+                "ligands_total": total_ligands,
+                "proteins_total": total_proteins,
+                "elapsed_seconds": round(elapsed, 1),
+                "throughput_ligands_per_s": round(rate, 3),
+                "throughput_dockings_per_s": round(
+                    (total_ligands * total_proteins) / elapsed, 3) if elapsed > 0 else 0,
+            },
             "elapsed_seconds": round(elapsed, 1),
         })
         logger.info(
@@ -912,7 +981,7 @@ async def run_campaign(
         logger.error("Campaign %s failed: %s", campaign_id, exc, exc_info=True)
         update_campaign(campaign_id, {
             "status": STATUS_FAILED,
-            "progress": {"stage": "failed", "message": str(exc)[:300]},
+            "progress": {"stage": "failed", "message": "Screening failed due to an internal error. Please try again."},
         })
 
     # Cleanup running marker
@@ -922,6 +991,45 @@ async def run_campaign(
         pass
 
     return get_campaign(campaign_id) or {}
+
+
+def _quantile(sorted_vals: list[float], q: float) -> float | None:
+    if not sorted_vals:
+        return None
+    if len(sorted_vals) == 1:
+        return round(sorted_vals[0], 3)
+    idx = (len(sorted_vals) - 1) * q
+    lo = int(idx)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    frac = idx - lo
+    return round(sorted_vals[lo] * (1 - frac) + sorted_vals[hi] * frac, 3)
+
+
+def _score_stats(all_results: list[dict], top_hits: list[dict], total_screened: int) -> dict:
+    """Score distribution + failure accounting for a protein's results."""
+    vina_vals = sorted(float(r["vina_score"]) for r in all_results
+                       if r.get("vina_score") is not None)
+    cons_vals = sorted(float(h["consensus_score"]) for h in top_hits
+                       if h.get("consensus_score") is not None)
+    src_counts = {"consensus": 0, "vina": 0}
+    for h in top_hits:
+        src = h.get("score_source") or "vina"
+        src_counts[src] = src_counts.get(src, 0) + 1
+
+    def _agg(vals):
+        if not vals:
+            return {"n": 0, "min": None, "median": None, "mean": None, "max": None}
+        return {"n": len(vals), "min": round(vals[0], 3),
+                "median": _quantile(vals, 0.5),
+                "mean": round(sum(vals) / len(vals), 3),
+                "max": round(vals[-1], 3)}
+
+    return {
+        "vina": _agg(vina_vals),
+        "consensus": _agg(cons_vals),
+        "score_source_counts": src_counts,
+        "dock_failed": max(0, int(total_screened) - len(all_results)),
+    }
 
 
 def _merge_chunk_results(results_dir: str, total_chunks: int) -> list[dict]:
@@ -977,6 +1085,59 @@ def rank_hits(hits: list[dict]) -> list[dict]:
 
 
 # ── Export ───────────────────────────────────────────────────────────────────
+
+def export_campaign_json(campaign_id: str, include_hits: bool = True,
+                         max_hits_per_protein: int = 100) -> dict | None:
+    """Full campaign export as a JSON-serialisable dict (metadata + results).
+
+    Excludes raw protein sequence/PDB payloads (large, and the campaign was
+    already screened); includes the detected box, config, progress, summary
+    and ranked top hits per protein.
+    """
+    campaign = get_campaign(campaign_id)
+    if campaign is None:
+        return None
+    cdir = _campaign_dir(campaign_id)
+    proteins_out = []
+    for protein in campaign.get("proteins", []):
+        pid = protein.get("id", "")
+        final = _read_json(os.path.join(cdir, "results", pid, "final.json"))
+        entry = {
+            "id": pid,
+            "name": protein.get("name", pid),
+            "sequence_length": len(protein.get("sequence", "") or ""),
+            "pdb_uploaded": bool(protein.get("pdb_content")),
+            "plddt_score": protein.get("plddt_score"),
+        }
+        if final is not None:
+            entry["box"] = final.get("box")
+            entry["exhaustiveness"] = final.get("exhaustiveness")
+            entry["refine_exhaustiveness"] = final.get("refine_exhaustiveness")
+            entry["gnina_refined"] = final.get("gnina_refined")
+            entry["total_screened"] = final.get("total_screened")
+            entry["total_docked"] = final.get("total_docked")
+            entry["stats"] = final.get("stats")
+            if include_hits:
+                entry["top_hits"] = rank_hits(
+                    list(final.get("top_hits", [])))[:max_hits_per_protein]
+        proteins_out.append(entry)
+    return {
+        "export_version": 2,
+        "exported_at": time.time(),
+        "campaign_id": campaign_id,
+        "status": campaign.get("status"),
+        "user_email": campaign.get("user_email", ""),
+        "created_at": campaign.get("created_at"),
+        "updated_at": campaign.get("updated_at"),
+        "elapsed_seconds": campaign.get("elapsed_seconds"),
+        "config": campaign.get("config", {}),
+        "library": campaign.get("library", {}),
+        "progress": campaign.get("progress", {}),
+        "results_summary": campaign.get("results_summary", {}),
+        "stats": campaign.get("stats", {}),
+        "proteins": proteins_out,
+    }
+
 
 def export_campaign_csv(campaign_id: str) -> str | None:
     """Export all protein results as a CSV string. Returns None if not found."""

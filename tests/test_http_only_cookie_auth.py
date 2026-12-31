@@ -50,6 +50,7 @@ def _unique_email():
 
 def _google_token_info(payload: dict) -> dict:
     """Build a plausible signed-ish id_token payload for tokeninfo mocking."""
+    payload.setdefault("email_verified", "true")
     header = base64.urlsafe_b64encode(b'{"alg":"RS256"}').rstrip(b"=").decode()
     body = base64.urlsafe_b64encode(
         json.dumps(payload).encode()

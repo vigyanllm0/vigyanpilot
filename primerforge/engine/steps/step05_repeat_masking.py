@@ -392,6 +392,8 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     genomic_coordinates = input_data.get("genomic_coordinates")
     dfam_repeat_path = input_data.get("dfam_repeat_path")
     primer_candidates = input_data.get("primer_candidates", [])
+    genomic_mapping = input_data.get("genomic_mapping")
+    organism = input_data.get("organism", "human")
 
     if not target_sequence:
         raise ValueError("No target_sequence provided for repeat masking")
@@ -399,35 +401,52 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     # --------------- Identify repeat regions ---------------
     repeat_regions: list[dict[str, Any]] = []
     masking_source = "complexity_scan"
+    real_regions: list[dict[str, Any]] = []
 
+    # 1) Local Dfam annotations if explicitly available.
     if genomic_coordinates:
-        # Try local Dfam annotations first
         try:
-            repeat_regions = _query_dfam_annotations(genomic_coordinates, dfam_repeat_path)
+            real_regions = _query_dfam_annotations(genomic_coordinates, dfam_repeat_path)
             masking_source = "dfam"
             logger.info(
                 "Dfam annotations returned %d regions for %s",
-                len(repeat_regions),
+                len(real_regions),
                 genomic_coordinates,
             )
         except RuntimeError as e:
-            # Fallback to complexity scan (Requirement 5.6)
-            logger.warning(
-                "Dfam annotation source unavailable (%s). "
-                "Falling back to sequence-complexity scan.",
-                str(e),
-            )
-            repeat_regions = _complexity_scan(target_sequence)
-            masking_source = "complexity_scan"
-    else:
-        # No genomic coordinates — use complexity scan (Requirement 5.2)
-        repeat_regions = _complexity_scan(target_sequence)
+            logger.info("Local Dfam unavailable (%s); trying UCSC RepeatMasker.", e)
+
+    # 2) Real UCSC RepeatMasker via genomic mapping (transcript -> genome).
+    if not real_regions:
+        try:
+            from .. import external_services as ext
+            mapping = genomic_mapping
+            if not mapping and genomic_coordinates:
+                mapping = ext.mapping_from_coordinates(str(genomic_coordinates), len(target_sequence))
+                if mapping:
+                    info = ext.organism_info(organism)
+                    mapping["genome"] = info.get("genome", "")
+            if mapping and mapping.get("genome"):
+                real_regions = ext.fetch_repeat_regions(mapping)
+                if real_regions:
+                    masking_source = "ucsc_rmsk+complexity_scan"
+                    logger.info("UCSC RepeatMasker returned %d repeat regions", len(real_regions))
+        except Exception as e:
+            logger.info("UCSC RepeatMasker unavailable (%s); using sequence complexity scan only.", e)
+
+    # 3) Always combine the local low-complexity scan with real annotations.
+    complexity_regions = _complexity_scan(target_sequence)
+    # Avoid duplicate/subsume simple regions already annotated by RepeatMasker.
+    combined = list(real_regions)
+    for r in complexity_regions:
+        if not any(r["start"] >= rr["start"] and r["end"] <= rr["end"] for rr in real_regions):
+            combined.append(r)
+    combined.sort(key=lambda r: (r.get("start", 0), r.get("end", 0)))
+    repeat_regions = combined
+    if real_regions and masking_source == "dfam":
+        masking_source = "dfam+complexity_scan"
+    elif not real_regions:
         masking_source = "complexity_scan"
-        logger.info(
-            "No genomic coordinates provided; using complexity scan. "
-            "Found %d low-complexity regions.",
-            len(repeat_regions),
-        )
 
     # --------------- Soft-mask the sequence (Requirement 5.3) ---------------
     masked_sequence = _soft_mask(target_sequence, repeat_regions)

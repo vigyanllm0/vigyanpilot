@@ -1,0 +1,367 @@
+{
+ "generated_at": 1798556980.485245,
+ "generated_date": "2026-12-29",
+ "eval": {
+  "total": 40,
+  "pass": 40,
+  "fail": 0,
+  "blocked": 0,
+  "generated_at": "2026-12-29T14:29:59Z",
+  "bundle_installed": true,
+  "cases": [
+   {
+    "case": 1,
+    "name": "KO paste",
+    "status": "PASS"
+   },
+   {
+    "case": 2,
+    "name": "KO gene TP53",
+    "status": "PASS"
+   },
+   {
+    "case": 3,
+    "name": "KO region",
+    "status": "PASS"
+   },
+   {
+    "case": 4,
+    "name": "KO BED",
+    "status": "PASS"
+   },
+   {
+    "case": 5,
+    "name": "KO Cas12a",
+    "status": "PASS"
+   },
+   {
+    "case": 6,
+    "name": "KO Cas13a",
+    "status": "PASS"
+   },
+   {
+    "case": 7,
+    "name": "KO custom PAM",
+    "status": "PASS"
+   },
+   {
+    "case": 8,
+    "name": "KO invalid sequence",
+    "status": "PASS"
+   },
+   {
+    "case": 9,
+    "name": "OT provided seq",
+    "status": "PASS"
+   },
+   {
+    "case": 10,
+    "name": "OT no search space",
+    "status": "PASS"
+   },
+   {
+    "case": 11,
+    "name": "OT score ranges",
+    "status": "PASS"
+   },
+   {
+    "case": 12,
+    "name": "HDR SNV",
+    "status": "PASS"
+   },
+   {
+    "case": 13,
+    "name": "HDR insert",
+    "status": "PASS"
+   },
+   {
+    "case": 14,
+    "name": "DEL pair",
+    "status": "PASS"
+   },
+   {
+    "case": 15,
+    "name": "IA window",
+    "status": "PASS"
+   },
+   {
+    "case": 16,
+    "name": "MUX design",
+    "status": "PASS"
+   },
+   {
+    "case": 17,
+    "name": "MUX export IDT",
+    "status": "PASS"
+   },
+   {
+    "case": 18,
+    "name": "MUX ILP",
+    "status": "PASS"
+   },
+   {
+    "case": 19,
+    "name": "BE in-window",
+    "status": "PASS"
+   },
+   {
+    "case": 20,
+    "name": "BE no target",
+    "status": "PASS"
+   },
+   {
+    "case": 21,
+    "name": "PE SNV",
+    "status": "PASS"
+   },
+   {
+    "case": 22,
+    "name": "PE indel",
+    "status": "PASS"
+   },
+   {
+    "case": 23,
+    "name": "CP knockout",
+    "status": "PASS"
+   },
+   {
+    "case": 24,
+    "name": "CP base",
+    "status": "PASS"
+   },
+   {
+    "case": 25,
+    "name": "CP prime",
+    "status": "PASS"
+   },
+   {
+    "case": 26,
+    "name": "WF end-to-end",
+    "status": "PASS"
+   },
+   {
+    "case": 27,
+    "name": "RC gene TP53",
+    "status": "PASS"
+   },
+   {
+    "case": 28,
+    "name": "RC alias",
+    "status": "PASS"
+   },
+   {
+    "case": 29,
+    "name": "RC region",
+    "status": "PASS"
+   },
+   {
+    "case": 30,
+    "name": "RC BED",
+    "status": "PASS"
+   },
+   {
+    "case": 31,
+    "name": "RC sequence round-trip",
+    "status": "PASS"
+   },
+   {
+    "case": 32,
+    "name": "RK determinism",
+    "status": "PASS"
+   },
+   {
+    "case": 33,
+    "name": "RK profiles",
+    "status": "PASS"
+   },
+   {
+    "case": 34,
+    "name": "EX FASTA",
+    "status": "PASS"
+   },
+   {
+    "case": 35,
+    "name": "EX CSV",
+    "status": "PASS"
+   },
+   {
+    "case": 36,
+    "name": "RP MIQE",
+    "status": "PASS"
+   },
+   {
+    "case": 37,
+    "name": "FB record",
+    "status": "PASS"
+   },
+   {
+    "case": 38,
+    "name": "JB design + cache",
+    "status": "PASS"
+   },
+   {
+    "case": 39,
+    "name": "JB batch",
+    "status": "PASS"
+   },
+   {
+    "case": 40,
+    "name": "PL pipeline + provenance replay",
+    "status": "PASS"
+   }
+  ]
+ },
+ "runtime": {
+  "design_500bp": {
+   "ms": 58.4,
+   "guides": 45
+  },
+  "design_2kb": {
+   "ms": 251.1,
+   "guides": 120
+  },
+  "design_10kb": {
+   "ms": 697.9,
+   "guides": 120
+  },
+  "design_cas12a_2kb": {
+   "ms": 81.4
+  },
+  "design_cas13d_2kb": {
+   "ms": 497.3
+  },
+  "offtarget_score": {
+   "ms": 0.0
+  },
+  "base_editor_2kb": {
+   "ms": 2.9
+  },
+  "prime_editor_2kb": {
+   "ms": 113.6
+  }
+ },
+ "runtime_note": "Local dev machine, single-threaded, Python 3.13; not a production SLA.",
+ "models": {
+  "applicable_enzymes": [
+   "spcas9_wt",
+   "spcas9_hf1",
+   "spcas9_esp",
+   "spcas9_hypa"
+  ],
+  "not_applicable_enzymes": [
+   "spcas9_ng",
+   "spcas9_vqr",
+   "sacas9",
+   "stcas9",
+   "ascas12a",
+   "lbcas12a",
+   "spcas9_spg",
+   "spcas9_spry",
+   "cas13a",
+   "cas13d"
+  ],
+  "note": "Doench 2014/2016, Moreno-Mateos 2015 and Azimuth 2.0 were trained on SpCas9 NGG reagents only."
+ },
+ "enzymes": [
+  {
+   "id": "spcas9_wt",
+   "name": "SpCas9 (WT)",
+   "family": "cas9",
+   "pam": "NGG",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_hf1",
+   "name": "SpCas9-HF1 (high fidelity)",
+   "family": "cas9",
+   "pam": "NGG",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_ng",
+   "name": "SpCas9-NG",
+   "family": "cas9",
+   "pam": "NGN",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_vqr",
+   "name": "SpCas9-VQR",
+   "family": "cas9",
+   "pam": "NGA/NAG",
+   "spacer_len": 20
+  },
+  {
+   "id": "sacas9",
+   "name": "SaCas9",
+   "family": "cas9",
+   "pam": "NNGRRT",
+   "spacer_len": 21
+  },
+  {
+   "id": "stcas9",
+   "name": "StCas9",
+   "family": "cas9",
+   "pam": "NNAGAA",
+   "spacer_len": 20
+  },
+  {
+   "id": "ascas12a",
+   "name": "AsCas12a (Cpf1)",
+   "family": "cas12a",
+   "pam": "TTTV",
+   "spacer_len": 23
+  },
+  {
+   "id": "lbcas12a",
+   "name": "LbCas12a (Cpf1)",
+   "family": "cas12a",
+   "pam": "TTTV",
+   "spacer_len": 23
+  },
+  {
+   "id": "spcas9_spg",
+   "name": "SpCas9-SpG (NGN)",
+   "family": "cas9",
+   "pam": "NGN",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_spry",
+   "name": "SpCas9-SpRY (NRN/NYN, near PAM-less)",
+   "family": "cas9",
+   "pam": "NRN/NYN",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_esp",
+   "name": "eSpCas9(1.1) (high fidelity)",
+   "family": "cas9",
+   "pam": "NGG",
+   "spacer_len": 20
+  },
+  {
+   "id": "spcas9_hypa",
+   "name": "HypaCas9 (high fidelity)",
+   "family": "cas9",
+   "pam": "NGG",
+   "spacer_len": 20
+  },
+  {
+   "id": "cas13a",
+   "name": "Cas13a (RNA targeting)",
+   "family": "cas13a",
+   "pam": "none",
+   "spacer_len": 28
+  },
+  {
+   "id": "cas13d",
+   "name": "Cas13d (RNA targeting)",
+   "family": "cas13d",
+   "pam": "none",
+   "spacer_len": 23
+  }
+ ],
+ "enzyme_count": 14,
+ "reproduce": "python3 scripts/run_crispr_eval.py && python3 scripts/crispr_benchmark.py"
+}

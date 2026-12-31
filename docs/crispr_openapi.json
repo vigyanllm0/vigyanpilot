@@ -1,0 +1,3793 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "VigyanLLM CRISPR API",
+    "version": "2.0.0",
+    "description": "Free, no-login CRISPR guide design + analysis API. Base paths /api/crispr and /v1/crispr are aliases of the same handlers. Research use only. Scores are computational predictions from published models applied to the supplied sequences; validate experimentally. Off-target searches state their actual search space in `search_mode`.",
+    "license": {
+      "name": "Research use only"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://www.vigyanllm.in"
+    }
+  ],
+  "tags": [
+    {
+      "name": "design",
+      "description": "Guide design and genome-wide off-target search"
+    },
+    {
+      "name": "variants",
+      "description": "Variant overlap evidence (opt-in live lookup)"
+    },
+    {
+      "name": "edit",
+      "description": "HDR, guide pairs, CRISPRi/a, multiplex, base/prime editing, workflow"
+    },
+    {
+      "name": "feedback",
+      "description": "Wet-lab outcome store and descriptive calibration summary"
+    },
+    {
+      "name": "report",
+      "description": "MIQE-adapted reports and exports"
+    },
+    {
+      "name": "jobs",
+      "description": "Content-addressed background jobs + event log"
+    },
+    {
+      "name": "pipeline",
+      "description": "Verified pipeline with provenance record, batch design"
+    },
+    {
+      "name": "reference",
+      "description": "Enzyme/genome catalog and region cards"
+    },
+    {
+      "name": "meta",
+      "description": "API descriptor and OpenAPI document"
+    }
+  ],
+  "paths": {
+    "/api/crispr/ai-copilot": {
+      "post": {
+        "operationId": "api_post_ai-copilot",
+        "summary": "Map a natural-language request to a designer config (rule-based parser)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Structured designer config (rule-based parser, not an LLM)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/base-editor": {
+      "post": {
+        "operationId": "api_post_base-editor",
+        "summary": "Design base-editor guides (CBE/ABE) with bystanders + AA changes",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "In-window guides with bystanders and amino-acid changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "editor": {
+                    "type": "string",
+                    "enum": [
+                      "cbe",
+                      "abe"
+                    ],
+                    "default": "cbe"
+                  },
+                  "target_position": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "window": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 20
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/batch": {
+      "post": {
+        "operationId": "api_post_batch",
+        "summary": "Batch design (\u226420 synchronous targets; larger via /jobs task=batch)",
+        "tags": [
+          "pipeline"
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-target top guides + pooled multiplex plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "genes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bed": {
+                    "type": "string"
+                  },
+                  "csv": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "organism": {
+                    "type": "string"
+                  },
+                  "max_mismatches": {
+                    "type": "integer"
+                  },
+                  "top_n": {
+                    "type": "integer"
+                  },
+                  "include_bulges": {
+                    "type": "boolean"
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer"
+                  },
+                  "include_live_variants": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/bundles": {
+      "get": {
+        "operationId": "api_get_bundles",
+        "summary": "List installed genome bundles and their status",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed organisms + per-bundle status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/crispr-ia": {
+      "post": {
+        "operationId": "api_post_crispr-ia",
+        "summary": "Design CRISPRi/CRISPRa guides in a promoter window",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "CRISPRi/a window guides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "tss_position": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "gene_strand": {
+                    "type": "string",
+                    "default": "+"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "crispri",
+                      "crispra"
+                    ],
+                    "default": "crispri"
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 20
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/design": {
+      "post": {
+        "operationId": "api_post_design",
+        "summary": "Design ranked knockout guides for a target",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "Design result: enzyme, source, region, guide_count, guides[] with scores/off_targets/off_target_search (PAM + bulge status)/variant_status/oligos; result-level bulge_search and live_variants summaries; off_target_funnel; references; disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "description": "Provide one of sequence/fasta, gene, region, bed, accession or coordinates. Optional bulge search and opt-in live variant lookup are passed through to the off-target search and variant checker.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string",
+                    "description": "Target DNA/FASTA (up to 100 kb)"
+                  },
+                  "fasta": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string",
+                    "description": "Gene symbol (bundle or NCBI RefSeq mRNA fetch)"
+                  },
+                  "region": {
+                    "type": "string",
+                    "description": "chr:start-end (requires installed organism bundle)"
+                  },
+                  "bed": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "coordinates": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "genome": {
+                    "type": "string",
+                    "default": "none",
+                    "description": "Genome index name (e.g. hg38) or 'none' to search the provided sequence"
+                  },
+                  "custom_pam": {
+                    "type": "string",
+                    "description": "IUPAC PAM motif for a custom enzyme"
+                  },
+                  "custom_spacer_len": {
+                    "type": "integer",
+                    "default": 20,
+                    "minimum": 15,
+                    "maximum": 35
+                  },
+                  "custom_family": {
+                    "type": "string",
+                    "default": "cas9"
+                  },
+                  "vector": {
+                    "type": "string",
+                    "default": "px330"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human"
+                  },
+                  "splice_policy": {
+                    "type": "string",
+                    "enum": [
+                      "avoid",
+                      "allow",
+                      "target"
+                    ],
+                    "default": "avoid"
+                  },
+                  "ranking_profile": {
+                    "type": "string",
+                    "enum": [
+                      "balanced",
+                      "specificity_first",
+                      "efficiency_first",
+                      "library_screen"
+                    ],
+                    "default": "balanced"
+                  },
+                  "max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "default": 3
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 20
+                  },
+                  "include_bulges": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also scan for single-base DNA/RNA bulges (flat-penalty approximation; provided-sequence search only)"
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "default": 1
+                  },
+                  "include_live_variants": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Opt-in live ClinVar (pathogenic-classified) + gnomAD v4 lookup for region input"
+                  },
+                  "live_variant_sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "clinvar",
+                        "gnomad"
+                      ]
+                    }
+                  },
+                  "variants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Caller-supplied variant rows (highest precedence)"
+                  },
+                  "reference_sequence": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/docs": {
+      "get": {
+        "operationId": "api_get_docs",
+        "summary": "Human-readable REST API descriptor",
+        "tags": [
+          "meta"
+        ],
+        "responses": {
+          "200": {
+            "description": "API version, base paths, endpoint table, limits, disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/enzymes": {
+      "get": {
+        "operationId": "api_get_enzymes",
+        "summary": "List CRISPR enzymes, genome names and published-model applicability matrix",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Enzyme list, genome list and model_coverage applicability matrix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/export": {
+      "post": {
+        "operationId": "api_post_export",
+        "summary": "Export guides as FASTA / CSV / GenBank / PDF",
+        "tags": [
+          "report"
+        ],
+        "responses": {
+          "200": {
+            "description": "File download (text or PDF attachment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "guides": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "fasta",
+                      "csv",
+                      "genbank",
+                      "pdf"
+                    ],
+                    "default": "fasta"
+                  },
+                  "locus": {
+                    "type": "string",
+                    "default": "VLCRISPR"
+                  }
+                },
+                "required": [
+                  "guides"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/feedback": {
+      "post": {
+        "operationId": "api_post_feedback",
+        "summary": "Record a wet-lab outcome for a guide",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded row + outcome list + aggregate feedback_stats (persistence_only_no_retraining_yet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "guide_id": {
+                    "type": "string"
+                  },
+                  "spacer": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "worked",
+                      "partial",
+                      "failed"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Optional guide score at feedback time (0-1) for score-binned calibration"
+                  },
+                  "score_kind": {
+                    "type": "string",
+                    "description": "Score label (default vigyanllm_ai_score)"
+                  }
+                },
+                "required": [
+                  "guide_id",
+                  "outcome"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/feedback/calibration": {
+      "get": {
+        "operationId": "api_get_feedback_calibration",
+        "summary": "Descriptive calibration summary of wet-lab feedback (JSON or CSV)",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "report_type, calibration_status=post_hoc_feedback_aggregation_not_model_validation, model_status=persistence_only_no_retraining_yet, outcome rates, by_enzyme{}, by_score_bin{}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "enzyme",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "enzyme"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            },
+            "description": "format"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "api_post_feedback_calibration",
+        "summary": "Descriptive calibration summary of wet-lab feedback (JSON or CSV body)",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "Same calibration summary as GET; CSV when format=csv",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "csv"
+                    ],
+                    "default": "json"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/feedback/stats": {
+      "get": {
+        "operationId": "api_get_feedback_stats",
+        "summary": "Aggregate wet-lab feedback counts",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "total_records, by_outcome, by_enzyme, model_status, note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/guide-pair": {
+      "post": {
+        "operationId": "api_post_guide-pair",
+        "summary": "Design a deletion guide pair (or sweep deletion sizes)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Flanking pair + junction primers, or ranked sweep candidates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "region_start": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "region_end": {
+                    "type": "integer",
+                    "default": 100
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "default",
+                      "sweep"
+                    ]
+                  },
+                  "min_deletion_bp": {
+                    "type": "integer"
+                  },
+                  "max_deletion_bp": {
+                    "type": "integer"
+                  },
+                  "top_n": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/hdr": {
+      "post": {
+        "operationId": "api_post_hdr",
+        "summary": "Design an HDR donor + verification primers",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Donor sequence, silent PAM/seed mutations and verification primers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "spacer_start": {
+                    "type": "integer"
+                  },
+                  "pam_start": {
+                    "type": "integer"
+                  },
+                  "strand": {
+                    "type": "string",
+                    "default": "+"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "ref_base": {
+                    "type": "string"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "arm_length": {
+                    "type": "integer",
+                    "default": 50
+                  },
+                  "donor_type": {
+                    "type": "string",
+                    "default": "ssodn"
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1,
+                      2
+                    ],
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/index-status": {
+      "get": {
+        "operationId": "api_get_index-status",
+        "summary": "Report genome-wide search readiness for a genome",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "status, searchable, search_engine, genome_fasta presence/size, fasta_index sidecar info (chrom_count), bowtie2 availability/index, persistent cache config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "genome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "hg38"
+            },
+            "description": "Genome name (e.g. hg38, mm10, ecoli_k12)"
+          }
+        ]
+      }
+    },
+    "/api/crispr/jobs": {
+      "post": {
+        "operationId": "api_post_jobs",
+        "summary": "Submit a content-addressed background job",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Job record with content-addressed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (code: RATE_LIMITED)"
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "enum": [
+                      "design",
+                      "pipeline",
+                      "batch",
+                      "transcriptome",
+                      "custom_bundle"
+                    ],
+                    "default": "design"
+                  },
+                  "spec": {
+                    "type": "object",
+                    "description": "Task spec (same shape as the matching synchronous endpoint)"
+                  }
+                },
+                "required": [
+                  "spec"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/jobs/{job_id}": {
+      "get": {
+        "operationId": "api_get_jobs_job_id",
+        "summary": "Fetch job status and result",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status/progress/result (or not_found -> 404)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/crispr/jobs/{job_id}/events": {
+      "get": {
+        "operationId": "api_get_jobs_job_id_events",
+        "summary": "Fetch job event log (or SSE stream when Accept: text/event-stream)",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Event list or text/event-stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            },
+            "description": "after"
+          },
+          {
+            "name": "sse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "sse"
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/crispr/multiplex": {
+      "post": {
+        "operationId": "api_post_multiplex",
+        "summary": "Design a multi-target guide pool + plate map",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Pooled guides + plate map (or IDT/Twist order file when export_format is set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "sequence": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sequence"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "guides_per_target": {
+                    "type": "integer",
+                    "default": 2
+                  },
+                  "plate": {
+                    "type": "string",
+                    "default": "96"
+                  },
+                  "solver": {
+                    "type": "string",
+                    "default": "ranked"
+                  },
+                  "min_activity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 0
+                  },
+                  "export_format": {
+                    "type": "string",
+                    "enum": [
+                      "idt",
+                      "twist"
+                    ]
+                  }
+                },
+                "required": [
+                  "targets"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/offtarget": {
+      "post": {
+        "operationId": "api_post_offtarget",
+        "summary": "PAM-aware off-target search (optional single-base bulge search)",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "Off-target hits with pam_filter status, bulge_search status, timing (cache_hit / search_ms / total_ms) and Hsu/MIT + CFD scores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spacer": {
+                    "type": "string",
+                    "description": "Guide spacer (DNA; U is converted to T)"
+                  },
+                  "genome": {
+                    "type": "string",
+                    "default": "none"
+                  },
+                  "reference_sequence": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "description": "Enzyme id for the PAM filter (omitted -> filter not applied)"
+                  },
+                  "max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "default": 3
+                  },
+                  "include_bulges": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "spacer"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/openapi.json": {
+      "get": {
+        "operationId": "api_get_openapi.json",
+        "summary": "OpenAPI 3.1 specification for this API",
+        "tags": [
+          "meta"
+        ],
+        "responses": {
+          "200": {
+            "description": "This OpenAPI document (application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/pipeline": {
+      "post": {
+        "operationId": "api_post_pipeline",
+        "summary": "Run the verified design pipeline + provenance ledger record",
+        "tags": [
+          "pipeline"
+        ],
+        "responses": {
+          "200": {
+            "description": "status, verifiers per stage, artifact (design result) and provenance record (record_version 2 metadata: worktree, spec options, result summary)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spec": {
+                    "type": "object",
+                    "description": "Design spec"
+                  },
+                  "record_provenance": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "enum": [
+                      "worked",
+                      "partial",
+                      "failed"
+                    ]
+                  }
+                },
+                "required": [
+                  "spec"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/prime-editor": {
+      "post": {
+        "operationId": "api_post_prime-editor",
+        "summary": "Design prime-editor pegRNA candidates (PBS/RTT)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "pegRNA candidates incl. heuristic RT-template quality (labelled heuristic_not_published)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "delete_length": {
+                    "type": "integer"
+                  },
+                  "homology_after_edit": {
+                    "type": "integer",
+                    "default": 10
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 10
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/region-card": {
+      "post": {
+        "operationId": "api_post_region-card",
+        "summary": "Resolve a gene / Ensembl ID / region / BED / sequence to a structured region card",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Region card (gene identity, MANE transcript, exon map, domains, ClinVar)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gene",
+                      "ensembl",
+                      "region",
+                      "bed",
+                      "sequence"
+                    ],
+                    "default": "gene"
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Gene symbol, Ensembl ID, chr:start-end, BED line or DNA"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/report": {
+      "post": {
+        "operationId": "api_post_report",
+        "summary": "Build a MIQE-adapted experiment report (JSON or PDF)",
+        "tags": [
+          "report"
+        ],
+        "responses": {
+          "200": {
+            "description": "Report v2: guides with model applicability + pam_filter + bulge_search, report-level model_coverage, pam_filter, bulge_search, feedback snapshot, MIQE checklist, references",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bundle": {
+                    "type": "object",
+                    "description": "A /workflow bundle (or guides + enzyme fields)"
+                  },
+                  "guides": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "hdr_donor": {
+                    "type": "object"
+                  },
+                  "screening_primers": {
+                    "type": "object"
+                  },
+                  "cloning_oligos": {
+                    "type": "object"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "pdf"
+                    ],
+                    "default": "json"
+                  },
+                  "target_name": {
+                    "type": "string"
+                  },
+                  "operator": {
+                    "type": "string"
+                  },
+                  "cell_system": {
+                    "type": "string"
+                  },
+                  "reagent_lots": {
+                    "type": "string"
+                  },
+                  "controls_note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/variants/live": {
+      "post": {
+        "operationId": "api_post_variants_live",
+        "summary": "Opt-in live variant lookup (NCBI ClinVar + gnomAD v4, GRCh38)",
+        "tags": [
+          "variants"
+        ],
+        "responses": {
+          "200": {
+            "description": "status (ok|partial|unavailable), sources{} per-source results, merged variants[], n_variants, not_verified_clean=true, note, retrieved_at, disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "chrom": {
+                    "type": "string",
+                    "description": "Chromosome name, with or without 'chr' (e.g. '17')"
+                  },
+                  "start": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based region start"
+                  },
+                  "end": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based region end (\u2264 2 Mb window)"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human",
+                    "description": "Only human is supported; other organisms return a typed unavailable block"
+                  },
+                  "assembly": {
+                    "type": "string",
+                    "default": "GRCh38"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "clinvar",
+                        "gnomad"
+                      ]
+                    },
+                    "description": "Subset of sources (default both)"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50
+                  },
+                  "use_cache": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "chrom",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/crispr/workflow": {
+      "post": {
+        "operationId": "api_post_workflow",
+        "summary": "End-to-end knockout/knock-in bundle (guide \u2192 donor \u2192 primers \u2192 oligos)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Guide + donor + verification primers + cloning oligos + order row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "arm_length": {
+                    "type": "integer",
+                    "default": 50
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "vector": {
+                    "type": "string",
+                    "default": "px330"
+                  },
+                  "top_n_guides": {
+                    "type": "integer",
+                    "default": 3
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/ai-copilot": {
+      "post": {
+        "operationId": "v1_post_ai-copilot",
+        "summary": "Map a natural-language request to a designer config (rule-based parser)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Structured designer config (rule-based parser, not an LLM)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/base-editor": {
+      "post": {
+        "operationId": "v1_post_base-editor",
+        "summary": "Design base-editor guides (CBE/ABE) with bystanders + AA changes",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "In-window guides with bystanders and amino-acid changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "editor": {
+                    "type": "string",
+                    "enum": [
+                      "cbe",
+                      "abe"
+                    ],
+                    "default": "cbe"
+                  },
+                  "target_position": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "window": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 20
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/batch": {
+      "post": {
+        "operationId": "v1_post_batch",
+        "summary": "Batch design (\u226420 synchronous targets; larger via /jobs task=batch)",
+        "tags": [
+          "pipeline"
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-target top guides + pooled multiplex plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "genes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bed": {
+                    "type": "string"
+                  },
+                  "csv": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "organism": {
+                    "type": "string"
+                  },
+                  "max_mismatches": {
+                    "type": "integer"
+                  },
+                  "top_n": {
+                    "type": "integer"
+                  },
+                  "include_bulges": {
+                    "type": "boolean"
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer"
+                  },
+                  "include_live_variants": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/bundles": {
+      "get": {
+        "operationId": "v1_get_bundles",
+        "summary": "List installed genome bundles and their status",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed organisms + per-bundle status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/crispr-ia": {
+      "post": {
+        "operationId": "v1_post_crispr-ia",
+        "summary": "Design CRISPRi/CRISPRa guides in a promoter window",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "CRISPRi/a window guides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "tss_position": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "gene_strand": {
+                    "type": "string",
+                    "default": "+"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "crispri",
+                      "crispra"
+                    ],
+                    "default": "crispri"
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 20
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/design": {
+      "post": {
+        "operationId": "v1_post_design",
+        "summary": "Design ranked knockout guides for a target",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "Design result: enzyme, source, region, guide_count, guides[] with scores/off_targets/off_target_search (PAM + bulge status)/variant_status/oligos; result-level bulge_search and live_variants summaries; off_target_funnel; references; disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "description": "Provide one of sequence/fasta, gene, region, bed, accession or coordinates. Optional bulge search and opt-in live variant lookup are passed through to the off-target search and variant checker.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string",
+                    "description": "Target DNA/FASTA (up to 100 kb)"
+                  },
+                  "fasta": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string",
+                    "description": "Gene symbol (bundle or NCBI RefSeq mRNA fetch)"
+                  },
+                  "region": {
+                    "type": "string",
+                    "description": "chr:start-end (requires installed organism bundle)"
+                  },
+                  "bed": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "coordinates": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "genome": {
+                    "type": "string",
+                    "default": "none",
+                    "description": "Genome index name (e.g. hg38) or 'none' to search the provided sequence"
+                  },
+                  "custom_pam": {
+                    "type": "string",
+                    "description": "IUPAC PAM motif for a custom enzyme"
+                  },
+                  "custom_spacer_len": {
+                    "type": "integer",
+                    "default": 20,
+                    "minimum": 15,
+                    "maximum": 35
+                  },
+                  "custom_family": {
+                    "type": "string",
+                    "default": "cas9"
+                  },
+                  "vector": {
+                    "type": "string",
+                    "default": "px330"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human"
+                  },
+                  "splice_policy": {
+                    "type": "string",
+                    "enum": [
+                      "avoid",
+                      "allow",
+                      "target"
+                    ],
+                    "default": "avoid"
+                  },
+                  "ranking_profile": {
+                    "type": "string",
+                    "enum": [
+                      "balanced",
+                      "specificity_first",
+                      "efficiency_first",
+                      "library_screen"
+                    ],
+                    "default": "balanced"
+                  },
+                  "max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "default": 3
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 20
+                  },
+                  "include_bulges": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also scan for single-base DNA/RNA bulges (flat-penalty approximation; provided-sequence search only)"
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "default": 1
+                  },
+                  "include_live_variants": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Opt-in live ClinVar (pathogenic-classified) + gnomAD v4 lookup for region input"
+                  },
+                  "live_variant_sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "clinvar",
+                        "gnomad"
+                      ]
+                    }
+                  },
+                  "variants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Caller-supplied variant rows (highest precedence)"
+                  },
+                  "reference_sequence": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/docs": {
+      "get": {
+        "operationId": "v1_get_docs",
+        "summary": "Human-readable REST API descriptor",
+        "tags": [
+          "meta"
+        ],
+        "responses": {
+          "200": {
+            "description": "API version, base paths, endpoint table, limits, disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/enzymes": {
+      "get": {
+        "operationId": "v1_get_enzymes",
+        "summary": "List CRISPR enzymes, genome names and published-model applicability matrix",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Enzyme list, genome list and model_coverage applicability matrix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/export": {
+      "post": {
+        "operationId": "v1_post_export",
+        "summary": "Export guides as FASTA / CSV / GenBank / PDF",
+        "tags": [
+          "report"
+        ],
+        "responses": {
+          "200": {
+            "description": "File download (text or PDF attachment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "guides": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "fasta",
+                      "csv",
+                      "genbank",
+                      "pdf"
+                    ],
+                    "default": "fasta"
+                  },
+                  "locus": {
+                    "type": "string",
+                    "default": "VLCRISPR"
+                  }
+                },
+                "required": [
+                  "guides"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/feedback": {
+      "post": {
+        "operationId": "v1_post_feedback",
+        "summary": "Record a wet-lab outcome for a guide",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded row + outcome list + aggregate feedback_stats (persistence_only_no_retraining_yet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "guide_id": {
+                    "type": "string"
+                  },
+                  "spacer": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "worked",
+                      "partial",
+                      "failed"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Optional guide score at feedback time (0-1) for score-binned calibration"
+                  },
+                  "score_kind": {
+                    "type": "string",
+                    "description": "Score label (default vigyanllm_ai_score)"
+                  }
+                },
+                "required": [
+                  "guide_id",
+                  "outcome"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/feedback/calibration": {
+      "get": {
+        "operationId": "v1_get_feedback_calibration",
+        "summary": "Descriptive calibration summary of wet-lab feedback (JSON or CSV)",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "report_type, calibration_status=post_hoc_feedback_aggregation_not_model_validation, model_status=persistence_only_no_retraining_yet, outcome rates, by_enzyme{}, by_score_bin{}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "enzyme",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "enzyme"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            },
+            "description": "format"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "v1_post_feedback_calibration",
+        "summary": "Descriptive calibration summary of wet-lab feedback (JSON or CSV body)",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "Same calibration summary as GET; CSV when format=csv",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "csv"
+                    ],
+                    "default": "json"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/feedback/stats": {
+      "get": {
+        "operationId": "v1_get_feedback_stats",
+        "summary": "Aggregate wet-lab feedback counts",
+        "tags": [
+          "feedback"
+        ],
+        "responses": {
+          "200": {
+            "description": "total_records, by_outcome, by_enzyme, model_status, note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/guide-pair": {
+      "post": {
+        "operationId": "v1_post_guide-pair",
+        "summary": "Design a deletion guide pair (or sweep deletion sizes)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Flanking pair + junction primers, or ranked sweep candidates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "region_start": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "region_end": {
+                    "type": "integer",
+                    "default": 100
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "default",
+                      "sweep"
+                    ]
+                  },
+                  "min_deletion_bp": {
+                    "type": "integer"
+                  },
+                  "max_deletion_bp": {
+                    "type": "integer"
+                  },
+                  "top_n": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/hdr": {
+      "post": {
+        "operationId": "v1_post_hdr",
+        "summary": "Design an HDR donor + verification primers",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Donor sequence, silent PAM/seed mutations and verification primers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "spacer_start": {
+                    "type": "integer"
+                  },
+                  "pam_start": {
+                    "type": "integer"
+                  },
+                  "strand": {
+                    "type": "string",
+                    "default": "+"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "ref_base": {
+                    "type": "string"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "arm_length": {
+                    "type": "integer",
+                    "default": 50
+                  },
+                  "donor_type": {
+                    "type": "string",
+                    "default": "ssodn"
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1,
+                      2
+                    ],
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/index-status": {
+      "get": {
+        "operationId": "v1_get_index-status",
+        "summary": "Report genome-wide search readiness for a genome",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "status, searchable, search_engine, genome_fasta presence/size, fasta_index sidecar info (chrom_count), bowtie2 availability/index, persistent cache config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "genome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "hg38"
+            },
+            "description": "Genome name (e.g. hg38, mm10, ecoli_k12)"
+          }
+        ]
+      }
+    },
+    "/v1/crispr/jobs": {
+      "post": {
+        "operationId": "v1_post_jobs",
+        "summary": "Submit a content-addressed background job",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Job record with content-addressed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (code: RATE_LIMITED)"
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "enum": [
+                      "design",
+                      "pipeline",
+                      "batch",
+                      "transcriptome",
+                      "custom_bundle"
+                    ],
+                    "default": "design"
+                  },
+                  "spec": {
+                    "type": "object",
+                    "description": "Task spec (same shape as the matching synchronous endpoint)"
+                  }
+                },
+                "required": [
+                  "spec"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/jobs/{job_id}": {
+      "get": {
+        "operationId": "v1_get_jobs_job_id",
+        "summary": "Fetch job status and result",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status/progress/result (or not_found -> 404)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/crispr/jobs/{job_id}/events": {
+      "get": {
+        "operationId": "v1_get_jobs_job_id_events",
+        "summary": "Fetch job event log (or SSE stream when Accept: text/event-stream)",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Event list or text/event-stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            },
+            "description": "after"
+          },
+          {
+            "name": "sse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "sse"
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/crispr/multiplex": {
+      "post": {
+        "operationId": "v1_post_multiplex",
+        "summary": "Design a multi-target guide pool + plate map",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Pooled guides + plate map (or IDT/Twist order file when export_format is set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "sequence": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sequence"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "guides_per_target": {
+                    "type": "integer",
+                    "default": 2
+                  },
+                  "plate": {
+                    "type": "string",
+                    "default": "96"
+                  },
+                  "solver": {
+                    "type": "string",
+                    "default": "ranked"
+                  },
+                  "min_activity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 0
+                  },
+                  "export_format": {
+                    "type": "string",
+                    "enum": [
+                      "idt",
+                      "twist"
+                    ]
+                  }
+                },
+                "required": [
+                  "targets"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/offtarget": {
+      "post": {
+        "operationId": "v1_post_offtarget",
+        "summary": "PAM-aware off-target search (optional single-base bulge search)",
+        "tags": [
+          "design"
+        ],
+        "responses": {
+          "200": {
+            "description": "Off-target hits with pam_filter status, bulge_search status, timing (cache_hit / search_ms / total_ms) and Hsu/MIT + CFD scores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spacer": {
+                    "type": "string",
+                    "description": "Guide spacer (DNA; U is converted to T)"
+                  },
+                  "genome": {
+                    "type": "string",
+                    "default": "none"
+                  },
+                  "reference_sequence": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "description": "Enzyme id for the PAM filter (omitted -> filter not applied)"
+                  },
+                  "max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "default": 3
+                  },
+                  "include_bulges": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "bulge_max_mismatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "spacer"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/openapi.json": {
+      "get": {
+        "operationId": "v1_get_openapi.json",
+        "summary": "OpenAPI 3.1 specification for this API",
+        "tags": [
+          "meta"
+        ],
+        "responses": {
+          "200": {
+            "description": "This OpenAPI document (application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/pipeline": {
+      "post": {
+        "operationId": "v1_post_pipeline",
+        "summary": "Run the verified design pipeline + provenance ledger record",
+        "tags": [
+          "pipeline"
+        ],
+        "responses": {
+          "200": {
+            "description": "status, verifiers per stage, artifact (design result) and provenance record (record_version 2 metadata: worktree, spec options, result summary)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream fetch or unexpected error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "spec": {
+                    "type": "object",
+                    "description": "Design spec"
+                  },
+                  "record_provenance": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "enum": [
+                      "worked",
+                      "partial",
+                      "failed"
+                    ]
+                  }
+                },
+                "required": [
+                  "spec"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/prime-editor": {
+      "post": {
+        "operationId": "v1_post_prime-editor",
+        "summary": "Design prime-editor pegRNA candidates (PBS/RTT)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "pegRNA candidates incl. heuristic RT-template quality (labelled heuristic_not_published)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "delete_length": {
+                    "type": "integer"
+                  },
+                  "homology_after_edit": {
+                    "type": "integer",
+                    "default": 10
+                  },
+                  "top_n": {
+                    "type": "integer",
+                    "default": 10
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/region-card": {
+      "post": {
+        "operationId": "v1_post_region-card",
+        "summary": "Resolve a gene / Ensembl ID / region / BED / sequence to a structured region card",
+        "tags": [
+          "reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Region card (gene identity, MANE transcript, exon map, domains, ClinVar)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gene",
+                      "ensembl",
+                      "region",
+                      "bed",
+                      "sequence"
+                    ],
+                    "default": "gene"
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Gene symbol, Ensembl ID, chr:start-end, BED line or DNA"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/report": {
+      "post": {
+        "operationId": "v1_post_report",
+        "summary": "Build a MIQE-adapted experiment report (JSON or PDF)",
+        "tags": [
+          "report"
+        ],
+        "responses": {
+          "200": {
+            "description": "Report v2: guides with model applicability + pam_filter + bulge_search, report-level model_coverage, pam_filter, bulge_search, feedback snapshot, MIQE checklist, references",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bundle": {
+                    "type": "object",
+                    "description": "A /workflow bundle (or guides + enzyme fields)"
+                  },
+                  "guides": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "enzyme": {
+                    "type": "string"
+                  },
+                  "hdr_donor": {
+                    "type": "object"
+                  },
+                  "screening_primers": {
+                    "type": "object"
+                  },
+                  "cloning_oligos": {
+                    "type": "object"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "json",
+                      "pdf"
+                    ],
+                    "default": "json"
+                  },
+                  "target_name": {
+                    "type": "string"
+                  },
+                  "operator": {
+                    "type": "string"
+                  },
+                  "cell_system": {
+                    "type": "string"
+                  },
+                  "reagent_lots": {
+                    "type": "string"
+                  },
+                  "controls_note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/variants/live": {
+      "post": {
+        "operationId": "v1_post_variants_live",
+        "summary": "Opt-in live variant lookup (NCBI ClinVar + gnomAD v4, GRCh38)",
+        "tags": [
+          "variants"
+        ],
+        "responses": {
+          "200": {
+            "description": "status (ok|partial|unavailable), sources{} per-source results, merged variants[], n_variants, not_verified_clean=true, note, retrieved_at, disclaimer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "chrom": {
+                    "type": "string",
+                    "description": "Chromosome name, with or without 'chr' (e.g. '17')"
+                  },
+                  "start": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based region start"
+                  },
+                  "end": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based region end (\u2264 2 Mb window)"
+                  },
+                  "organism": {
+                    "type": "string",
+                    "default": "human",
+                    "description": "Only human is supported; other organisms return a typed unavailable block"
+                  },
+                  "assembly": {
+                    "type": "string",
+                    "default": "GRCh38"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "clinvar",
+                        "gnomad"
+                      ]
+                    },
+                    "description": "Subset of sources (default both)"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50
+                  },
+                  "use_cache": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "chrom",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/crispr/workflow": {
+      "post": {
+        "operationId": "v1_post_workflow",
+        "summary": "End-to-end knockout/knock-in bundle (guide \u2192 donor \u2192 primers \u2192 oligos)",
+        "tags": [
+          "edit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Guide + donor + verification primers + cloning oligos + order row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (code: VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "gene": {
+                    "type": "string"
+                  },
+                  "accession": {
+                    "type": "string"
+                  },
+                  "enzyme": {
+                    "type": "string",
+                    "default": "spcas9_wt"
+                  },
+                  "edit_position": {
+                    "type": "integer"
+                  },
+                  "alt_base": {
+                    "type": "string"
+                  },
+                  "insert_sequence": {
+                    "type": "string"
+                  },
+                  "arm_length": {
+                    "type": "integer",
+                    "default": 50
+                  },
+                  "frame": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "frame_verified": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "vector": {
+                    "type": "string",
+                    "default": "px330"
+                  },
+                  "top_n_guides": {
+                    "type": "integer",
+                    "default": 3
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

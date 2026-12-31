@@ -127,7 +127,14 @@ def env(monkeypatch, tmp_path):
 
     application = create_app()
     app = application.wsgi_app if hasattr(application, "wsgi_app") else application
-    return app.test_client(), captured
+    client = app.test_client()
+    # docking is a paid, signed-in service: authenticate so route-validation
+    # tests exercise the validation paths, not the auth wall
+    import uuid as _uuid
+    reg = client.post("/api/auth/register", json={
+        "email": f"scaling-{_uuid.uuid4().hex[:10]}@example.com", "password": "Vault-Key!Pr1mer26", "name": "Scaling User"})
+    assert reg.status_code == 201, reg.get_json()
+    return client, captured
 
 
 def _post(client, body):

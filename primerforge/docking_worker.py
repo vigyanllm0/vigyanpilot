@@ -176,10 +176,12 @@ def main():
             write_result(job_id, error="Server cannot load docking engine — not enough RAM.")
             return
         except ImportError as e:
-            write_result(job_id, error=f"Docking engine not available: {e}")
+            log(f"Docking engine import failed: {e}")
+            write_result(job_id, error="Docking engine is not available on the server. Please try again later.")
             return
         except Exception as e:
-            write_result(job_id, error=f"Failed to load docking engine: {str(e)[:300]}")
+            log(f"Docking engine load failed: {e}")
+            write_result(job_id, error="Docking engine could not be loaded. Please try again later.")
             return
 
         # Run the pipeline. progress_callback persists every stage event to
@@ -202,7 +204,7 @@ def main():
                 "and a shorter sequence (≤400 aa), or upload a smaller PDB."))
         except Exception as e:
             log(f"Pipeline error: {e}")
-            write_result(job_id, error=f"Docking error: {str(e)[:300]}")
+            write_result(job_id, error="Docking failed due to an internal error. Please try again.")
     finally:
         heartbeat_stop.set()
         log("Worker process exiting")

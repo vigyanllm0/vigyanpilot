@@ -28,13 +28,15 @@ _login_fails: dict[str, list[float]] = {}
 
 
 def _client_ip(request: Request) -> str:
-    # CloudFront puts the viewer IP into X-Forwarded-For and nginx then
-    # appends the edge IP ($proxy_add_x_forwarded_for), so the FIRST entry is
-    # the real client. Best effort only — the per-account key is the real
-    # defense (the first entry can be spoofed by the client).
+    # nginx restores the real viewer IP with real_ip (CloudFront ranges) and
+    # appends it as the LAST X-Forwarded-For hop ($proxy_add_x_forwarded_for),
+    # which a remote client cannot forge. Best effort only — the per-account
+    # key is the real defense.
     xff = request.headers.get("x-forwarded-for", "")
     if xff:
-        return xff.split(",")[0].strip()
+        last = xff.split(",")[-1].strip()
+        if last:
+            return last
     real = request.headers.get("x-real-ip", "")
     if real:
         return real.strip()
@@ -103,6 +105,19 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
         user=UserInfo(id=user.id, email=user.email, display_name=user.display_name, role=user.role),
     )
 
+def _token_info_fields(data) -> tuple[str, str, str]:
+    """Extract (email, role, display_name) from a main-app /auth/me payload."""
+    if not isinstance(data, dict):
+        return "", "user", ""
+    user = data.get("user")
+    if not isinstance(user, dict):
+        user = {}
+    email = str(data.get("email") or user.get("email") or "").strip()
+    role = str(data.get("role") or user.get("role") or "user").strip().lower()
+    display_name = data.get("display_name") or user.get("display_name") or (email.split("@")[0] if email else "")
+    return email, role, display_name
+
+
 def _exchange_token(pf_token: str, db: Session):
     try:
         with urllib.request.urlopen(  # noqa: S310
@@ -113,17 +128,18 @@ def _exchange_token(pf_token: str, db: Session):
             timeout=5,
         ) as r:
             data = json.loads(r.read())
-        email = data.get("email") or data.get("user", {}).get("email", "")
-        role = data.get("role") or data.get("user", {}).get("role", "user")
-        display_name = data.get("display_name") or data.get("user", {}).get("display_name", email.split("@")[0])
+        email, role, display_name = _token_info_fields(data)
         if not email:
             raise HTTPException(status_code=401, detail="Invalid web token")
+        # SECURITY: a normal main-app user token must NEVER mint a CMS staff
+        # session. Only main-app admins may exchange a web token for CMS access.
+        if role != "admin":
+            raise HTTPException(status_code=403, detail="Admin role required")
         existing = db.query(AdminUser).filter(AdminUser.email == email).first()
         if existing:
             user = existing
         else:
-            cms_role = "editor" if role == "user" else "admin"
-            user = AdminUser(email=email, password_hash="", display_name=display_name, role=cms_role)
+            user = AdminUser(email=email, password_hash="", display_name=display_name, role="admin")
             db.add(user)
             db.flush()
         user.last_login_at = datetime.now(timezone.utc)
@@ -136,5 +152,5 @@ def _exchange_token(pf_token: str, db: Session):
         )
     except HTTPException:
         raise
-    except (URLError, json.JSONDecodeError) as e:
-        raise HTTPException(status_code=502, detail=f"Could not verify web token: {e!s}")
+    except (URLError, json.JSONDecodeError, OSError, TypeError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not verify web token.")

@@ -550,7 +550,8 @@ def _process_job(job: dict):
         if lease:
             lease.release()
         _remove_quiet(input_path)
-        complete_job(job_id, None, f"Failed to start docking worker: {e}")
+        logger.error("Failed to start docking worker for %s: %s", job_id, e)
+        complete_job(job_id, None, "Failed to start docking worker. Please try again.")
         return
 
     cancelled = False
@@ -612,9 +613,8 @@ def _process_job(job: dict):
         if marker_present:
             complete_job(job_id, None, "Stopped by user.")
             return
-        tail = (err or "").strip().splitlines()[-1][:200] if (err or "").strip() else ""
         complete_job(job_id, None,
-                     f"Docking worker crashed (exit {proc.returncode}). {tail}".strip())
+                     f"Docking worker stopped unexpectedly (exit {proc.returncode}). Please try again.")
     else:
         logger.info("Worker completed job %s", job_id)
         logger.debug("Worker stderr: %s", (err or "")[-200:])

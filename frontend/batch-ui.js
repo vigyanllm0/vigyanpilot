@@ -51,7 +51,7 @@ BUI.checkSize = async function(count) {
         return false;
       }
       if (!d.can_analyze) {
-        window.showUpgradeGate && showUpgradeGate({ tier: 'pro', label: 'Pro', desc: 'You\'ve used all ' + d.daily_limit + ' daily analyses on the Free plan. Upgrade to Pro for 100 analyses/day.' });
+        window.showUpgradeGate && showUpgradeGate({ tier: 'pro', label: 'Pro', desc: 'You\'ve reached your daily analysis limit on the Free plan. Upgrade to Pro for higher daily limits.' });
         return false;
       }
       return d;

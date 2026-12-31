@@ -1,12 +1,12 @@
 """
 Pipeline Orchestrator v2
 =========================
-Runs the 22-step VigyanLLM biophysical primer/probe design pipeline sequentially.
+Runs the 24-step VigyanLLM biophysical primer/probe design pipeline sequentially.
 Each step updates job status in the database, records its result,
 and handles errors gracefully (soft failures incur penalty; hard failures abort).
 
 Supports:
-- Full mode: all 22 steps executed in Phase A–E order
+- Full mode: all 24 steps executed in Phase A–E order
 - Express mode: only steps {1, 6, 7, 10, 19, 22} executed; others skipped
 - Per-step timeout enforcement (default 120s)
 - Phase-based step grouping (A–E)
@@ -31,7 +31,7 @@ class PipelineConfig:
 
     mode: str = "full"  # "full" | "express"
     step_timeout_seconds: int = 300
-    total_steps: int = 22
+    total_steps: int = 24
     soft_failure_penalty: float = 10.0
 
 
@@ -77,7 +77,7 @@ def validate_step_output(step_number: int, step_name: str, output: dict[str, Any
 
 class PipelineOrchestrator:
     """
-    Sequential orchestrator for the 22-step VigyanLLM pipeline.
+    Sequential orchestrator for the 24-step VigyanLLM pipeline.
 
     Usage:
         config = PipelineConfig(mode="full")

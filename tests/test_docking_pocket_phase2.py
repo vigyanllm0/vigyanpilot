@@ -360,8 +360,15 @@ def test_pipeline_upload_preparation_strips_solvent(monkeypatch):
     # the receptor that reached PDBQT conversion is solvent-free
     assert receptor and "HOH" not in receptor[0]
     assert " LIG" not in receptor[0]
-    # protein atoms kept
-    assert receptor[0].count("ATOM  ") == 12 * 4
+    # protein atoms kept (when obabel is available, preparation also adds
+    # hydrogens via `obabel -p 7.4`; heavy atoms remain exactly 12 * 4)
+    atom_lines = [l for l in receptor[0].splitlines()
+                  if l.startswith(("ATOM  ", "HETATM"))]
+    heavy_lines = [l for l in atom_lines
+                   if len(l) >= 78 and l[76:78].strip().upper() != "H"]
+    assert len(heavy_lines) == 12 * 4
+    ca_lines = [l for l in atom_lines if l[12:16].strip() == "CA"]
+    assert len(ca_lines) == 12
 
 
 def test_prepare_upload_caps_protonation_list(monkeypatch):
@@ -434,7 +441,8 @@ def test_pipeline_preparation_failure_is_warn_allow(monkeypatch):
     assert result["status"] == "success", result.get("message")
     prep = result["stage1"]["preparation"]
     assert prep["performed"] is False
-    assert "exploded" in prep["error"]
+    assert prep["error"]
+    assert "exploded" not in prep["error"]  # raw exception detail must not leak to clients
     # original structure used as the receptor
     assert receptor and "HOH" in receptor[0]
 
@@ -480,7 +488,15 @@ def env(monkeypatch, tmp_path):
 
     application = create_app()
     app = application.wsgi_app if hasattr(application, "wsgi_app") else application
-    return app.test_client(), captured
+    client = app.test_client()
+    # docking is a paid, signed-in service: authenticate so the box-validation
+    # paths are what gets tested
+    import uuid as _uuid
+    reg = client.post("/api/auth/register", json={
+        "email": f"pocket-{_uuid.uuid4().hex[:10]}@example.com",
+        "password": "Vault-Key!Pr1mer26", "name": "Pocket User"})
+    assert reg.status_code == 201, reg.get_json()
+    return client, captured
 
 
 def _post(client, body):

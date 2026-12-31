@@ -178,7 +178,7 @@ def _stage1_quality(pdb_string: str, mode: str, esmfold_mean: Any) -> dict:
     except Exception as exc:
         logger.warning("Stage-1 quality analysis failed (run proceeds): %s",
                        exc, exc_info=True)
-        return {"error": str(exc), "verdict": "unknown"}
+        return {"error": "Structure quality analysis unavailable.", "verdict": "unknown"}
 
 
 # ── Phase 2: real docking — pocket-centered box + receptor preparation ───────
@@ -432,7 +432,7 @@ def _prepare_upload(pdb_content: str) -> tuple[str, dict]:
     except Exception as exc:
         logger.warning("Receptor preparation failed (original used): %s",
                        exc, exc_info=True)
-        return pdb_content, {"performed": False, "error": str(exc)}
+        return pdb_content, {"performed": False, "error": "Receptor preparation did not complete."}
 
 
 def _attach_depictions(result: dict, cap: int = 20) -> None:
@@ -806,7 +806,9 @@ async def _run_pipeline_inner(
             score = stage1_result.get('plddt_score', 0)
             await _progress("STAGE 1 / ESMFold", f"✅ Structure predicted — pLDDT: {score}%")
         except Exception as e:
-            return {**result, "status": "error", "message": f"Stage 1 (ESMFold) failed: {e!s}"}
+            logger.error("Stage 1 (ESMFold) failed: %s", e, exc_info=True)
+            return {**result, "status": "error",
+                    "message": "Structure prediction failed. Please try again or upload a PDB file."}
 
     # ── Stage-1 quality validation (Phase 4 — broken or perfect) ────────────
     # Every structure (predicted or uploaded) is analyzed. NEVER fatal:
@@ -1058,7 +1060,8 @@ async def _run_pipeline_inner(
                 # status API) — previously GNINA failures were logged at DEBUG
                 # only and vanished, making prod breakage undiagnosable.
                 logger.warning("GNINA failed for candidate: %s", e)
-                reason = _human_binary_error(e) if _binary_error(e) else str(e)[:300]
+                reason = (_human_binary_error(e) if _binary_error(e)
+                          else "GNINA refinement failed for this candidate.")
                 gnina_failures.append(reason)
                 if _binary_error(e) and not gnina_broken_reason:
                     gnina_broken_reason.append(reason)

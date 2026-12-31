@@ -53,7 +53,7 @@ async function _rui_handleClick(e) {
         method: 'POST', headers: {'Content-Type':'application/json'}, credentials: 'same-origin',
         body: JSON.stringify({tool: tool, inputs: data.inputs, outputs: {summary: 'Exported results'}})
       });
-      if (!r.ok) { alert('Export failed'); return; }
+      if (!r.ok) { var ed = await r.json().catch(function(){ return {}; }); alert(ed.error || 'Export failed'); return; }
       var blob = await r.blob();
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = tool+'_report.'+fmt; a.click(); URL.revokeObjectURL(a.href);

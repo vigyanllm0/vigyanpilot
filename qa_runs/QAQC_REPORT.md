@@ -151,7 +151,7 @@ Both primer design and docking use the same verify endpoint — the backend dist
 ## 7. Production Concerns
 
 ### Critical (needs action)
-1. **Rotate Razorpay live key** — `rzp_live_T2mFbU16C6jUQM` is on disk in `.env`. The key in `infra/.env.app` (`rzp_live_SxfCsddM8ZSKwi`) is different — may be a test key.
+1. **Rotate Razorpay live key** — `rzp_live_[REDACTED]` is on disk in `.env`. The key in `infra/.env.app` (`rzp_live_[REDACTED]`) is different — may be a test key.
 2. **EC2 RAM (908MB)** — 2 concurrent Vina processes cause OOM. Current `Semaphore(1)` + `exhaustiveness=2` keeps peak at ~500MB. Any additional memory pressure will crash the service.
 
 ### Medium

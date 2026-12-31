@@ -18,6 +18,7 @@ Output keys:
 """
 
 import logging
+import re
 import os
 from typing import Any
 
@@ -32,83 +33,203 @@ MIN_STRAIN_COVERAGE_FOR_REPORT = 5
 STRAIN_DB_PATH = os.environ.get("STRAIN_DB_PATH", "/opt/strain_db")
 
 
+def _ref_alignment_columns(ref_aligned: str, ref_len: int) -> list[int]:
+    cols: list[int] = []
+    for col, ch in enumerate(str(ref_aligned).upper()):
+        if ch != "-":
+            cols.append(col)
+    if len(cols) < ref_len:
+        # If MSA omitted trailing positions, pad with unavailable sentinel.
+        cols.extend([-1] * (ref_len - len(cols)))
+    return cols[:ref_len]
+
+
+def _primer_binding_indices(target: str, fwd_seq: str, rev_seq: str, pair: dict[str, Any]) -> tuple[int, int]:
+    target = target.upper()
+    fwd = target.find(fwd_seq.upper())
+    if fwd < 0:
+        fs = pair.get("forward_start")
+        if isinstance(fs, int) and 0 <= fs <= len(target) - len(fwd_seq):
+            fwd = fs
+    rev_rc = _reverse_complement(rev_seq)
+    rev = target.find(rev_rc.upper())
+    if rev < 0:
+        rs = pair.get("reverse_start")
+        if isinstance(rs, int) and 0 <= rs <= len(target) - len(rev_seq):
+            rev = rs
+    return fwd, rev
+
+
+def _evaluate_panel_member(ref_cols: list[int], member_aligned: str, fwd_idx: int, rev_idx: int,
+                           fwd_seq: str, rev_rc: str) -> dict[str, Any]:
+    """Evaluate one aligned related sequence against primer binding columns."""
+    member = member_aligned.upper()
+    fwd_obs = "".join(member[ref_cols[fwd_idx + k]] if 0 <= ref_cols[fwd_idx + k] < len(member) else "-"
+                      for k in range(len(fwd_seq)))
+    rev_obs = "".join(member[ref_cols[rev_idx + k]] if 0 <= ref_cols[rev_idx + k] < len(member) else "-"
+                      for k in range(len(rev_rc)))
+    fwd_mm = [i for i, (a, b) in enumerate(zip(fwd_seq.upper(), fwd_obs)) if a != b]
+    rev_mm = [i for i, (a, b) in enumerate(zip(rev_rc.upper(), rev_obs)) if a != b]
+    # Forward primer 3' end = last 5 positions of its binding site.
+    fwd_critical = any(p >= len(fwd_seq) - CRITICAL_3PRIME_REGION for p in fwd_mm)
+    # Reverse primer 3' end pairs with the first 5 bases of the template binding site (rev_rc).
+    rev_critical = any(p < CRITICAL_3PRIME_REGION for p in rev_mm)
+    fwd_dg = _estimate_perfect_binding_dg(fwd_seq) + sum(
+        MM_PENALTY_DG if p >= len(fwd_seq) - CRITICAL_3PRIME_REGION else MM_PENALTY_DG_5PRIME
+        for p in fwd_mm
+    )
+    rev_dg = _estimate_perfect_binding_dg(rev_rc) + sum(
+        MM_PENALTY_DG if p < CRITICAL_3PRIME_REGION else MM_PENALTY_DG_5PRIME
+        for p in rev_mm
+    )
+    fwd_viable = len(fwd_mm) <= MAX_MISMATCHES_TOLERATED and not fwd_critical and fwd_dg < -12.0
+    rev_viable = len(rev_mm) <= MAX_MISMATCHES_TOLERATED and not rev_critical and rev_dg < -12.0
+    return {
+        "forward_viable": fwd_viable,
+        "reverse_viable": rev_viable,
+        "forward_mismatches": len(fwd_mm),
+        "reverse_mismatches": len(rev_mm),
+        "forward_mismatch_positions": fwd_mm,
+        "reverse_mismatch_positions": rev_mm,
+        "forward_binding_dg": round(fwd_dg, 2),
+        "reverse_binding_dg": round(rev_dg, 2),
+        "forward_3prime_critical": fwd_critical,
+        "reverse_3prime_critical": rev_critical,
+        "overall_viable": bool(fwd_viable and rev_viable),
+    }
+
+
+def _msa_panel_evaluate(pairs: list[dict[str, Any]], input_data: dict[str, Any]) -> dict[str, Any] | None:
+    aligned = input_data.get("msa_alignment") or []
+    if not isinstance(aligned, list) or len(aligned) < 2:
+        return None
+    target = (input_data.get("consensus_sequence") or input_data.get("target_sequence") or input_data.get("sequence") or "").upper()
+    if not target:
+        return None
+    ref_aligned = str(aligned[0]).upper()
+    if len(reference := re.sub(r"[^A-Z]", "", ref_aligned)) < 20:
+        return None
+    ref_cols = _ref_alignment_columns(ref_aligned, len(target))
+    members = [str(x).upper() for x in aligned[1:] if str(x).strip()]
+    if not members:
+        return None
+    evaluated = 0
+    for pair in pairs:
+        fwd_seq = _get_primer_seq(pair, "forward")
+        rev_seq = _get_primer_seq(pair, "reverse")
+        if not fwd_seq or not rev_seq:
+            pair["strain_coverage"] = None
+            pair["strain_results"] = []
+            continue
+        fwd_idx, rev_idx = _primer_binding_indices(target, fwd_seq, rev_seq, pair)
+        if fwd_idx < 0 or rev_idx < 0 or rev_idx <= fwd_idx or rev_idx + len(rev_seq) > len(target):
+            pair["strain_coverage"] = None
+            pair["strain_results"] = []
+            pair["strain_note"] = "Primer binding positions could not be mapped to the MSA reference."
+            continue
+        rev_rc = _reverse_complement(rev_seq)
+        per_member = []
+        amplifiable = 0
+        for idx, member in enumerate(members, start=1):
+            res = _evaluate_panel_member(ref_cols, member, fwd_idx, rev_idx, fwd_seq, rev_rc)
+            per_member.append({"strain_id": f"related_{idx}", **res})
+            if res["overall_viable"]:
+                amplifiable += 1
+        total = len(members)
+        pct = round(amplifiable / total * 100, 1) if total else 0.0
+        pair["strain_coverage"] = {
+            "strains_tested": total,
+            "strains_amplifiable": amplifiable,
+            "coverage_percent": pct,
+            "not_amplifiable": total - amplifiable,
+            "source": "MSA related-sequence panel (NCBI RefSeq)",
+        }
+        pair["strain_results"] = per_member
+        evaluated += 1
+    if not evaluated:
+        return None
+    coverages = [p.get("strain_coverage", {}).get("coverage_percent", 0) for p in pairs if p.get("strain_coverage")]
+    best = max(coverages) if coverages else 0.0
+    avg = round(sum(coverages) / len(coverages), 1) if coverages else 0.0
+    return {
+        "strain_results": pairs,
+        "strain_coverage_score": best,
+        "strain_coverage_detail": {
+            "strains_tested": len(members),
+            "best_pair_coverage": best,
+            "average_coverage": avg,
+            "pairs_evaluated": evaluated,
+            "source": "MSA related-sequence panel (NCBI RefSeq)",
+        },
+        "strains_tested": len(members),
+        "strains_amplifiable": round(best * len(members) / 100) if members else 0,
+        "strain_panel_source": "msa_alignment",
+        "discontinuous_attachment_note": (
+            f"Related-sequence inclusivity: {best}% coverage across {len(members)} aligned sequences "
+            f"(avg {avg}% across {evaluated} pairs). 1-2 mismatch discontinuous attachment and "
+            f"3′ critical mismatches evaluated from the real MSA panel."
+        ),
+    }
+
+
 def execute(input_data: dict[str, Any]) -> dict[str, Any]:
     # Get primer pairs from upstream (after BLAST)
     filtered_pairs = input_data.get("filtered_pairs", [])
     if not filtered_pairs:
         filtered_pairs = input_data.get("aligned_pairs", [])
     if not filtered_pairs:
+        filtered_pairs = input_data.get("refined_pairs", [])
+    if not filtered_pairs:
         return _empty_result("No primer pairs available for strain coverage analysis.")
 
-    organism = input_data.get("organism", "human")
+    # Prefer the real MSA panel produced by Step 6 (same gene, same organism).
+    msa_result = _msa_panel_evaluate(filtered_pairs, input_data)
+    if msa_result is not None:
+        return msa_result
 
-    # Get the original target sequence + expected amplicon bounds from the pairs
+    organism = input_data.get("organism", "human")
     target_sequence = (
         input_data.get("consensus_sequence")
         or input_data.get("target_sequence")
         or input_data.get("sequence", "")
     ).upper()
 
-    # Fetch strain database for the organism
+    # Fallback: NCBI related-sequence fetch using gene symbol / resolved accession.
     strain_sequences = _get_strain_sequences(organism, input_data)
     if not strain_sequences or len(strain_sequences) < 3:
         return _empty_result(
-            f"Insufficient strain data ({len(strain_sequences) if strain_sequences else 0} strains) "
-            f"for {organism}. Strain coverage not assessed."
+            f"Insufficient related-sequence data ({len(strain_sequences) if strain_sequences else 0}) "
+            f"for {organism}. Provide an accession/gene symbol or run a complete MSA panel."
         )
 
-    # Evaluate each primer pair
     for pair in filtered_pairs:
         fwd_seq = _get_primer_seq(pair, "forward")
         rev_seq = _get_primer_seq(pair, "reverse")
-
         if not fwd_seq or not rev_seq:
             pair["strain_coverage"] = None
             pair["strain_results"] = []
             continue
-
-        # Determine expected amplicon boundaries on the target
-        expected_start = pair.get("product_start") or pair.get("forward", {}).get("start_pos", 0)
-        expected_end = pair.get("product_end") or pair.get("reverse", {}).get("start_pos", 0) or pair.get("reverse", {}).get("stop_pos", 0)
-        if expected_end and expected_start:
-            expected_amplicon_len = abs(expected_end - expected_start) + 1
-        else:
-            expected_amplicon_len = 0
-
         per_strain_results = []
         amplifiable_count = 0
-
         for strain_id, strain_seq in strain_sequences.items():
             strain_seq = strain_seq.upper()
-
-            # Align this strain's sequence to the target to find the homologous region
             aligned_region = _align_to_target(strain_seq, target_sequence)
             if not aligned_region:
                 continue
-
             strain_region_seq = aligned_region["sequence"]
             region_start = aligned_region["start"]
-
-            # Fwd: search forward primer (as-is) on the strain region
             fwd_result = _evaluate_binding(fwd_seq, strain_region_seq, direction="forward")
-
-            # Rev: the reverse primer as stored is 5'→3' on the opposite strand.
-            # Its binding site on the template is the reverse complement.
             rev_rc = _reverse_complement(rev_seq)
             rev_result = _evaluate_binding(rev_rc, strain_region_seq, direction="reverse")
-
-            # Check that both primers bind within a reasonable amplicon window
             if fwd_result["viable"] and rev_result["viable"] and fwd_result["ref_position"] is not None and rev_result["ref_position"] is not None:
                 fwd_offset = region_start + fwd_result["ref_position"]
                 rev_offset = region_start + rev_result["ref_position"]
                 if abs(rev_offset - fwd_offset) > 5000:
                     fwd_result["viable"] = False
                     rev_result["viable"] = False
-
             viable = fwd_result["viable"] and rev_result["viable"]
             if viable:
                 amplifiable_count += 1
-
             per_strain_results.append({
                 "strain_id": strain_id,
                 "forward_viable": fwd_result["viable"],
@@ -123,29 +244,21 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
                 "reverse_3prime_critical": rev_result["critical_3prime_mismatch"],
                 "overall_viable": viable,
             })
-
         total_strains = len(strain_sequences)
         coverage_pct = round((amplifiable_count / total_strains) * 100, 1) if total_strains > 0 else 0.0
-
         pair["strain_coverage"] = {
             "strains_tested": total_strains,
             "strains_amplifiable": amplifiable_count,
             "coverage_percent": coverage_pct,
             "not_amplifiable": total_strains - amplifiable_count,
+            "source": "NCBI related sequences",
         }
         pair["strain_results"] = per_strain_results
 
-    # Compute aggregate coverage across all pairs
     tested = len(strain_sequences)
-    pair_coverages = [
-        p.get("strain_coverage", {}).get("coverage_percent", 0)
-        for p in filtered_pairs
-        if p.get("strain_coverage")
-    ]
-
+    pair_coverages = [p.get("strain_coverage", {}).get("coverage_percent", 0) for p in filtered_pairs if p.get("strain_coverage")]
     best_coverage = max(pair_coverages) if pair_coverages else 0.0
     avg_coverage = round(sum(pair_coverages) / len(pair_coverages), 1) if pair_coverages else 0.0
-
     return {
         "strain_results": filtered_pairs,
         "strain_coverage_score": best_coverage,
@@ -154,11 +267,13 @@ def execute(input_data: dict[str, Any]) -> dict[str, Any]:
             "best_pair_coverage": best_coverage,
             "average_coverage": avg_coverage,
             "pairs_evaluated": len(filtered_pairs),
+            "source": "NCBI related sequences",
         },
         "strains_tested": tested,
         "strains_amplifiable": round(best_coverage * tested / 100) if tested > 0 else 0,
+        "strain_panel_source": "ncbi_related_sequences",
         "discontinuous_attachment_note": (
-            f"Strain inclusivity: {best_coverage}% coverage across {tested} strains "
+            f"Related-sequence inclusivity: {best_coverage}% coverage across {tested} sequences "
             f"(avg {avg_coverage}% across {len(filtered_pairs)} pairs). "
             f"1-2 mismatch discontinuous attachment included in viability model."
         ),
@@ -374,16 +489,22 @@ def _get_strain_sequences(organism: str, input_data: dict[str, Any]) -> dict[str
         }
         org_query = org_map.get(organism.lower(), f"{organism}[Organism]")
 
-        if gene_symbol:
-            query = f"{gene_symbol}[Gene Name] AND {org_query} AND srcdb_refseq[Properties]"
-        elif accession:
-            query = f"{accession}[All Fields] AND {org_query}"
+        if accession and re.match(r"^(NM_|XM_|NR_|XR_)", str(accession), re.I):
+            from .step06_msa_conservation import _find_related_by_accession
+            org_name = org_query.replace("[Organism]", "")
+            ids = _find_related_by_accession(str(accession), org_name, Entrez.email)
+            record = {"IdList": ids}
+            handle = None
+        elif gene_symbol:
+            if re.match(r"^(NM_|XM_|NR_|XR_|ENS)", gene_symbol, re.I):
+                query = f"{gene_symbol}[Accession] AND {org_query}"
+            else:
+                query = f"{gene_symbol}[Gene Name] AND {org_query} AND srcdb_refseq[Properties]"
+            handle = Entrez.esearch(db="nucleotide", term=query, retmax=50)
+            record = Entrez.read(handle)
+            handle.close()
         else:
             return {}
-
-        handle = Entrez.esearch(db="nucleotide", term=query, retmax=50)
-        record = Entrez.read(handle)
-        handle.close()
         ids = record.get("IdList", [])
 
         if not ids:
@@ -448,10 +569,12 @@ def _load_local_strain_db(organism: str) -> dict[str, str]:
 
 
 def _extract_gene_symbol(input_data: dict[str, Any]) -> str:
-    """Try to extract a gene symbol from various input fields."""
-    for field in ["gene_symbol", "gene", "accession", "target_name"]:
-        val = input_data.get(field, "")
-        if val and len(val) < 20 and val.isalnum():
+    """Try to extract a gene symbol / accession from input fields."""
+    for field in ["gene_symbol", "gene", "resolved_accession", "accession", "target_name"]:
+        val = str(input_data.get(field, "") or "").strip()
+        if not val or "/" in val or " " in val:
+            continue
+        if len(val) < 40 and re.match(r"^[A-Za-z0-9_.-]+$", val):
             return val.upper()
     return ""
 

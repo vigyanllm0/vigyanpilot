@@ -180,6 +180,27 @@ def list_webhooks():
         conn.close()
 
 
+def _webhook_host_is_internal(hostname: str) -> bool:
+    """True when hostname resolves to any private/loopback/link-local address."""
+    import ipaddress
+    import socket
+    if not hostname:
+        return True
+    try:
+        infos = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+    except Exception:
+        return True  # fail closed when hostname cannot be resolved
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except (ValueError, IndexError, TypeError):
+            return True
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return True
+    return False
+
+
 @api_bp.route('/api/developer/webhooks', methods=['POST'])
 @require_api_key
 def create_webhook():
@@ -211,6 +232,8 @@ def create_webhook():
         # hostname is a domain, not an IP — check for common internal patterns
         if parsed.hostname.endswith('.local') or parsed.hostname.endswith('.internal'):
             return jsonify({'error': 'Internal domains are not allowed'}), 400
+        if _webhook_host_is_internal(parsed.hostname):
+            return jsonify({'error': 'Internal/private hostnames are not allowed'}), 400
     conn = get_db_connection()
     try:
         cur = conn.cursor()
@@ -267,7 +290,8 @@ def test_webhook(hook_id):
                     if ip.is_private or ip.is_loopback or ip.is_link_local:
                         return jsonify({'error': 'Internal IPs not allowed', 'success': False}), 400
                 except ValueError:
-                    pass
+                    if _webhook_host_is_internal(parsed.hostname):
+                        return jsonify({'error': 'Internal/private hostnames are not allowed', 'success': False}), 400
         except Exception:
             return jsonify({'error': 'Invalid webhook URL', 'success': False}), 400
         import hashlib
@@ -284,7 +308,7 @@ def test_webhook(hook_id):
             resp = requests.post(row[0], data=payload, headers={
                 'Content-Type': 'application/json',
                 'X-VigyanLLM-Signature': sig
-            }, timeout=10)
+            }, timeout=10, allow_redirects=False)
             return jsonify({'status_code': resp.status_code, 'success': resp.ok, 'response': resp.text[:500]})
         except Exception:
             return jsonify({'error': 'Webhook delivery failed', 'success': False}), 502

@@ -85,30 +85,11 @@ function handler(event) {
   }
 
   // ──────────────────────────────────────────────────────────────────────
-  // 4. PER-PAGE CSP — override the global CSP for pages that need it.
-  //    In production, move CSP to Lambda@Edge origin-request for full
-  //    flexibility. This is the viewer-response fallback.
+  // 4. CSP — one canonical policy matching the <meta> CSP in every page
+  //    (header also allows 'unsafe-eval' for the homepage amCharts map and
+  //    sets frame-ancestors, which a meta tag cannot do).
   // ──────────────────────────────────────────────────────────────────────
-  var csp = null;
-
-  if (uri === '/primer.html' || uri === '/primer' ||
-      uri === '/docking.html' || uri === '/docking') {
-    csp = "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com https://cdn.jsdelivr.net https://3Dmol.org 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://www.google.com; frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube.com/embed; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; worker-src 'self'";
-  }
-  else if (uri === '/index.html' || uri === '/' ||
-           uri === '/demo.html' || uri === '/demo') {
-    csp = "default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://www.google-analytics.com https://www.google.com; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube.com/embed; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; worker-src 'self'";
-  }
-  else if (uri.indexOf('/blog') === 0) {
-    csp = "default-src 'self'; script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://www.google-analytics.com https://www.google.com; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; worker-src 'self'";
-  }
-  else if (uri === '/admin-security.html' || uri === '/admin') {
-    csp = "default-src 'self'; script-src 'self' https://www.googletagmanager.com 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: https://www.googletagmanager.com https://www.google-analytics.com; connect-src 'self' https://www.google-analytics.com https://www.google.com; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; worker-src 'self'";
-  }
-  else {
-    // Global fallback CSP
-    csp = "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.googletagmanager.com https://checkout.razorpay.com https://cdn.razorpay.com https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://3Dmol.org https://www.clarity.ms; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://www.vigyanllm.in https://accounts.google.com https://www.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://www.google.com https://cdn.jsdelivr.net; frame-src https://api.razorpay.com https://checkout.razorpay.com https://accounts.google.com https://www.youtube.com https://www.youtube.com/embed; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io; object-src 'none'; upgrade-insecure-requests";
-  }
+  var csp = 'default-src \'self\'; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' https://checkout.razorpay.com https://cdn.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net https://cdn.sheetjs.com; style-src \'self\' \'unsafe-inline\' https://cdn.jsdelivr.net; font-src \'self\' data: https://cdn.jsdelivr.net; img-src \'self\' data: blob: https:; connect-src \'self\' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://www.clarity.ms https://scripts.clarity.ms https://files.rcsb.org https://models.rcsb.org https://pubchem.ncbi.nlm.nih.gov https://genome.ucsc.edu http://localhost:8001 http://127.0.0.1:8001; frame-src \'self\' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.googletagmanager.com https://www.youtube.com https://www.youtube-nocookie.com; media-src \'self\' https: data: blob:; worker-src \'self\' blob:; object-src \'none\'; base-uri \'self\'; form-action \'self\' https://formspree.io; manifest-src \'self\'; frame-ancestors \'none\'';
 
   headers['content-security-policy'] = { value: csp };
 

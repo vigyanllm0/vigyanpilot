@@ -115,15 +115,15 @@
   function inject() {
     var css = document.createElement('style');
     css.textContent = [
-      '.vl-cookie-banner{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#0F172A;color:#E2E8F0;border-top:1px solid rgba(148,163,184,.2);padding:12px 24px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.5;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;transition:transform .25s ease,opacity .25s ease}',
+      '.vl-cookie-banner{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#0F172A;color:#E2E8F0;border-top:1px solid rgba(148,163,184,.2);padding:8px 20px;font-family:var(--font-b,"Montserrat",sans-serif);font-size:12.5px;line-height:1.45;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;transition:transform .25s ease,opacity .25s ease}',
       '.vl-cookie-banner.vl-hidden{transform:translateY(100%);opacity:0;pointer-events:none}',
       '.vl-cookie-text{margin:0;color:#CBD5E1}',
       '.vl-cookie-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       /* Equal prominence: every action button shares one identical style —
          same size, weight, typeface, alignment, spacing, no emphasis on any one (PRIV-01). */
-      '.vl-cookie-btn{background:#1E293B;color:#E2E8F0;border:1px solid rgba(148,163,184,.45);border-radius:6px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;min-height:36px;min-width:44px;box-shadow:none}',
+      '.vl-cookie-btn{background:#1E293B;color:#E2E8F0;border:1px solid rgba(148,163,184,.45);border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;min-height:32px;min-width:44px;box-shadow:none}',
       '.vl-cookie-btn:hover,.vl-cookie-btn:focus-visible{border-color:rgba(226,232,240,.75);color:#fff;outline:none}',
-      '.vl-cookie-link{color:#7DD3FC;text-decoration:none;font-size:13px;white-space:nowrap;padding:8px 4px;min-height:36px;display:inline-flex;align-items:center}',
+      '.vl-cookie-link{color:#7DD3FC;text-decoration:none;font-size:12.5px;white-space:nowrap;padding:5px 4px;min-height:32px;display:inline-flex;align-items:center}',
       '.vl-cookie-link:hover{text-decoration:underline}',
       '.vl-cookie-panel{flex-basis:100%;display:none;order:-1;background:#111C33;border:1px solid rgba(148,163,184,.25);border-radius:8px;padding:10px 14px;max-height:40vh;overflow:auto}',
       '.vl-cookie-panel.vl-open{display:block}',
@@ -132,7 +132,7 @@
       '.vl-cookie-cat input{margin-top:3px;accent-color:#2563EB;width:16px;height:16px;flex:none}',
       '.vl-cookie-cat label{color:#E2E8F0;font-weight:600;font-size:13px;display:block;cursor:pointer}',
       '.vl-cookie-cat .vl-cat-desc{color:#94A3B8;font-weight:400;font-size:12px;margin-top:2px;display:block}',
-      '@media(max-width:600px){.vl-cookie-banner{flex-direction:column;gap:8px;padding:12px 16px 16px;text-align:center}.vl-cookie-actions{justify-content:center;width:100%}.vl-cookie-btn{flex:1 1 auto}.vl-cookie-text{white-space:normal}}'
+      '@media(max-width:600px){.vl-cookie-banner{flex-direction:column;gap:6px;padding:8px 12px 10px;text-align:center}.vl-cookie-actions{justify-content:center;width:100%;gap:6px}.vl-cookie-btn{flex:1 1 auto;min-height:30px;padding:4px 8px}.vl-cookie-link{min-height:26px;padding:2px 4px}.vl-cookie-text{white-space:normal;font-size:12px;margin:0}}'
     ].join('\n');
     document.head.appendChild(css);
 
@@ -142,8 +142,8 @@
     banner.setAttribute('aria-label', 'Cookie consent');
 
     var html =
-      '<p class="vl-cookie-text">We use cookies: Essential (always on), Functional, Analytics, and Marketing. ' +
-      'Choose which optional cookies to allow.</p>' +
+      '<p class="vl-cookie-text">We use essential cookies, plus optional analytics and marketing. ' +
+      'Choose what to allow.</p>' +
       '<div class="vl-cookie-panel" id="vl-cookie-panel" role="group" aria-label="Cookie categories">';
 
     html +=

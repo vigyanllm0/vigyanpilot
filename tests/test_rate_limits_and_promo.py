@@ -219,21 +219,24 @@ def test_queue_depth_guard_blocks_sixth_live_run(app, client, monkeypatch):
     assert r2.status_code == 202, (r2.status_code, r2.get_json())
 
 
-def test_queue_depth_guard_counts_guests_per_client_ip(app, client):
+def test_queue_depth_guard_blocks_sixth_live_run(app, client):
     import primerforge.docking_queue as dq
 
     _reset_limiter(app)
+    email = f"rl-depth-{uuid.uuid4().hex[:8]}@x.test"
+    _register(client, email)
     for _ in range(5):
-        dq.create_job("MKT", ["CCO"], user_email="", client_ip="192.0.2.55")
+        dq.create_job("MKT", ["CCO"], user_email=email)
 
     body = json.dumps({"sequence": "MKTDEFAVLK", "ligand_smiles_list": ["CCO"]})
-    hdr = {"Content-Type": "application/json", "X-Forwarded-For": "192.0.2.55"}
+    hdr = {"Content-Type": "application/json"}
     r = client.post("/api/primer/docking/consensus", data=body, headers=hdr)
     assert r.status_code == 429 and r.get_json().get("scope") == "run_queue_depth"
 
-    # another guest IP is unaffected (its submit queues and stays pending)
-    hdr2 = {"Content-Type": "application/json", "X-Forwarded-For": "192.0.2.56"}
-    r2 = client.post("/api/primer/docking/consensus", data=body, headers=hdr2)
+    # another user is unaffected (their submit queues and stays pending)
+    other = app.test_client()
+    _register(other, f"rl-depth-{uuid.uuid4().hex[:8]}@x.test")
+    r2 = other.post("/api/primer/docking/consensus", data=body, headers=hdr)
     assert r2.status_code == 202, r2.status_code
 
 
@@ -383,3 +386,18 @@ def test_promo_update_academic_price_immutable(client):
     r = client.post("/api/admin/promo/update", json={"code": code, "trial_days": 60},
                     headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200
+
+
+def test_sqlite_payment_blueprint_aliases_are_rate_limited(app, client):
+    """The SQLite blueprint is named `payment.` (not `payments.`): verify-subscription
+    must still receive its 10/min limit via the alias map."""
+    _reset_limiter(app)
+    try:
+        codes = [
+            client.post("/api/payments/verify-subscription", json={}).status_code
+            for _ in range(11)
+        ]
+    finally:
+        _reset_limiter(app)
+    assert codes[:10] == [401] * 10
+    assert codes[10] == 429

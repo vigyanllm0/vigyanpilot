@@ -199,7 +199,6 @@ def get_production_origins():
             "http://127.0.0.1:5500",
             "https://www.vigyanllm.in",
             "https://vigyanllm.in",
-            "null",  # file:// protocol
         ]
     return origins
 
@@ -238,16 +237,17 @@ def init_security(app):
 
     # ── 2. Security Headers via Talisman ──────────────────────────────────
     csp = {
-        "default-src": "'self'",
+        "default-src": ["'self'"],
         "script-src": [
             "'self'",
             "'unsafe-inline'",
+            # amCharts (homepage world map) evaluates a Function() helper.
+            "'unsafe-eval'",
             "https://checkout.razorpay.com",
             # checkout.js (build b6+) pulls the risk-detection bundle from
             # cdn.razorpay.com; without it the script is CSP-blocked.
             "https://cdn.razorpay.com",
             "https://api.razorpay.com",
-            "https://accounts.google.com",
             "https://www.googletagmanager.com",
             # Microsoft Clarity is injected by the GTM container (tag ID xz5q0bpq5e);
             # the tag loads www.clarity.ms, which then pulls scripts.clarity.ms.
@@ -255,51 +255,57 @@ def init_security(app):
             "https://www.clarity.ms",
             "https://scripts.clarity.ms",
             "https://cdn.jsdelivr.net",
-            "https://unpkg.com",
-            "https://cdn.tiptap.dev",
-            "https://fonts.googleapis.com",
-            "https://code.jquery.com",
             "https://cdn.sheetjs.com",  # xlsx reader on /biostatistics-calculator (file upload)
-            "https://3Dmol.org",
-            # lottie-web (homepage DNA hero animation) loads from cdnjs
-            "https://cdnjs.cloudflare.com",
         ],
         "style-src": [
             "'self'",
             "'unsafe-inline'",
-            "https://fonts.googleapis.com",
-            # katex.min.css is loaded by 4 glossary pages (gc-content,
-            # melting-temperature, primer-design, primer); script-src already
-            # allows this host, so only the stylesheet was being blocked.
+            # katex.min.css is loaded by 4 glossary pages; its @font-face files
+            # resolve relative to cdn.jsdelivr.net (font-src below).
             "https://cdn.jsdelivr.net",
         ],
         "font-src": [
             "'self'",
-            "https://fonts.gstatic.com",
             "data:",
-            # katex @font-face files (fonts/KaTeX_*.woff2) resolve relative to
-            # the stylesheet on cdn.jsdelivr.net; without this the KaTeX math
-            # fonts fall back and render with wrong metrics on glossary pages.
             "https://cdn.jsdelivr.net",
         ],
-        "img-src": ["'self'", "data:", "https:", "blob:"],
+        "img-src": ["'self'", "data:", "blob:", "https:"],
         "connect-src": [
             "'self'",
             "https://api.razorpay.com",
             "https://lumberjack.razorpay.com",
-            "https://accounts.google.com",
-            "https://www.googleapis.com",
+            "https://checkout.razorpay.com",
+            "https://cdn.razorpay.com",
+            "https://www.googletagmanager.com",
             "https://www.google-analytics.com",
-            "https://www.google.com",
+            "https://*.google-analytics.com",
+            "https://*.analytics.google.com",
             "https://*.clarity.ms",
-            "https://cdn.jsdelivr.net",
+            "https://www.clarity.ms",
+            "https://scripts.clarity.ms",
             "https://files.rcsb.org",
+            "https://models.rcsb.org",
+            "https://pubchem.ncbi.nlm.nih.gov",
+            "https://genome.ucsc.edu",
             "http://localhost:8001",
             "http://127.0.0.1:8001",
         ],
-        "frame-src": ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "https://accounts.google.com"],
+        "frame-src": [
+            "'self'",
+            "blob:",
+            "https://checkout.razorpay.com",
+            "https://api.razorpay.com",
+            "https://www.googletagmanager.com",
+            "https://www.youtube.com",
+            "https://www.youtube-nocookie.com",
+        ],
         "media-src": ["'self'", "https:", "data:", "blob:"],
         "worker-src": ["'self'", "blob:"],
+        "object-src": ["'none'"],
+        "base-uri": ["'self'"],
+        "form-action": ["'self'", "https://formspree.io"],
+        "manifest-src": ["'self'"],
+        "frame-ancestors": ["'none'"],
     }
 
     if Talisman is None:
@@ -313,6 +319,7 @@ def init_security(app):
             force_https=FORCE_HTTPS,
             force_https_permanent=False,
             strict_transport_security=True,
+            strict_transport_security_preload=True,
             strict_transport_security_max_age=31536000,
             strict_transport_security_include_subdomains=True,
             content_security_policy=csp,
@@ -332,7 +339,7 @@ def init_security(app):
         if "Server" in response.headers:
             del response.headers["Server"]
         if "Strict-Transport-Security" not in response.headers:
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
         return response
 
     # ── 3. Rate Limiting (Redis-backed in production) ─────────────────────
@@ -412,6 +419,7 @@ def apply_rate_limits(app):
             "auth.verify_academic": "5 per minute",
             # ── Payments & promo ──
             "payments.verify_payment": "10 per minute",
+            "payments.verify_subscription": "10 per minute",
             "payments.create_order": "10 per minute",
             "payments.validate_promo": "20 per minute",
             "payments.apply_promo": "20 per minute",
@@ -424,6 +432,8 @@ def apply_rate_limits(app):
             "payments.admin_update_promo": "10 per minute",
             "payments.admin_revoke_promo": "10 per minute",
             "payments.admin_record_expense": "10 per minute",
+            "payments.razorpay_webhook": "120 per minute",
+            "payments.usage_record": "60 per minute",
             # ── 24-step primer pipeline (minutes of CPU per submit) ──
             "pipeline.submit_pipeline": "5 per minute",
             # ── Developer API (API-key authenticated) ──
@@ -432,14 +442,59 @@ def apply_rate_limits(app):
             "api_management.api_v1_msa_align": "10 per minute",
             "api_management.create_key": "5 per minute",
             "api_management.test_webhook": "5 per minute",
+            "api_management.revoke_key": "5 per minute",
+            "api_management.rotate_key": "5 per minute",
+            "api_management.create_webhook": "5 per minute",
+            "api_management.delete_webhook": "10 per minute",
             # ── Reports / academic / referral / social proof ──
             "reports.save_report": "10 per minute",
             "reports.submit_feedback": "5 per minute",
             "reports.submit_review": "5 per minute",
             "reports.upload_academic_document": "5 per minute",
             "reports.apply_referral": "10 per minute",
+            "reports.delete_report": "20 per minute",
+            "reports.request_download_token": "10 per minute",
+            "reports.claim_academic": "5 per minute",
+            "reports.complete_referral": "10 per minute",
+            "reports.admin_academic_review": "10 per minute",
+            "reports.toggle_review_approval": "10 per minute",
+            "reports.toggle_review_featured": "10 per minute",
+            # ── SQLite/dev blueprint aliases (same handler names) ──
+            "payment.create_order": "10 per minute",
+            "payment.verify_payment": "10 per minute",
+            "payment.verify_subscription": "10 per minute",
+            "payment.validate_promo": "20 per minute",
+            "payment.apply_promo": "20 per minute",
+            "payment.cancel_subscription": "5 per minute",
+            "payment.save_result": "20 per minute",
+            "payment.delete_result": "20 per minute",
+            "payment.export_pdf": "10 per minute",
+            "payment.export_pptx": "10 per minute",
+            "payment.admin_create_promo": "10 per minute",
+            "payment.admin_update_promo": "10 per minute",
+            "payment.admin_revoke_promo": "10 per minute",
+            "payment.admin_record_expense": "10 per minute",
+            "payment.razorpay_webhook": "120 per minute",
+            "payment.usage_record": "60 per minute",
+            "reports_sqlite.save_report": "10 per minute",
+            "reports_sqlite.submit_feedback": "5 per minute",
+            "reports_sqlite.submit_review": "5 per minute",
+            "reports_sqlite.apply_referral": "10 per minute",
+            "reports_sqlite.delete_report": "20 per minute",
+            "reports_sqlite.claim_academic": "5 per minute",
+            "reports_sqlite.complete_referral": "10 per minute",
+            "reports_sqlite.toggle_review_approval": "10 per minute",
+            "reports_sqlite.toggle_review_featured": "10 per minute",
             # ── Visitor tracking (one call per page view) ──
             "visitor_bp.track_visit": "60 per minute",
+            # ── Trial status/consume ──
+            "trials.trial_status": "60 per minute",
+            "trials.trial_consume": "20 per minute",
+            # ── GOI workflow workspace ──
+            "workflow.get_goi": "90 per minute",
+            "workflow.put_goi": "30 per minute",
+            "workflow.add_step": "60 per minute",
+            "workflow.delete_goi": "10 per minute",
         }
         for endpoint, limit_str in endpoint_map.items():
             fn = app.view_functions.get(endpoint)
@@ -474,7 +529,8 @@ def _register_security_header_fallback(app, csp):
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("X-XSS-Protection", "1; mode=block")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        response.headers.setdefault("Permissions-Policy", "browsing-topics=()")
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload")
         if "Server" in response.headers:
             del response.headers["Server"]
         return response
@@ -537,7 +593,14 @@ def init_admin_rbac(app):
     decorator, providing defense-in-depth. If the decorator is accidentally
     omitted on a new admin route, this middleware still blocks it.
     """
-    from primerforge.pg_auth import verify_token
+    # Verify with the same auth backend the app is running on: Postgres in
+    # production, SQLite for local/dev. Using pg_auth unconditionally made
+    # every /api/admin/* route 403 on SQLite even for admins.
+    import os as _os
+    if _os.environ.get("DATABASE_URL"):
+        from primerforge.pg_auth import verify_token
+    else:
+        from primerforge.auth import verify_token
 
     @app.before_request
     def _admin_rbac_check():

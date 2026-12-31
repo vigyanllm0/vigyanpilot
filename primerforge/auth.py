@@ -231,6 +231,7 @@ def init_db():
             name TEXT DEFAULT '',
             role_label TEXT DEFAULT '',
             institution TEXT DEFAULT '',
+            rating REAL DEFAULT 0,
             is_approved INTEGER DEFAULT 0,
             is_featured INTEGER DEFAULT 0,
             reviewed_at REAL DEFAULT 0,
@@ -301,6 +302,35 @@ def init_db():
             created_at REAL DEFAULT (strftime('%s','now'))
         );
 
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_email TEXT UNIQUE NOT NULL,
+            plan_id TEXT DEFAULT '',
+            plan_type TEXT DEFAULT 'subscription',
+            is_active INTEGER DEFAULT 0,
+            monthly_quota INTEGER DEFAULT 0,
+            dock_monthly_quota INTEGER DEFAULT 0,
+            quota_used INTEGER DEFAULT 0,
+            dock_quota_used INTEGER DEFAULT 0,
+            started_at REAL DEFAULT 0,
+            expires_at REAL DEFAULT 0,
+            last_renewed_at REAL DEFAULT 0,
+            quota_reset_at REAL DEFAULT 0,
+            max_seats INTEGER DEFAULT 1,
+            auto_renew INTEGER DEFAULT 0,
+            razorpay_subscription_id TEXT DEFAULT '',
+            razorpay_plan_id TEXT DEFAULT '',
+            tier TEXT DEFAULT 'free',
+            billing_cycle TEXT DEFAULT 'monthly',
+            next_charge_at REAL DEFAULT 0,
+            autopay_status TEXT DEFAULT 'inactive',
+            price_minor INTEGER DEFAULT 0,
+            currency TEXT DEFAULT 'USD',
+            promo_code TEXT DEFAULT '',
+            last_payment_id TEXT DEFAULT '',
+            created_at REAL DEFAULT (strftime('%s','now'))
+        );
+
         CREATE TABLE IF NOT EXISTS expense_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             category TEXT NOT NULL DEFAULT 'promo_trial',
@@ -312,6 +342,27 @@ def init_db():
             metadata TEXT DEFAULT '{}',
             created_by TEXT DEFAULT 'system',
             created_at REAL DEFAULT (strftime('%s','now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS tool_trials (
+            identity TEXT NOT NULL,
+            tool TEXT NOT NULL,
+            used INTEGER DEFAULT 0,
+            last_used_at REAL,
+            created_at REAL DEFAULT (strftime('%s','now')),
+            PRIMARY KEY (identity, tool)
+        );
+
+        CREATE TABLE IF NOT EXISTS workflow_states (
+            user_email TEXT PRIMARY KEY,
+            name TEXT DEFAULT '',
+            symbol TEXT DEFAULT '',
+            accession TEXT DEFAULT '',
+            organism TEXT DEFAULT '',
+            sequence TEXT DEFAULT '',
+            source_tool TEXT DEFAULT '',
+            provenance TEXT DEFAULT '[]',
+            updated_at REAL DEFAULT 0
         );
     """)
 
@@ -380,13 +431,19 @@ def init_db():
         db.execute("ALTER TABLE users ADD COLUMN has_reviewed INTEGER DEFAULT 0")
     except sqlite3.OperationalError:
         pass
+    try:
+        # Legacy dev DBs created feedback_submissions before reviews shipped a
+        # rating column — /api/reviews/public selects it and 500'd without it.
+        db.execute("ALTER TABLE feedback_submissions ADD COLUMN rating REAL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
     # Backfill auth_provider for existing Google users (detected via audit log).
     # Safe to run on every init: only touches rows still marked 'email'.
     try:
         db.execute(
             """
             UPDATE users SET auth_provider = 'google'
-            WHERE auth_provider = 'email' OR auth_provider IS NULL
+            WHERE (auth_provider = 'email' OR auth_provider IS NULL)
               AND email IN (
                   SELECT DISTINCT user_email FROM usage_log WHERE action = 'google_login'
               )
@@ -538,9 +595,43 @@ def _sign(payload: str) -> str:
     return hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def create_token(email: str, role: str) -> str:
-    """Create a signed session token."""
-    payload = json.dumps({"email": email, "role": role, "exp": time.time() + TOKEN_EXPIRY})
+def _pw_fingerprint(password_hash: str) -> str:
+    """Short fingerprint of the stored password hash.
+
+    Embedded in session tokens so a password change/reset invalidates old
+    sessions immediately (even across workers) without a new DB column.
+    """
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:24]
+
+
+def _verified_payload(token: str) -> dict | None:
+    """Verify signature + expiry only (no blacklist/DB lookup)."""
+    if not token or not isinstance(token, str):
+        return None
+    try:
+        import base64
+        parts = token.split(".")
+        if len(parts) != 2:
+            return None
+        payload_b64, sig = parts
+        payload = base64.urlsafe_b64decode(payload_b64 + "==").decode()
+        expected_sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        data = json.loads(payload)
+        if data.get("exp", 0) < time.time():
+            return None
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def create_token(email: str, role: str, pwh: str = "") -> str:
+    """Create a signed session token (optional password-hash fingerprint)."""
+    payload_data = {"email": email, "role": role, "exp": time.time() + TOKEN_EXPIRY}
+    if pwh:
+        payload_data["pwh"] = _pw_fingerprint(pwh)
+    payload = json.dumps(payload_data)
     sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
     import base64
     token = base64.urlsafe_b64encode(payload.encode()).decode() + "." + sig
@@ -552,21 +643,32 @@ def verify_token(token: str) -> dict:
     if not token:
         return None
     try:
-        import base64
-        parts = token.split(".")
-        if len(parts) != 2:
-            return None
-        payload_b64, sig = parts
-        payload = base64.urlsafe_b64decode(payload_b64).decode()
-        expected_sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected_sig):
-            return None
-        data = json.loads(payload)
-        if data.get("exp", 0) < time.time():
+        data = _verified_payload(token)
+        if not data:
             return None
         if _token_is_blacklisted(token):
             return None
-        return {"email": data["email"], "role": data["role"]}
+        role = data["role"]
+        email = data["email"]
+        pwh = data.get("pwh")
+        # If the token carries a password fingerprint (all new logins), verify
+        # it against the current hash and use the live DB role/status.
+        if pwh:
+            row = get_db().execute(
+                "SELECT role, password_hash FROM users WHERE email=?", (email,)
+            ).fetchone()
+            if not row:
+                return None
+            if _pw_fingerprint(row["password_hash"]) != pwh:
+                return None
+            role = row["role"]
+        else:
+            row = get_db().execute(
+                "SELECT role, password_hash FROM users WHERE email=?", (email,)
+            ).fetchone()
+            if row:
+                role = row["role"]
+        return {"email": email, "role": role}
     except Exception:
         return None
 
@@ -582,11 +684,17 @@ def _token_is_blacklisted(token: str) -> bool:
 
 
 def revoke_token(token: str):
-    """Add a token to the blacklist so it can no longer be used."""
+    """Add a valid-signature token to the blacklist so it can no longer be used.
+
+    Invalid/expired/garbage tokens are ignored (prevents unauthenticated
+    blacklist-row flooding by posting arbitrary strings to /api/auth/logout).
+    """
     import hashlib
+    data = _verified_payload(token)
+    if not data:
+        return
     token_hash = hashlib.sha256(token.encode()).hexdigest()
-    data = _decode_token_payload(token)
-    expires_at = data.get("exp", time.time() + 3600) if data else time.time() + 3600
+    expires_at = data.get("exp", time.time() + 3600)
     db = get_db()
     db.execute("INSERT OR IGNORE INTO token_blacklist (token_hash, expires_at) VALUES (?, ?)",
                (token_hash, expires_at))
@@ -765,24 +873,37 @@ def get_user_plan(email: str) -> str:
     pro_expires_at = row["pro_expires_at"] or 0
     now = time.time()
 
-    # Handle trial tier — active until trial_ends_at
+    # Handle trial tier — active until trial_ends_at; expired trials revert to
+    # free (also covers admin-granted trials, which have no Razorpay webhook).
     if plan == "trial":
         if trial_ends_at > 0 and now < trial_ends_at:
             return "trial"  # trial still active
-        elif trial_ends_at > 0 and now >= trial_ends_at:
-            # Trial expired — waiting for Razorpay webhook to confirm subscription activation
-            # Keep as 'trial' until webhook confirms payment
-            return "trial"
+        if trial_ends_at > 0 and now >= trial_ends_at:
+            db.execute(
+                "UPDATE users SET plan='free', trial_ends_at=0, plan_expires_at=0 WHERE email=?",
+                (email,),
+            )
+            db.commit()
+            return "free"
+        # Legacy trial rows with no end timestamp cannot stay entitled forever.
         return "free"
 
     # Handle academic Pro — auto-downgrade when pro_expires_at passes
     if plan == "pro" and pro_expires_at > 0 and now >= pro_expires_at:
-        db.execute("UPDATE users SET plan='free', pro_expires_at=0 WHERE email=?", (email,))
+        db.execute(
+            "UPDATE users SET plan='free', pro_expires_at=0, plan_expires_at=0 WHERE email=?",
+            (email,),
+        )
         db.commit()
         return "free"
 
-    # Handle paid plans — check expiry
-    if plan != "free" and expires_at > 0 and expires_at < now:
+    # Handle paid plans — check plan_expires_at (admin/manual grants & payments)
+    if plan != "free" and expires_at > 0 and expires_at <= now:
+        db.execute(
+            "UPDATE users SET plan='free', plan_expires_at=0, pro_expires_at=0, trial_ends_at=0 WHERE email=?",
+            (email,),
+        )
+        db.commit()
         return "free"
     return plan
 
@@ -796,20 +917,37 @@ def _this_month_str() -> str:
 
 
 def check_daily_usage(email: str, tool: str = "") -> dict:
-    """Check how many analyses the user has done today."""
+    """Check analyses used in the rolling 24-hour window.
+
+    The window starts at each run, not at midnight: a user who exhausts the
+    limit can run again exactly 24 hours after the run that exhausted it.
+    """
     db = get_db()
-    today = _today_str()
-    row = db.execute(
-        "SELECT COALESCE(SUM(sequences_count), 0) as total FROM daily_usage WHERE user_email=? AND date=?",
-        (email, today)
-    ).fetchone()
-    daily_used = row["total"] if row else 0
+    now = time.time()
+    since = now - 86400
+    rows = db.execute(
+        "SELECT COALESCE(created_at, strftime('%s', date)) AS ts, sequences_count FROM daily_usage "
+        "WHERE user_email=? AND COALESCE(created_at, strftime('%s', date))>=? ORDER BY ts ASC",
+        (email, since)
+    ).fetchall()
+    daily_used = sum((r["sequences_count"] or 0) for r in rows)
 
     plan = get_user_plan(email)
     from .price_registry import get_tier_limits
     limits = get_tier_limits(plan)
     daily_limit = limits["daily_analyses"]
     batch_limit = limits["batch_max_seq"]
+
+    # When the window next frees a slot: the run that keeps us at the limit
+    # ages out after 24h.
+    retry_after = 0
+    if daily_used >= daily_limit and rows:
+        acc = 0
+        for r in reversed(rows):
+            acc += r["sequences_count"] or 0
+            if acc >= daily_limit:
+                retry_after = max(0, int(r["ts"] + 86400 - now))
+                break
 
     return {
         "plan": plan,
@@ -818,6 +956,8 @@ def check_daily_usage(email: str, tool: str = "") -> dict:
         "daily_remaining": max(0, daily_limit - daily_used),
         "batch_max_seq": batch_limit,
         "can_analyze": daily_used < daily_limit,
+        "retry_after": retry_after,
+        "window_hours": 24,
     }
 
 
@@ -855,6 +995,44 @@ def record_daily_usage(email: str, tool: str = "", sequences_count: int = 1):
     )
     # Also increment the legacy run_count for backward compatibility
     db.execute("UPDATE users SET run_count = run_count + 1 WHERE email=?", (email,))
+    db.commit()
+
+
+def check_export_usage(email: str) -> dict:
+    """Check file exports (PDF/PPT/CSV/SDF) in the rolling 24-hour window."""
+    db = get_db()
+    now = time.time()
+    since = now - 86400
+    rows = db.execute(
+        "SELECT created_at FROM usage_log WHERE user_email=? AND action='export' AND created_at>=? ORDER BY created_at ASC",
+        (email, since)
+    ).fetchall()
+    used = len(rows)
+    plan = get_user_plan(email)
+    from .price_registry import get_tier_limits
+    limit = get_tier_limits(plan).get("daily_exports", 1)
+    retry_after = 0
+    if used >= limit and rows:
+        retry_after = max(0, int(rows[0]["created_at"] + 86400 - now))
+    return {
+        "plan": plan,
+        "export_limit": limit,
+        "export_used": used,
+        "export_remaining": max(0, limit - used),
+        "can_export": used < limit,
+        "retry_after": retry_after,
+        "window_hours": 24,
+    }
+
+
+@_retry_on_lock(max_attempts=3)
+def record_export_usage(email: str, kind: str = "file"):
+    """Record one export event for the rolling 24-hour export quota."""
+    db = get_db()
+    db.execute(
+        "INSERT INTO usage_log (user_email, action, details, created_at) VALUES (?, 'export', ?, ?)",
+        (email, kind, time.time())
+    )
     db.commit()
 
 

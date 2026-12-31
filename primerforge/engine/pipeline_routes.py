@@ -2,10 +2,10 @@
 """
 VigyanLLM Pipeline API Endpoints
 ==================================
-REST endpoints for submitting, monitoring, and retrieving 22-step pipeline results.
+REST endpoints for submitting, monitoring, and retrieving 24-step pipeline results.
 
 Endpoints:
-  POST /api/pipeline/submit     — Submit new 22-step pipeline job
+  POST /api/pipeline/submit     — Submit new 24-step pipeline job
   GET  /api/pipeline/status/:id — Get job status + progress
   GET  /api/pipeline/result/:id — Get completed job results (with compliance & orders)
   GET  /api/pipeline/jobs       — List user's pipeline jobs
@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from flask import Blueprint, Response, g, jsonify, request
 
 from ..crypto_utils import decrypt_data
+from ..tool_access import require_trial
 from ..database import execute, execute_returning, fetch_all, fetch_one
 from ..pg_auth import consume_token, get_current_user, require_auth
 from .branding import brand_error, brand_response
@@ -381,9 +382,10 @@ def collect_order_material(step_results):
 @pipeline_bp.route("/api/pipeline/submit", methods=["POST"])
 @_route_error_handler
 @allow_guest
+@require_trial("primer")
 def submit_pipeline():
     """
-    Submit a new 22-step pipeline job.
+    Submit a new 24-step pipeline job.
 
     Request body:
     {
@@ -445,6 +447,21 @@ def submit_pipeline():
     product_max = _coerce_int(data.get("product_max"), 500)
     min_tm = _coerce_float(data.get("min_tm"), 58.0)
     max_tm = _coerce_float(data.get("max_tm"), 65.0)
+    na_mm = _coerce_float(data.get("na_mm"), 50.0)
+    mg_mm = _coerce_float(data.get("mg_mm"), 1.5)
+    dntp_mm = _coerce_float(data.get("dntp_mm"), 0.8)
+    primer_conc_um = _coerce_float(data.get("primer_conc_um"), 0.25)
+    primer_len_min = _coerce_int(data.get("primer_len_min"), 18)
+    primer_len_max = _coerce_int(data.get("primer_len_max"), 25)
+    primer_gc_min = _coerce_int(data.get("primer_gc_min"), 40)
+    primer_gc_max = _coerce_int(data.get("primer_gc_max"), 60)
+    require_gc_clamp = bool(data.get("require_gc_clamp", True))
+    buffer_conditions = data.get("buffer_conditions") or {
+        "monovalent_mm": na_mm,
+        "divalent_mm": mg_mm,
+        "dntp_mm": dntp_mm,
+        "oligo_conc_nm": primer_conc_um * 1000.0,
+    }
 
     if product_min < 50:
         return jsonify(brand_response(
@@ -463,7 +480,7 @@ def submit_pipeline():
             {"error": brand_error("Minimum primer Tm must be lower than maximum primer Tm.")}
         )), 422
 
-    # Build input params for 22-step pipeline
+    # Build input params for 24-step pipeline
     input_params = {
         "sequence": sequence,
         "accession": accession,
@@ -491,12 +508,12 @@ def submit_pipeline():
             "mod3": data.get("probe_mod3", ""),
         },
         "polymerase_type": data.get("polymerase_type", "taq"),
-        "buffer_conditions": data.get("buffer_conditions", {
-            "monovalent_mm": 50.0,
-            "divalent_mm": 1.5,
-            "dntp_mm": 0.2,
-            "oligo_conc_nm": 250.0,
-        }),
+        "buffer_conditions": buffer_conditions,
+        "buffer": buffer_conditions,
+        "na_mm": na_mm,
+        "mg_mm": mg_mm,
+        "dntp_mm": dntp_mm,
+        "primer_conc_um": primer_conc_um,
         "template_ng": data.get("template_ng", 100),
         "mode": mode,
         "multiplex": data.get("multiplex", False),
@@ -507,11 +524,25 @@ def submit_pipeline():
         "product_max": product_max,
         "min_tm": min_tm,
         "max_tm": max_tm,
+        "primer_len_min": primer_len_min,
+        "primer_len_max": primer_len_max,
+        "primer_gc_min": primer_gc_min,
+        "primer_gc_max": primer_gc_max,
+        "require_gc_clamp": require_gc_clamp,
+        "fwd_tail": data.get("fwd_tail", ""),
+        "rev_tail": data.get("rev_tail", ""),
+        "fwd_mod5": data.get("fwd_mod5", ""),
+        "rev_mod5": data.get("rev_mod5", ""),
         "design_params": {
             "tm_min": min_tm,
             "tm_max": max_tm,
             "product_size_min": product_min,
             "product_size_max": product_max,
+            "primer_len_min": primer_len_min,
+            "primer_len_max": primer_len_max,
+            "primer_gc_min": primer_gc_min,
+            "primer_gc_max": primer_gc_max,
+            "require_gc_clamp": require_gc_clamp,
         },
     }
 
@@ -552,44 +583,65 @@ def submit_pipeline():
             from ..price_registry import get_tier_limits
             sub_row = fetch_one(
                 """SELECT s.plan_id FROM subscriptions s
-                   WHERE s.user_id = %s AND s.is_active = TRUE""",
+                   WHERE s.user_id = %s AND s.is_active = TRUE
+                     AND (s.expires_at IS NULL OR s.expires_at > NOW())""",
                 (user_id,)
             )
-            plan_key = (sub_row["plan_id"] or "free").split("-")[0] if sub_row else "free"
+            if sub_row and sub_row.get("plan_id"):
+                plan_key = (sub_row["plan_id"] or "free").split("-")[0]
+            else:
+                try:
+                    from ..pg_auth import get_user_plan
+                    plan_key = get_user_plan(g.user.get("email", ""))
+                except Exception:
+                    plan_key = "free"
             daily_limit = get_tier_limits(plan_key)["daily_analyses"]
 
-            today_count = fetch_one(
+            # Rolling 24-hour window: the window starts at each run, so a
+            # user who exhausts the limit can run again 24h after that run.
+            window_count = fetch_one(
                 """SELECT COUNT(*) AS cnt FROM pipeline_jobs
                    WHERE user_id = %s
-                     AND created_at >= CURRENT_DATE
-                     AND created_at < CURRENT_DATE + INTERVAL '1 day'
+                     AND created_at >= NOW() - INTERVAL '24 hours'
                      AND status IN ('queued', 'running', 'completed')""",
                 (user_id,)
             )
-            daily_used = today_count["cnt"] if today_count else 0
+            daily_used = window_count["cnt"] if window_count else 0
             if daily_used >= daily_limit:
                 if not consume_token(user_id, g.user["email"]):
+                    retry_row = fetch_one(
+                        """SELECT GREATEST(0, EXTRACT(EPOCH FROM (created_at + INTERVAL '24 hours' - NOW())))::int AS retry_after
+                           FROM pipeline_jobs
+                           WHERE user_id = %s
+                             AND created_at >= NOW() - INTERVAL '24 hours'
+                             AND status IN ('queued', 'running', 'completed')
+                           ORDER BY created_at DESC OFFSET %s LIMIT 1""",
+                        (user_id, daily_limit - 1)
+                    )
+                    retry_after = (retry_row or {}).get("retry_after") or 0
                     logger.warning(
                         "VigyanLLM: Daily quota exceeded for user %s (%d/%d) and no tokens",
                         user_id, daily_used, daily_limit,
                     )
                     return jsonify(brand_response({
                         "error": brand_error(
-                            f"Daily pipeline quota reached ({daily_used}/{daily_limit}). "
-                            "Upgrade your plan for more analyses."
+                            f"Daily limit reached ({daily_used}/{daily_limit}). "
+                            "It frees up 24 hours after each run. Upgrade your plan for a higher limit."
                         ),
                         "daily_used": daily_used,
                         "daily_limit": daily_limit,
+                        "retry_after": retry_after,
+                        "window_hours": 24,
                         "needs_payment": True,
                     })), 429
                 consumed_daily_token = True
         except Exception as e:
             logger.debug("VigyanLLM: Daily quota check skipped: %s", e)
 
-    # Create job in database with 22-step defaults
+    # Create job in database with 24-step defaults
     job = execute_returning(
         """INSERT INTO pipeline_jobs (user_id, status, input_params, total_steps, mode)
-           VALUES (%s, 'queued', %s, 22, %s)
+           VALUES (%s, 'queued', %s, 24, %s)
            RETURNING id, status, created_at""",
         (user_id, json.dumps(input_params), mode)
     )
@@ -631,7 +683,7 @@ def submit_pipeline():
         "job_id": job_id,
         "status": "queued",
         "mode": mode,
-        "total_steps": 22,
+        "total_steps": 24,
         "message": "Pipeline job submitted. Poll /api/pipeline/status for progress.",
     })), 202
 @pipeline_bp.route("/api/pipeline/status/<job_id>", methods=["GET"])
@@ -669,7 +721,7 @@ def get_pipeline_status(job_id: str):
         "mode": job.get("mode", "full"),
         "phase": job.get("phase"),
         "current_step": job.get("current_step", 0),
-        "total_steps": job.get("total_steps", 22),
+        "total_steps": job.get("total_steps", 24),
         "created_at": str(job["created_at"]) if job.get("created_at") else None,
         "started_at": str(job["started_at"]) if job.get("started_at") else None,
         "completed_at": str(job["completed_at"]) if job.get("completed_at") else None,
@@ -704,7 +756,7 @@ def get_pipeline_result(job_id: str):
             "error": brand_error("Job not yet completed."),
             "status": job["status"],
             "current_step": job.get("current_step", 0),
-            "total_steps": job.get("total_steps", 22),
+            "total_steps": job.get("total_steps", 24),
         })), 202
 
     # Get all step results with full output data
@@ -715,15 +767,6 @@ def get_pipeline_result(job_id: str):
     )
     for s in steps:
         _decrypt_output(s)
-
-    # Get compliance screening result
-    compliance = fetch_one(
-        """SELECT status, sequences_screened, matched_organism, matched_gene,
-                  percent_identity, alignment_length, screened_at
-           FROM compliance_screening WHERE job_id = %s
-           ORDER BY screened_at DESC LIMIT 1""",
-        (job_id,)
-    )
 
     # Get order payloads
     order_payloads = fetch_all(
@@ -738,8 +781,6 @@ def get_pipeline_result(job_id: str):
         "mode": job.get("mode", "full"),
         "input_params": job.get("input_params"),
         "steps": steps,
-        "compliance_status": job.get("compliance_status"),
-        "compliance_details": compliance,
         "order_payloads": order_payloads,
         "total_duration_ms": sum(s.get("duration_ms", 0) for s in steps if s.get("duration_ms")),
     })), 200
@@ -1024,7 +1065,6 @@ def trigger_order_serialization(job_id: str):
 
     return jsonify(brand_response({
         "order": order_payload,
-        "compliance_status": compliance_result.status,
         "job_id": job_id,
         "vendor": vendor,
     })), 200

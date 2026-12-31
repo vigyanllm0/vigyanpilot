@@ -32,6 +32,10 @@ from werkzeug.utils import secure_filename
 
 from .database import execute, execute_returning, fetch_all, fetch_one
 from .pg_auth import require_admin, require_auth
+from .report_extract import (
+    LEGACY_CSV_HEADER, PROBE_CSV_HEADER, extract_pairs_and_probes,
+    pair_csv_row,
+)
 
 logger = logging.getLogger("primerforge.reports")
 
@@ -213,10 +217,11 @@ def save_report():
     if not job:
         return jsonify({"error": "Job not found or access denied"}), 404
 
-    # Get step 19 (ranking) output for top pair data
-    ranking_step = fetch_one(
-        """SELECT output_data FROM pipeline_results
-           WHERE job_id = %s AND step_number = 19 LIMIT 1""",
+    # Load all steps once: extraction is numbering-agnostic (step 22 today,
+    # step 19 in legacy 22-step jobs) and probe design lives at step 24.
+    all_steps = fetch_all(
+        """SELECT step_number, step_name, status, output_data, duration_ms
+           FROM pipeline_results WHERE job_id = %s ORDER BY step_number""",
         (job_id,)
     )
 
@@ -224,28 +229,22 @@ def save_report():
     top_forward = None
     top_reverse = None
     amplicon_size = None
-    pair_count = 0
 
-    if ranking_step and ranking_step.get("output_data"):
-        output = ranking_step["output_data"]
-        if isinstance(output, str):
-            try:
-                output = json.loads(output)
-            except Exception:
-                output = {}
-
-        pairs = output.get("ranked_pairs") or output.get("top_pairs") or []
-        pair_count = len(pairs)
-        if pairs:
-            top = pairs[0]
-            top_score = top.get("score") or (
-                max(0, 100 - top["total_penalty"]) if top.get("total_penalty") is not None else None
-            )
-            fwd = top.get("forward") or {}
-            rev = top.get("reverse") or {}
-            top_forward = (fwd if isinstance(fwd, str) else fwd.get("sequence", ""))[:80]
-            top_reverse = (rev if isinstance(rev, str) else rev.get("sequence", ""))[:80]
-            amplicon_size = top.get("amplicon_size") or top.get("product_size")
+    pairs, _probe_results = extract_pairs_and_probes(all_steps)
+    pair_count = len(pairs)
+    if pairs:
+        top = pairs[0] if isinstance(pairs[0], dict) else {}
+        if top.get("score") is not None:
+            top_score = top.get("score")
+        elif top.get("total_penalty") is not None:
+            top_score = max(0, 100 - top["total_penalty"])
+        elif top.get("penalty_score") is not None:
+            top_score = max(0, 100 - top["penalty_score"])
+        fwd = top.get("forward") or top.get("forward_primer") or {}
+        rev = top.get("reverse") or top.get("reverse_primer") or {}
+        top_forward = (fwd if isinstance(fwd, str) else fwd.get("sequence", ""))[:80]
+        top_reverse = (rev if isinstance(rev, str) else rev.get("sequence", ""))[:80]
+        amplicon_size = top.get("amplicon_size") or top.get("product_size")
 
     input_params = job.get("input_params") or {}
     if isinstance(input_params, str):
@@ -263,11 +262,6 @@ def save_report():
     design_mode = input_params.get("design_mode", "standard")
 
     # Store the full result payload (all steps) for complete download later
-    all_steps = fetch_all(
-        """SELECT step_number, step_name, status, output_data, duration_ms
-           FROM pipeline_results WHERE job_id = %s ORDER BY step_number""",
-        (job_id,)
-    )
     full_result = {
         "job_id": str(job_id),
         "input_params": input_params,
@@ -493,56 +487,16 @@ def download_report_csv(report_id: int):
         except Exception:
             full_result = {}
 
-    # Extract pairs from step 19 output
-    pairs = []
-    for step in full_result.get("steps", []):
-        if step.get("step_number") == 19:
-            output = step.get("output_data") or {}
-            if isinstance(output, str):
-                try:
-                    output = json.loads(output)
-                except Exception:
-                    output = {}
-            pairs = output.get("ranked_pairs") or output.get("top_pairs") or []
-            break
+    # Numbering-agnostic extraction (step 22 ranking, step 24 probes, legacy step 19).
+    pairs, _probe_results = extract_pairs_and_probes(full_result.get("steps", []))
 
     output_buf = io.StringIO()
     writer = csv.writer(output_buf)
-
-    writer.writerow([
-        "Rank", "Pair_ID", "Score", "Status",
-        "Forward_Sequence", "Forward_Tm", "Forward_GC",
-        "Reverse_Sequence", "Reverse_Tm", "Reverse_GC",
-        "Amplicon_Size", "Delta_Tm", "Cross_Dimer_dG",
-        "Total_Penalty", "Design_Date", "Job_ID"
-    ])
+    writer.writerow(LEGACY_CSV_HEADER + PROBE_CSV_HEADER)
 
     for i, p in enumerate(pairs):
-        fwd = p.get("forward") or {}
-        rev = p.get("reverse") or {}
-        if isinstance(fwd, str):
-            fwd = {"sequence": fwd, "tm": p.get("forward_tm", ""), "gc": ""}
-        if isinstance(rev, str):
-            rev = {"sequence": rev, "tm": p.get("reverse_tm", ""), "gc": ""}
-
-        writer.writerow([
-            p.get("rank", i + 1),
-            p.get("pair_id", i + 1),
-            p.get("score", ""),
-            p.get("overall_status", ""),
-            fwd.get("sequence", ""),
-            fwd.get("tm", "") or fwd.get("tm_nn", ""),
-            fwd.get("gc", ""),
-            rev.get("sequence", ""),
-            rev.get("tm", "") or rev.get("tm_nn", ""),
-            rev.get("gc", ""),
-            p.get("amplicon_size") or p.get("product_size", ""),
-            p.get("delta_tm_nn") or p.get("delta_tm", ""),
-            p.get("cross_dimer_dg", ""),
-            p.get("total_penalty", ""),
-            str(report["created_at"]),
-            str(report.get("job_id") or ""),
-        ])
+        writer.writerow(pair_csv_row(p, i, report["created_at"],
+                                     report.get("job_id") or ""))
 
     safe_title = "".join(c if c.isalnum() or c in "-_ " else "_" for c in (report["title"] or "report"))[:50]
     filename = f"vigyanllm_{safe_title}_{report['id']}.csv"
@@ -716,6 +670,21 @@ def claim_academic():
             "An administrator will review it shortly."
         ),
     }), 201 if status == "approved" else 202
+
+
+@reports_bp.route("/api/stats/institutions", methods=["GET"])
+def public_institutions():
+    """Approved academic institutions (public) for the homepage presence block."""
+    rows = fetch_all(
+        """SELECT MIN(institution) AS name, COUNT(*) AS accounts
+           FROM academic_claims
+           WHERE status = 'approved' AND TRIM(institution) <> ''
+           GROUP BY LOWER(TRIM(institution))
+           ORDER BY accounts DESC, name ASC
+           LIMIT 60"""
+    )
+    institutions = [{"name": r["name"], "accounts": r["accounts"]} for r in rows]
+    return jsonify({"count": len(institutions), "institutions": institutions}), 200
 
 
 @reports_bp.route("/api/academic/status", methods=["GET"])
@@ -1140,6 +1109,7 @@ def check_review_status():
 
 
 @reports_bp.route("/api/reviews/pending", methods=["GET"])
+@require_admin
 def get_pending_reviews():
     """Admin: List unapproved reviews."""
     rows = fetch_all(
