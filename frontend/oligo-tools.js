@@ -939,7 +939,7 @@
     { key: 'oligo_role', label: 'Direction / Role', type: 'text', desc: 'Forward, Reverse or single oligo direction' },
     { key: 'sequence', label: 'Sequence (5\u2032\u21923\u2032)', type: 'text', desc: 'Cleaned DNA sequence analysed (dye tags, backticks and 5\u2032 pigtail removed; U converted to T)' },
     { key: 'raw_sequence', label: 'Raw Input Sequence', type: 'text', desc: 'Original sequence text from the uploaded file (including dye tag / pigtail / backticks if present)' },
-    { key: 'dye', label: 'Dye / Fluorophore', type: 'text', desc: 'Fluorescent dye label from the file or sequence prefix (e.g. 6-FAM, VIC, NED, ATTO565)' },
+    { key: 'dye', label: 'Dye / Fluorophore', type: 'text', desc: 'Fluorescent dye label from the file, selected dye option or sequence prefix (e.g. 6-FAM, VIC, NED, ATTO565); paired reverse rows show pair dye in Pair Summary' },
     { key: 'modification', label: '5\u2032 Modification / Tag', type: 'text', desc: '5\u2032 modification/tag removed before thermodynamic analysis' },
     { key: 'pigtail', label: '5\u2032 Pigtail / Tail', type: 'text', desc: '5\u2032 pigtail (e.g. GTTTCTT) removed before thermodynamic analysis' },
     { key: 'length', label: 'Length (nt)', type: 'int', desc: 'Number of bases' },
@@ -1036,7 +1036,10 @@
       return sv == null ? '' : String(sv);
     }
     var v = row ? row[col.key] : '';
-    if (col.key === 'warnings' || col.key === 'pair_warnings') return Array.isArray(v) ? v.join('; ') : (v == null ? '' : String(v));
+    if (col.key === 'warnings' || col.key === 'pair_warnings') {
+      if (Array.isArray(v)) return v.length ? v.join('; ') : 'None';
+      return v == null || v === '' ? 'None' : String(v);
+    }
     if (col.type === 'bool') return v ? 'Yes' : 'No';
     if (v == null || v === '') return '';
     if (col.type === 'int' || col.type === 'num' || col.type === 'pct') {
@@ -1150,6 +1153,9 @@
           annealing_touchdown: entry.pair.annealing_touchdown,
           pair_quality_score: entry.pair.pair_quality_score,
           pair_warnings: entry.pair.pair_warnings || [],
+          pipeline_pass: entry.pair.pipeline_pass != null ? entry.pair.pipeline_pass : '',
+          pipeline_fail: entry.pair.pipeline_fail != null ? entry.pair.pipeline_fail : '',
+          pipeline_unverified: entry.pair.pipeline_unverified != null ? entry.pair.pipeline_unverified : '',
           na_mM: conditions.na_mM != null ? conditions.na_mM : 50,
           mg_mM: conditions.mg_mM != null ? conditions.mg_mM : 1.5,
           primer_conc_nM: conditions.primer_conc_nM != null ? conditions.primer_conc_nM : 50,
@@ -1192,6 +1198,11 @@
       var ps = manualPipelineStats(d.pipeline);
       pairs.push({
         gene: 'Single pair', primer_name: '', entry_name: 'Single pair',
+        dye: d.forward ? (d.forward.dye || '') : '',
+        forward_modification: d.forward ? (d.forward.modification || '') : '',
+        reverse_modification: d.reverse ? (d.reverse.modification || '') : '',
+        forward_pigtail: d.forward ? (d.forward.pigtail || '') : '',
+        reverse_pigtail: d.reverse ? (d.reverse.pigtail || '') : '',
         forward_name: 'Forward primer', reverse_name: 'Reverse primer',
         forward_seq: d.forward ? d.forward.sequence : '',
         reverse_seq: d.reverse.sequence,
@@ -1727,7 +1738,19 @@
     var box = byId('manual-results');
     if (box) box.innerHTML = (window.BUI && window.BUI.progressHTML ? window.BUI.progressHTML(0, state.entries.length) : '<div style="padding:20px;color:var(--muted)">Analysing ' + state.entries.length + ' entries\u2026</div>');
     try {
-      var resp = await apiPost('/primer/batch-analysis', { sequences: state.entries, file_name: state.fileName });
+      var defaultDyeEl = byId('batch-default-dye');
+      var defaultDye = defaultDyeEl ? defaultDyeEl.value : '';
+      var payloadEntries = state.entries;
+      if (defaultDye) {
+        payloadEntries = state.entries.map(function (e) {
+          if (!e || e.dye || e.forward_modification) return e;
+          var copy = {};
+          Object.keys(e).forEach(function (k) { copy[k] = e[k]; });
+          copy.dye = defaultDye;
+          return copy;
+        });
+      }
+      var resp = await apiPost('/primer/batch-analysis', { sequences: payloadEntries, file_name: state.fileName });
       if (window.auth && window.auth.user) {
         fetch(API_BASE + '/usage/record', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
@@ -1786,9 +1809,21 @@
     var bar = document.createElement('div');
     bar.setAttribute('data-vl-single-export', '1');
     bar.className = 'vl-oligo-export-bar';
+    var d = state.lastManual.data || {};
+    var f = d.forward || {}, rv = d.reverse || {};
+    var bits = [];
+    if (f.dye || rv.dye) bits.push('Dye: ' + (f.dye || rv.dye));
+    if (f.modification) bits.push('5\u2032 modification: ' + f.modification);
+    if (rv.modification) bits.push('Reverse 5\u2032 modification: ' + rv.modification);
+    if (f.pigtail) bits.push('5\u2032 pigtail: ' + f.pigtail);
+    if (rv.pigtail) bits.push('Reverse 5\u2032 pigtail: ' + rv.pigtail);
+    if (f.raw_sequence && f.raw_sequence.replace(/[\s`'"]/g, '') !== (f.sequence || '')) bits.push('Input: ' + f.raw_sequence);
+    if (rv.raw_sequence && rv.raw_sequence.replace(/[\s`'"]/g, '') !== (rv.sequence || '')) bits.push('Reverse input: ' + rv.raw_sequence);
+    var metaHtml = bits.length ? '<div style="width:100%;font-size:12px;color:var(--text2);line-height:1.6">' + bits.map(esc).join(' \u00b7 ') + '</div>' : '';
     bar.innerHTML = '<button type="button" class="btn-secondary" onclick="window.exportSingleOligoCSV()">\u2b07 Export CSV</button>' +
       '<button type="button" class="btn-primary" style="width:auto" onclick="window.exportSingleOligoXLSX()">\u2b07 Export XLSX</button>' +
-      '<span style="font-size:12px;color:var(--muted)">Full forward/reverse thermodynamics, pair metrics, conditions and pipeline details.</span>';
+      metaHtml +
+      '<span style="font-size:12px;color:var(--muted);width:100%">Full forward/reverse thermodynamics, pair metrics, conditions and pipeline details.</span>';
     box.insertBefore(bar, box.firstChild);
   }
   function installManualInterceptor() {
@@ -1796,15 +1831,30 @@
     var origFetch = window.fetch;
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
-      var p = origFetch.apply(this, arguments);
+      var callInit = init;
+      if (url.indexOf('/api/primer/manual-analysis') !== -1 && init && init.body) {
+        try {
+          var bodyObj = JSON.parse(init.body);
+          if (bodyObj && bodyObj.forward && !bodyObj.dye) {
+            var dyeSel = byId('manual-dye');
+            if (dyeSel && dyeSel.value) {
+              bodyObj.dye = dyeSel.value;
+              callInit = {};
+              Object.keys(init).forEach(function (k) { callInit[k] = init[k]; });
+              callInit.body = JSON.stringify(bodyObj);
+            }
+          }
+        } catch (e) {}
+      }
+      var p = origFetch.call(this, input, callInit);
       if (url.indexOf('/api/primer/manual-analysis') !== -1) {
         p.then(function (resp) {
           if (!resp || !resp.ok) return;
           var clone = resp.clone();
           clone.json().then(function (data) {
             var req = {};
-            try { req = JSON.parse((init && init.body) || '{}'); } catch (e) {}
-            state.lastManual = { data: data, forward: req.forward || '', reverse: req.reverse || '' };
+            try { req = JSON.parse((callInit && callInit.body) || '{}'); } catch (e) {}
+            state.lastManual = { data: data, forward: req.forward || '', reverse: req.reverse || '', dye: req.dye || '' };
             state.displayMode = 'single';
             setTimeout(injectSingleExportBar, 30);
           }).catch(function () {});

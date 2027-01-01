@@ -2151,7 +2151,10 @@ def create_app() -> Flask:
         user = get_current_user()
         raw_forward = data.get("forward", "").strip()
         raw_reverse = data.get("reverse", "").strip()
-        fwd_info = _parse_sequence_field(raw_forward, dye=data.get("dye") or "")
+        selected_dye = _clean_label(data.get("dye") or "")
+        fwd_info = _parse_sequence_field(raw_forward)
+        if selected_dye and not fwd_info["dye"]:
+            fwd_info["dye"] = selected_dye
         rev_info = _parse_sequence_field(raw_reverse, is_reverse=True)
         forward = fwd_info["sequence"]
         reverse = rev_info["sequence"]
@@ -2197,7 +2200,8 @@ def create_app() -> Flask:
             pipeline_pf = _pipeline_pass_fail(fwd_out, rev_out or fwd_out, pair_meta,
                                                 template_seq=data.get("template") or "") if rev_out else None
             _track_tool("primer_manual", user, 1)
-            return jsonify({
+            manual_resp = jsonify({
+                "schema_version": 2,
                 "forward": fwd_out,
                 "reverse": rev_out,
                 "heterodimer_dg": cross_dg,
@@ -2214,7 +2218,9 @@ def create_app() -> Flask:
                 "pcr_protocol": result.get("pcr_protocol", {}),
                 "pipeline": pipeline_pf,
                 "penalty_score": _penalty_score(fwd_out, rev_out or fwd_out, pair_meta) if rev_out else None,
-            }), 200
+            })
+            manual_resp.headers["Cache-Control"] = "no-store"
+            return manual_resp, 200
         except ValueError as exc:
             logger.warning("Manual analysis validation: %s", exc)
             return err("Invalid input provided.", "VALIDATION_ERROR", 400)
@@ -3572,6 +3578,21 @@ def create_app() -> Flask:
                         "pair_warnings": pair_analysis.get("pair_warnings", []),
                         "pair_quality_score": pair_analysis.get("pair_quality_score", 0),
                     }
+                    try:
+                        pf_map = _pipeline_pass_fail(
+                            fwd_out, rev_out,
+                            {**pair_info, "specificity_pass": None, "specificity_note": "N/A"},
+                            template_seq=template or "",
+                        )
+                        p_pass = sum(1 for v in pf_map.values()
+                                     if isinstance(v, dict) and v.get("pass") is True)
+                        p_fail = sum(1 for v in pf_map.values()
+                                     if isinstance(v, dict) and v.get("pass") is False)
+                        pair_info["pipeline_pass"] = p_pass
+                        pair_info["pipeline_fail"] = p_fail
+                        pair_info["pipeline_unverified"] = len(pf_map) - p_pass - p_fail
+                    except Exception:
+                        logger.debug("Batch pair pipeline computation skipped", exc_info=True)
                 entry_source = entry.get("source") if isinstance(entry.get("source"), dict) else {}
                 entry_source_cols = entry.get("source_columns")
                 if not isinstance(entry_source_cols, list) or not entry_source_cols:
@@ -3617,7 +3638,12 @@ def create_app() -> Flask:
         if parse_meta:
             resp["parse_info"] = f"Detected {parse_meta['count']} {parse_meta['format']} entries"
             resp["format"] = parse_meta.get("format", "")
-        return jsonify(resp), 200
+        elif sequences:
+            resp["parse_info"] = f"Analysed {len(results)} submitted entries"
+        resp["schema_version"] = 2
+        batch_resp = jsonify(resp)
+        batch_resp.headers["Cache-Control"] = "no-store"
+        return batch_resp, 200
 
     @app.route("/api/primer/check-primers", methods=["POST"])
     @(_route_limiter.limit("30 per minute", exempt_when=admin_rate_exempt) if _route_limiter else lambda f: f)

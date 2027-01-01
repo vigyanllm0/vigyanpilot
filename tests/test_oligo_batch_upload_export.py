@@ -191,8 +191,10 @@ def test_primer_page_has_excel_upload_and_export_wiring():
     html = (root / "primer.html").read_text()
     for needle in (
         'id="batch-file-input"', '.xls,.xlsx', 'xlsx.full.min.js',
-        'src="/oligo-tools.js"', 'Drop FASTA / CSV / TSV / Excel',
+        'src="/oligo-tools.js?v=', 'Drop FASTA / CSV / TSV / Excel',
         'Gene', 'Primer Name', 'Direction',
+        'id="manual-dye"', 'id="batch-default-dye"',
+        'Default dye / fluorophore', 'Dye / Fluorophore',
     ):
         assert needle in html, needle
     js = (root / "oligo-tools.js").read_text()
@@ -207,6 +209,7 @@ def test_primer_page_has_excel_upload_and_export_wiring():
         "window.exportSingleOligoCSV =", "window.exportSingleOligoXLSX =",
         "Oligo Analysis", "Pair Summary", "Conditions & Method",
         "Export CSV", "Export XLSX",
+        "defaultDye", "manual-dye", "batch-default-dye",
         "/primer/batch-analysis", "/primer/manual-analysis",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ):
@@ -380,6 +383,7 @@ console.log(JSON.stringify({count:parsed.entries.length,schema:parsed.schemas[0]
     assert "www.vigyanllm.in" in csv_text
     assert "Name,Dye,Forward Primer" in csv_text
     assert "TTAGCAGCCGAGAAATACGC" in csv_text and "6-FAM" in csv_text
+    assert "None" in csv_text
     assert csv_text.count("\n") >= 9
     try:
         import openpyxl
@@ -422,3 +426,49 @@ def test_batch_file_title_row_headerless_and_leading_index(client):
     assert first["forward"]["sequence"] == "TTAGCAGCCGAGAAATACGC"
     assert first["reverse"]["pigtail"] == "GTTTCTT"
     assert data2["source_columns"][0] == "Column A"
+
+
+def test_manual_analysis_dye_option_and_tag_precedence(client):
+    r = client.post("/api/primer/manual-analysis", json={
+        "forward": "TTAGCAGCCGAGAAATACGC",
+        "reverse": "ATTCGCCCGACTTTGGCA",
+        "dye": "VIC",
+    }, headers={"X-Forwarded-For": "198.51.100.216"})
+    assert r.status_code == 200
+    d = r.get_json()
+    assert d["schema_version"] == 2
+    assert d["forward"]["dye"] == "VIC"
+    assert d["forward"]["modification"] == ""
+    assert d["forward"]["sequence"] == "TTAGCAGCCGAGAAATACGC"
+    # A dye tag in the sequence takes precedence over the dropdown value
+    r2 = client.post("/api/primer/manual-analysis", json={
+        "forward": "`6-FAM-TTAGCAGCCGAGAAATACGC`",
+        "reverse": "`GTTTCTTATTCGCCCGACTTTGGCA`",
+        "dye": "VIC",
+    }, headers={"X-Forwarded-For": "198.51.100.217"})
+    assert r2.status_code == 200
+    d2 = r2.get_json()
+    assert d2["forward"]["dye"] == "6-FAM"
+    assert d2["forward"]["modification"] == "6-FAM"
+    assert d2["reverse"]["pigtail"] == "GTTTCTT"
+
+
+def test_batch_structured_pipeline_counts_parse_info_and_dye(client):
+    payload = {
+        "sequences": [{
+            "name": "GAPDH", "gene": "GAPDH", "primer_name": "GAPDH",
+            "forward": "GTCTCCTCTGACTTCAACAGCG", "reverse": "ACCACCCTGTTGCTGTAGCCAA",
+            "dye": "6-FAM", "forward_name": "GAPDH_F", "reverse_name": "GAPDH_R",
+        }]
+    }
+    data = _post_batch(client, payload, ip="198.51.100.218")
+    assert data["schema_version"] == 2
+    assert data["parse_info"] and "1" in data["parse_info"]
+    row = data["results"][0]
+    assert row["forward"]["dye"] == "6-FAM"
+    pair = row["pair"]
+    assert isinstance(pair["pipeline_pass"], int)
+    assert isinstance(pair["pipeline_fail"], int)
+    assert isinstance(pair["pipeline_unverified"], int)
+    assert pair["pipeline_pass"] + pair["pipeline_fail"] + pair["pipeline_unverified"] >= 8
+    assert pair["pipeline_unverified"] >= 1
