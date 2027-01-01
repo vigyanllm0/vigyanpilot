@@ -1801,6 +1801,16 @@
   };
 
   // ── Single-pair export toolbar injection ──────────────────────────────
+  function setSingleExportButtons(enabled) {
+    var csvBtn = byId('btn-single-export-csv');
+    var xlsxBtn = byId('btn-single-export-xlsx');
+    var hint = byId('single-export-hint');
+    if (csvBtn) csvBtn.disabled = !enabled;
+    if (xlsxBtn) xlsxBtn.disabled = !enabled;
+    if (hint) hint.textContent = enabled
+      ? 'Export the analysed single primer / pair with all fields, dye/modification/pigtail, conditions and pipeline details.'
+      : 'Run Analyze Primers to enable export (single primer or pair).';
+  }
   function injectSingleExportBar() {
     var box = byId('manual-results');
     if (!box || state.displayMode !== 'single' || !state.lastManual || !state.lastManual.data) return;
@@ -1820,10 +1830,11 @@
     if (f.raw_sequence && f.raw_sequence.replace(/[\s`'"]/g, '') !== (f.sequence || '')) bits.push('Input: ' + f.raw_sequence);
     if (rv.raw_sequence && rv.raw_sequence.replace(/[\s`'"]/g, '') !== (rv.sequence || '')) bits.push('Reverse input: ' + rv.raw_sequence);
     var metaHtml = bits.length ? '<div style="width:100%;font-size:12px;color:var(--text2);line-height:1.6">' + bits.map(esc).join(' \u00b7 ') + '</div>' : '';
-    bar.innerHTML = '<button type="button" class="btn-secondary" onclick="window.exportSingleOligoCSV()">\u2b07 Export CSV</button>' +
+    bar.innerHTML = '<span style="font-size:12px;font-weight:700;color:var(--text2);width:100%">Single primer / pair analysis export</span>' +
+      '<button type="button" class="btn-secondary" onclick="window.exportSingleOligoCSV()">\u2b07 Export CSV</button>' +
       '<button type="button" class="btn-primary" style="width:auto" onclick="window.exportSingleOligoXLSX()">\u2b07 Export XLSX</button>' +
       metaHtml +
-      '<span style="font-size:12px;color:var(--muted);width:100%">Full forward/reverse thermodynamics, pair metrics, conditions and pipeline details.</span>';
+      '<span style="font-size:12px;color:var(--muted);width:100%">Full forward/reverse thermodynamics, dye/modification/pigtail metadata, pair metrics, conditions and pipeline details.</span>';
     box.insertBefore(bar, box.firstChild);
   }
   function installManualInterceptor() {
@@ -1856,6 +1867,7 @@
             try { req = JSON.parse((callInit && callInit.body) || '{}'); } catch (e) {}
             state.lastManual = { data: data, forward: req.forward || '', reverse: req.reverse || '', dye: req.dye || '' };
             state.displayMode = 'single';
+            setSingleExportButtons(true);
             setTimeout(injectSingleExportBar, 30);
           }).catch(function () {});
         }).catch(function () {});
@@ -1885,6 +1897,7 @@
   // ── Init ──────────────────────────────────────────────────────────────
   function init() {
     ensureStyles();
+    setSingleExportButtons(false);
     installManualInterceptor();
     var zone = byId('batch-upload-zone');
     if (zone) {

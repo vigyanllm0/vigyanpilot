@@ -194,6 +194,8 @@ def test_primer_page_has_excel_upload_and_export_wiring():
         'src="/oligo-tools.js?v=', 'Drop FASTA / CSV / TSV / Excel',
         'Gene', 'Primer Name', 'Direction',
         'id="manual-dye"', 'id="batch-default-dye"',
+        'id="btn-single-export-csv"', 'id="btn-single-export-xlsx"',
+        'single-export-options', 'single-export-hint',
         'Default dye / fluorophore', 'Dye / Fluorophore',
     ):
         assert needle in html, needle
@@ -210,6 +212,8 @@ def test_primer_page_has_excel_upload_and_export_wiring():
         "Oligo Analysis", "Pair Summary", "Conditions & Method",
         "Export CSV", "Export XLSX",
         "defaultDye", "manual-dye", "batch-default-dye",
+        "setSingleExportButtons", "btn-single-export-csv", "btn-single-export-xlsx",
+        "Single primer / pair analysis export",
         "/primer/batch-analysis", "/primer/manual-analysis",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ):
@@ -472,3 +476,21 @@ def test_batch_structured_pipeline_counts_parse_info_and_dye(client):
     assert isinstance(pair["pipeline_unverified"], int)
     assert pair["pipeline_pass"] + pair["pipeline_fail"] + pair["pipeline_unverified"] >= 8
     assert pair["pipeline_unverified"] >= 1
+
+
+def test_single_primer_only_analysis_and_dye_export_payload(client):
+    r = client.post("/api/primer/manual-analysis", json={
+        "forward": "TTAGCAGCCGAGAAATACGC",
+        "dye": "NED",
+    }, headers={"X-Forwarded-For": "198.51.100.219"})
+    assert r.status_code == 200, r.get_data(as_text=True)[:400]
+    d = r.get_json()
+    assert d["schema_version"] == 2
+    assert d["reverse"] is None
+    assert d["forward"]["sequence"] == "TTAGCAGCCGAGAAATACGC"
+    assert d["forward"]["dye"] == "NED"
+    assert d["forward"]["molecular_weight"] > 1000
+    assert d["forward"]["extinction_coefficient"] > 0
+    assert d["forward"]["quality_label"]
+    assert d["pipeline"] is None
+    assert r.headers.get("Cache-Control") == "no-store"
