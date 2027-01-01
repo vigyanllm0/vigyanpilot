@@ -16,7 +16,7 @@
     return b;
   })();
   var SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
-  var state = { entries: [], fileName: '', format: '', sheets: [], lastBatch: null, lastManual: null, displayMode: '' };
+  var state = { entries: [], fileName: '', format: '', sheets: [], schemas: [], lastBatch: null, lastManual: null, displayMode: '' };
 
   function byId(id) { return document.getElementById(id); }
   function esc(v) {
@@ -24,21 +24,168 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  function cleanLabel(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
-  function cleanSeq(v) {
-    var s = String(v == null ? '' : v).trim();
-    s = s.replace(/^(?:forward|reverse|fwd|rev|f|r)\s*[:\-]\s*/i, '');
-    return s.replace(/[\s\d'"\-]/g, '').toUpperCase().replace(/U/g, 'T');
+  var KNOWN_DYES = ['6-FAM', '5-FAM', '6FAM', '6-HEX', '5-HEX', 'ATTO565', 'ATTO550', 'ATTO532',
+    'ATTO488', 'ATTO633', 'ATTO647N', 'ATTO647', 'ATTO594', 'ATTO425', 'WELLRED', 'TAMRA',
+    'Cy5.5', 'Cy5', 'Cy3', 'FAM', 'HEX', 'VIC', 'NED', 'PET', 'ROX', 'JOE', 'LIZ', 'SID',
+    'YAK', '5Phos', '5-Phos', 'Phos', 'Biotin', 'BHQ1', 'BHQ2', 'MGB'];
+  var KNOWN_PIGTAILS = ['GTTTCTT'];
+
+  function cleanLabel(v) { return String(v == null ? '' : v).replace(/^\uFEFF/, '').replace(/\s+/g, ' ').trim(); }
+  function reEsc(v) { return String(v == null ? '' : v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function stripDecor(v) {
+    var s = String(v == null ? '' : v);
+    s = s.replace(/[\u2018\u2019\u2032\u00B4]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014\u2212]/g, '-')
+      .replace(/`/g, '').replace(/\u00a0/g, ' ').trim();
+    if (s.length >= 2) {
+      var a = s.charAt(0), b = s.charAt(s.length - 1);
+      if ((a === '"' && b === '"') || (a === "'" && b === "'")) s = s.slice(1, -1).trim();
+    }
+    return s;
   }
+  function isDnaText(s) { return /^[ACGTUacgtu]+$/.test(s); }
+  function normDyeName(v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9.]/g, ''); }
+  function isKnownDyeTag(tag) {
+    var t = normDyeName(tag);
+    if (!t) return false;
+    return KNOWN_DYES.some(function (d) {
+      var n = normDyeName(d);
+      return t === n || (n.length >= 3 && t.indexOf(n) !== -1);
+    });
+  }
+  function isDyeName(v) {
+    var s = cleanLabel(v);
+    if (!s || s.length > 24) return false;
+    var u = s.toUpperCase();
+    var n = normDyeName(s);
+    if (KNOWN_DYES.some(function (d) { return n === normDyeName(d); })) return true;
+    return /^(\d+)?[-]?(FAM|HEX|VIC|NED|PET|ROX|JOE|LIZ|SID|YAK|TAMRA|ATTO|CY\d|WELLRED|BHQ|MGB|BIOTIN|PHOS)/.test(u);
+  }
+
+  // Parse a raw sequence cell: strips backticks/quotes, dye/modification tags
+  // (6-FAM-, VIC-, ATTO565-, /56-FAM/, [FAM]...), 5'/3' markers and optional
+  // 5' pigtail (GTTTCTT) while recording what was removed as metadata.
+  function parseSeqField(raw, opts) {
+    opts = opts || {};
+    var original = String(raw == null ? '' : raw).trim();
+    var s = stripDecor(original);
+    var rowDye = cleanLabel(opts.dye);
+    if (!s) return { raw: original, sequence: '', modification: '', dye: rowDye, pigtail: '' };
+    s = s.replace(/^(?:forward|reverse|fwd|rev|f|r)\s*[:\-]\s*/i, '');
+    s = s.replace(/^5\s*['\u2032]\s*[-:]?\s*/i, '').replace(/\s*[-:]?\s*3\s*['\u2032]\s*$/i, '').trim();
+    var tag = '', tag3 = '';
+    if (rowDye) {
+      var reDye = new RegExp('^[\\[(]?' + reEsc(rowDye) + '[\\])]?\\s*[-_:\\/|]?\\s*', 'i');
+      var md = s.match(reDye);
+      if (md && md[0].length > 0 && md[0].length < s.length) { s = s.slice(md[0].length); tag = rowDye; }
+    }
+    if (!tag) {
+      var slashTags = [];
+      while (true) {
+        var ms = s.match(/^\/([^\/]{1,20})\/\s*/);
+        if (!ms) break;
+        slashTags.push(ms[1].trim());
+        s = s.slice(ms[0].length);
+      }
+      if (slashTags.length) tag = slashTags.join(' + ');
+    }
+    if (!tag) {
+      var mb = s.match(/^[\[(]([^\[\]()]{1,30})[\])]\s*[-_:\/|]?\s*(.+)$/);
+      if (mb && isDnaText(mb[2].replace(/\s+/g, ''))) { tag = mb[1].trim(); s = mb[2]; }
+    }
+    if (!tag) {
+      var known = KNOWN_DYES.slice().sort(function (a, b) { return b.length - a.length; });
+      for (var ki = 0; ki < known.length; ki++) {
+        var reK = new RegExp('^\\s*[\\[(]?' + reEsc(known[ki]) + '[\\])]?\\s*[-_:\\/|]\\s*', 'i');
+        if (reK.test(s)) {
+          var mk = s.match(reK);
+          if (mk && mk[0].length < s.length) { tag = known[ki]; s = s.slice(mk[0].length); }
+          break;
+        }
+      }
+    }
+    if (!tag) {
+      for (var i = 0; i < s.length; i++) {
+        if ('-:>_/|'.indexOf(s.charAt(i)) !== -1) {
+          var prefix = s.slice(0, i).trim();
+          var suffix = s.slice(i + 1).replace(/\s+/g, '');
+          if (prefix && prefix.length <= 40 && !isDnaText(prefix.replace(/\s+/g, ''))
+              && /^[A-Za-z0-9()\[\].'+\s\/]+$/.test(prefix)
+              && suffix.length >= 4 && isDnaText(suffix)) {
+            tag = prefix.replace(/^\/+|\/+$/g, '').trim();
+            s = suffix;
+            break;
+          }
+        }
+      }
+    }
+    if (!tag) {
+      var mw = s.match(/^([A-Za-z0-9()\[\].'-]{1,30})\s+(.+)$/);
+      if (mw) {
+        var sufw = mw[2].replace(/\s+/g, '');
+        if (!isDnaText(mw[1]) && sufw.length >= 4 && isDnaText(sufw)) { tag = mw[1].trim(); s = sufw; }
+      }
+    }
+    if (!tag) {
+      for (var j = s.length - 1; j >= 0; j--) {
+        if ('-:>_/|'.indexOf(s.charAt(j)) !== -1) {
+          var pre = s.slice(0, j).replace(/\s+/g, '');
+          var post = s.slice(j + 1).trim();
+          if (pre.length >= 6 && isDnaText(pre) && post && !isDnaText(post.replace(/\s+/g, ''))
+              && /^[A-Za-z0-9()\[\].'+\s]+$/.test(post)) {
+            tag3 = post; s = pre; break;
+          }
+        }
+      }
+    }
+    var sequence = s.replace(/[\s'"`\-]/g, '').toUpperCase().replace(/U/g, 'T');
+    var pigtail = '';
+    if ((opts.isReverse || opts.pigtailHint) && sequence) {
+      for (var pi = 0; pi < KNOWN_PIGTAILS.length; pi++) {
+        var pt = KNOWN_PIGTAILS[pi];
+        if (sequence.indexOf(pt) === 0 && sequence.length >= pt.length + 8) {
+          pigtail = pt; sequence = sequence.slice(pt.length); break;
+        }
+      }
+    }
+    var modParts = [];
+    if (tag) modParts.push(tag);
+    if (tag3) modParts.push("3' " + tag3);
+    return {
+      raw: original,
+      sequence: sequence,
+      modification: modParts.join('; '),
+      dye: rowDye || (tag && isKnownDyeTag(tag) ? tag : ''),
+      pigtail: pigtail
+    };
+  }
+  function cleanSeq(v, opts) { return parseSeqField(v, opts).sequence; }
   function isStrictSeq(s) { return /^[ACGT]+$/.test(s); }
+  function seqCandidate(v) { return parseSeqField(v, { isReverse: true, pigtailHint: true }).sequence; }
   function looksLikeSeqCol(values) {
     var vals = values.map(function (v) { return String(v == null ? '' : v).trim(); }).filter(Boolean);
     if (!vals.length) return false;
     var good = [];
-    vals.forEach(function (v) { var s = cleanSeq(v); if (s.length >= 2 && isStrictSeq(s)) good.push(s); });
+    vals.forEach(function (v) { var s = seqCandidate(v); if (s.length >= 2 && isStrictSeq(s)) good.push(s); });
     if (good.length / vals.length < 0.6) return false;
     var avg = good.reduce(function (a, s) { return a + s.length; }, 0) / good.length;
     return avg >= 6 || (good.length === vals.length && good.some(function (s) { return s.length >= 4; }));
+  }
+  function looksLikeNumericCol(values) {
+    var vals = values.map(function (v) { return String(v == null ? '' : v).trim(); }).filter(Boolean);
+    if (!vals.length) return false;
+    return vals.every(function (v) { return /^[-+]?\d+(?:\.\d+)?%?$/.test(v); });
+  }
+  function looksLikeDyeCol(values) {
+    var vals = values.map(function (v) { return cleanLabel(v); }).filter(Boolean);
+    if (!vals.length) return false;
+    var good = vals.filter(function (v) {
+      var sc = seqCandidate(v);
+      if (sc.length >= 6 && isStrictSeq(sc)) return false;
+      return v.length <= 24 && isDyeName(v);
+    });
+    return good.length / vals.length >= 0.5;
   }
   function splitDirection(name) {
     var n = cleanLabel(name);
@@ -58,14 +205,18 @@
     return gene || primerName || fallback || '';
   }
   function normH(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function metadataRole(norm) {
+    if (!norm) return false;
+    if (norm === 'mod' || norm === 'conc' || norm === 'nmol' || norm === 'nmole' || norm === 'tag'
+        || norm === 'scale' || norm === 'tm' || norm === 'gc' || norm === 'length' || norm === 'size'
+        || norm === 'sno' || norm === 'srno' || norm === 'serial' || norm === 'row' || norm === 'rowno'
+        || norm === 'index' || norm === 'number' || norm === 'no') return true;
+    return /dye|fluor|channel|modification|modified|pigtail|note|comment|remark|description|concentration|purification|vendor|supplier|coordinate|position/.test(norm);
+  }
   function headerRole(norm, seqLike) {
     if (!norm) return '';
     if (norm.indexOf('direction') !== -1 || norm.indexOf('strand') !== -1 || norm.indexOf('orientation') !== -1) return 'direction';
     if (norm.indexOf('template') !== -1) return 'template';
-    if (norm === 'gene' || norm === 'genename' || norm === 'genesymbol' || norm === 'geneid'
-        || norm === 'target' || norm === 'targetname' || norm === 'locus' || norm === 'assay'
-        || norm === 'amplicon' || norm === 'sample' || norm === 'sampleid' || norm === 'organism'
-        || norm.indexOf('gene') !== -1 || norm.indexOf('target') === 0) return 'gene';
     if (norm.indexOf('forward') !== -1 || norm.indexOf('fwd') !== -1 || norm === 'f' || norm === 'for'
         || norm.indexOf('forward') === 0 || norm.indexOf('fwd') === 0) {
       if (/name|id|label/.test(norm)) return 'primer_name';
@@ -75,6 +226,11 @@
       if (/name|id|label/.test(norm)) return 'primer_name';
       return 'reverse';
     }
+    if (metadataRole(norm)) return 'metadata';
+    if (norm === 'gene' || norm === 'genename' || norm === 'genesymbol' || norm === 'geneid'
+        || norm === 'target' || norm === 'targetname' || norm === 'locus' || norm === 'assay'
+        || norm === 'amplicon' || norm === 'sample' || norm === 'sampleid' || norm === 'organism'
+        || norm.indexOf('gene') !== -1 || norm.indexOf('target') === 0) return 'gene';
     if (norm.indexOf('sequence') !== -1 || norm === 'seq' || norm === 'dnasequence'
         || norm === 'oligosequence' || norm === 'primersequence' || norm === 'sequencedna') return 'sequence';
     if (norm === 'primer' || norm === 'oligo') return seqLike ? 'sequence' : 'primer_name';
@@ -147,15 +303,19 @@
     return rows;
   }
   function detectDelimiter(text) {
-    var first = String(text || '').split(/\r?\n/).filter(function (l) { return l.trim(); })[0] || '';
-    if (first.indexOf(',') !== -1) return ',';
-    if (first.indexOf('\t') !== -1) return '\t';
-    return '';
+    var lines = String(text || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(0, 15);
+    var commas = 0, tabs = 0;
+    lines.forEach(function (l) {
+      if (l.indexOf(',') !== -1) commas++;
+      if (l.indexOf('\t') !== -1) tabs++;
+    });
+    if (!commas && !tabs) return '';
+    return tabs > commas ? '\t' : ',';
   }
 
-  function makeEntry(gene, primerName, forward, reverse, template, direction, fallback, fname, rname) {
+  function makeEntry(gene, primerName, forward, reverse, template, direction, fallback, fname, rname, meta) {
     gene = cleanLabel(gene); primerName = cleanLabel(primerName);
-    return {
+    var entry = {
       name: combineLabel(gene, primerName, fallback),
       gene: gene,
       primer_name: primerName,
@@ -166,6 +326,26 @@
       forward_name: cleanLabel(fname),
       reverse_name: cleanLabel(rname)
     };
+    if (meta) {
+      ['dye', 'forward_raw', 'reverse_raw', 'forward_modification', 'reverse_modification',
+        'forward_pigtail', 'reverse_pigtail', 'source', 'source_columns', 'source_sheet',
+        'source_row'].forEach(function (k) {
+        if (meta[k] != null && meta[k] !== '') entry[k] = meta[k];
+      });
+    }
+    return entry;
+  }
+
+  function mergeSource(a, b) {
+    var out = {}, keys = {};
+    Object.keys(a || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(b || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var x = a && a[k] != null ? String(a[k]) : '';
+      var y = b && b[k] != null ? String(b[k]) : '';
+      out[k] = (x && y && x !== y) ? (x + ' | ' + y) : (x || y);
+    });
+    return out;
   }
 
   function autoPairSingles(entries) {
@@ -188,13 +368,26 @@
         var fi = items.filter(function (x) { return x.dir === 'forward'; })[0];
         var ri = items.filter(function (x) { return x.dir === 'reverse'; })[0];
         var fe = fi.entry, re = ri.entry;
+        var meta = {
+          dye: fe.dye || re.dye || '',
+          forward_raw: fe.forward_raw || fe.forward || '',
+          reverse_raw: re.reverse_raw || re.forward_raw || re.forward || '',
+          forward_modification: fe.forward_modification || '',
+          reverse_modification: re.reverse_modification || re.forward_modification || '',
+          forward_pigtail: fe.forward_pigtail || '',
+          reverse_pigtail: re.reverse_pigtail || re.forward_pigtail || '',
+          source: mergeSource(fe.source, re.source),
+          source_columns: (fe.source_columns || re.source_columns || []).slice(),
+          source_sheet: fe.source_sheet || re.source_sheet || '',
+          source_row: fe.source_row || re.source_row || ''
+        };
+        var fname = cleanLabel(fe.primer_name || fe.name), rname = cleanLabel(re.primer_name || re.name);
         var pair = makeEntry(fe.gene || g.base, '', fe.forward, re.forward,
-          fe.template || re.template, '', g.base,
-          fe.primer_name || fe.name, re.primer_name || re.name);
+          fe.template || re.template, '', g.base, fname, rname, meta);
         pair.name = cleanLabel(fe.gene || g.base);
         pair.gene = cleanLabel(fe.gene || g.base) || g.base;
-        pair.forward_name = cleanLabel(fe.primer_name || fe.name);
-        pair.reverse_name = cleanLabel(re.primer_name || re.name);
+        pair.forward_name = fname;
+        pair.reverse_name = rname;
         out[Math.min(fi.idx, ri.idx)] = pair;
       } else {
         items.forEach(function (x) {
@@ -224,11 +417,11 @@
       }
       if (!cur) return;
       if (/^\/?rev(erse)?\s*:/i.test(line) || /^\/rev\b/i.test(line)) {
-        cur.reverse = cleanSeq(line.replace(/^\/?rev(erse)?\s*:?/i, ''));
+        cur.reverse = parseSeqField(line.replace(/^\/?rev(erse)?\s*:?/i, ''), { isReverse: true }).sequence;
       } else if (/^\/?template\s*:/i.test(line) || /^\/template\b/i.test(line)) {
         cur.template = cleanSeq(line.replace(/^\/?template\s*:?/i, ''));
       } else {
-        cur.forward += cleanSeq(line);
+        cur.forward += parseSeqField(line, { isReverse: false }).sequence;
       }
     });
     if (cur) raw.push(cur);
@@ -254,8 +447,11 @@
         var fi = items.filter(function (x) { return x.dir === 'forward'; })[0];
         var ri = items.filter(function (x) { return x.dir === 'reverse'; })[0];
         if (fi.item.forward && ri.item.forward && !fi.item.reverse) {
-          out[Math.min(fi.idx, ri.idx)] = makeEntry(base, '', fi.item.forward, ri.item.forward,
-            fi.item.template || ri.item.template, '', base, fi.item.name, ri.item.name);
+          var revInfo = parseSeqField(ri.item.forward, { isReverse: true });
+          out[Math.min(fi.idx, ri.idx)] = makeEntry(base, '', fi.item.forward, revInfo.sequence,
+            fi.item.template || ri.item.template, '', base, fi.item.name, ri.item.name,
+            { forward_raw: fi.item.forward, reverse_raw: ri.item.forward,
+              reverse_modification: revInfo.modification, reverse_pigtail: revInfo.pigtail });
           return;
         }
       }
@@ -268,6 +464,7 @@
     return {
       entries: entries, format: 'FASTA',
       sheets: sourceName ? [sourceName] : [],
+      schemas: [],
       warnings: entries.length ? [] : ['No FASTA sequences found.']
     };
   }
@@ -275,78 +472,181 @@
   function parseSheetRows(sheetName, rows, sourceFile) {
     rows = (rows || []).map(function (r) { return (r || []).map(function (c) { return String(c == null ? '' : c).trim(); }); })
       .filter(function (r) { return r.some(function (c) { return c !== ''; }); });
-    if (!rows.length) return { entries: [], warnings: [] };
+    if (!rows.length) return { entries: [], warnings: [], source_columns: [], schema: [] };
     var maxLen = Math.max.apply(null, rows.map(function (r) { return r.length; }));
     rows = rows.map(function (r) { while (r.length < maxLen) r.push(''); return r; });
     var tokens = ['gene', 'forward', 'fwd', 'reverse', 'rev', 'sequence', 'seq', 'primer', 'name', 'id',
-      'oligo', 'direction', 'strand', 'template', 'target', 'sample', 'amplicon', 'locus', 'label', 'organism'];
+      'oligo', 'direction', 'strand', 'template', 'target', 'sample', 'amplicon', 'locus', 'label',
+      'organism', 'marker', 'dye', 'fluor', 'channel', 'modification', 'mod', 'tag', 'pigtail', 'note',
+      'comment', 'remark'];
     function headerScore(row) {
-      return row.reduce(function (n, c) {
+      var sc = 0;
+      row.forEach(function (c) {
         var nh = normH(c);
-        return n + (nh && tokens.some(function (t) { return nh.indexOf(t) !== -1; }) ? 1 : 0);
-      }, 0);
+        if (nh && tokens.some(function (t) { return nh.indexOf(t) !== -1; })) sc += 1;
+      });
+      return sc;
     }
     var headerIdx = null, best = 0;
-    for (var hi = 0; hi < Math.min(rows.length, 8); hi++) {
+    for (var hi = 0; hi < Math.min(rows.length, 15); hi++) {
       var sc = headerScore(rows[hi]);
+      var seqCells = rows[hi].filter(function (c) { var s = seqCandidate(c); return s.length >= 8 && isStrictSeq(s); }).length;
+      sc -= seqCells * 0.75;
       if (sc > best) { best = sc; headerIdx = hi; }
     }
     if (best < 1 && rows.length > 1) {
       for (var hj = 0; hj < Math.min(rows[0].length, rows[1].length); hj++) {
         var r0 = rows[0][hj], r1 = rows[1][hj];
-        if (r0 && r0.length <= 40 && !isStrictSeq(cleanSeq(r0)) && isStrictSeq(cleanSeq(r1)) && cleanSeq(r1).length >= 2) {
-          headerIdx = 0; break;
-        }
+        var r0seq = seqCandidate(r0), r1seq = seqCandidate(r1);
+        if (r0 && r0.length <= 40 && !(isStrictSeq(r0seq) && r0seq.length >= 6)
+            && isStrictSeq(r1seq) && r1seq.length >= 4) { headerIdx = 0; break; }
       }
     }
     var header = headerIdx !== null ? rows[headerIdx] : null;
-    var dataRows = headerIdx !== null ? rows.slice(headerIdx + 1) : rows;
-    if (!dataRows.length) return { entries: [], warnings: [] };
+    var dataRows = headerIdx !== null ? rows.slice(headerIdx + 1) : rows.slice();
+    if (!dataRows.length) return { entries: [], warnings: [], source_columns: [], schema: [] };
+    dataRows = dataRows.filter(function (r) {
+      if (header) {
+        var same = true;
+        for (var c = 0; c < maxLen; c++) { if (cleanLabel(r[c]) !== cleanLabel(header[c])) { same = false; break; } }
+        if (same) return false;
+      }
+      return r.some(function (c) { return cleanLabel(c) !== ''; });
+    });
+    if (!dataRows.length) return { entries: [], warnings: [], source_columns: [], schema: [] };
 
-    var profiles = [];
+    var usedCols = [];
+    for (var uj = 0; uj < maxLen; uj++) {
+      var has = (header && cleanLabel(header[uj]) !== '') || dataRows.some(function (r) { return cleanLabel(r[uj]) !== ''; });
+      if (has) usedCols.push(uj);
+    }
+    if (!usedCols.length) return { entries: [], warnings: [], source_columns: [], schema: [] };
+    function compact(row) { return usedCols.map(function (j) { return row[j] != null ? row[j] : ''; }); }
+    if (header) header = compact(header);
+    dataRows = dataRows.map(compact);
+    maxLen = usedCols.length;
+
+    var sourceColumns = [], seenLabels = {};
+    for (var sj = 0; sj < maxLen; sj++) {
+      var lab = header ? cleanLabel(header[sj]) : '';
+      if (!lab) lab = 'Column ' + colLetter(sj);
+      var baseLab = lab, nDup = 1;
+      while (seenLabels[lab.toLowerCase()]) { nDup++; lab = baseLab + ' (' + nDup + ')'; }
+      seenLabels[lab.toLowerCase()] = true;
+      sourceColumns.push(lab);
+    }
+
+    var profiles = [], dyeProfiles = [], numericProfiles = [];
     for (var j = 0; j < maxLen; j++) {
-      profiles.push(looksLikeSeqCol(dataRows.map(function (r) { return r[j]; })));
+      var colVals = dataRows.map(function (r) { return r[j]; });
+      profiles.push(looksLikeSeqCol(colVals));
+      dyeProfiles.push(looksLikeDyeCol(colVals));
+      numericProfiles.push(looksLikeNumericCol(colVals));
     }
     var roles = [];
-    for (var k = 0; k < maxLen; k++) roles.push(header ? headerRole(normH(header[k]), profiles[k]) : '');
+    for (var k = 0; k < maxLen; k++) {
+      var norm = header ? normH(header[k]) : '';
+      var role = header ? headerRole(norm, profiles[k]) : '';
+      if (!profiles[k] && dyeProfiles[k] && (!header || !role)) role = 'metadata';
+      if (!profiles[k] && numericProfiles[k] && (!header || !role)) role = 'metadata';
+      roles.push(role);
+    }
     function firstRole(role) { for (var x = 0; x < roles.length; x++) if (roles[x] === role) return x; return null; }
     var fwdIdx = firstRole('forward'), revIdx = firstRole('reverse'), seqIdx = firstRole('sequence');
-    var geneIdx = firstRole('gene'), nameIdx = firstRole('primer_name');
-    var dirIdx = firstRole('direction'), tmplIdx = firstRole('template');
+    var declared = [fwdIdx, revIdx, seqIdx].filter(function (x) { return x !== null; });
+    var extraSeq = [];
+    for (var c = 0; c < maxLen; c++) {
+      if (profiles[c] && declared.indexOf(c) === -1 && roles[c] !== 'metadata'
+          && roles[c] !== 'direction' && roles[c] !== 'template' && roles[c] !== 'ignored') extraSeq.push(c);
+    }
     if (fwdIdx === null && revIdx === null && seqIdx === null) {
-      var seqCols = [];
-      for (var c = 0; c < maxLen; c++) if (profiles[c] && !roles[c]) seqCols.push(c);
-      if (seqCols.length >= 2) { fwdIdx = seqCols[0]; revIdx = seqCols[1]; }
-      else if (seqCols.length === 1) seqIdx = seqCols[0];
+      if (extraSeq.length >= 2) {
+        fwdIdx = extraSeq[0]; revIdx = extraSeq[1];
+        extraSeq.slice(2).forEach(function (x) { roles[x] = 'ignored'; });
+      } else if (extraSeq.length === 1) { seqIdx = extraSeq[0]; }
+    } else {
+      if (fwdIdx !== null && revIdx === null && seqIdx === null && extraSeq.length) revIdx = extraSeq[0];
+      else if (revIdx !== null && fwdIdx === null && seqIdx === null && extraSeq.length) fwdIdx = extraSeq[0];
+      else if (fwdIdx === null && revIdx === null && seqIdx !== null && extraSeq.length) revIdx = extraSeq[0];
     }
-    if (geneIdx === null || nameIdx === null) {
-      var seqSet = [fwdIdx, revIdx, seqIdx].filter(function (x) { return x !== null; });
+
+    if (fwdIdx !== null && roles[fwdIdx] === '') roles[fwdIdx] = 'forward';
+    if (revIdx !== null && roles[revIdx] === '') roles[revIdx] = 'reverse';
+    if (seqIdx !== null && roles[seqIdx] === '') roles[seqIdx] = 'sequence';
+    var geneRoles = [], nameRoles = [];
+    for (var rj = 0; rj < maxLen; rj++) {
+      if (roles[rj] === 'gene') geneRoles.push(rj);
+      else if (roles[rj] === 'primer_name') nameRoles.push(rj);
+    }
+    var geneIdx = null, nameIdx = null;
+    if (geneRoles.length && nameRoles.length) { geneIdx = geneRoles[0]; nameIdx = nameRoles[0]; }
+    else if (nameRoles.length >= 2) { geneIdx = nameRoles[0]; nameIdx = nameRoles[1]; roles[geneIdx] = 'gene'; }
+    else if (nameRoles.length === 1) { nameIdx = nameRoles[0]; }
+    else if (geneRoles.length === 1) { geneIdx = geneRoles[0]; }
+    else if (geneRoles.length >= 2) { geneIdx = geneRoles[0]; nameIdx = geneRoles[1]; }
+    var dirIdx = firstRole('direction'), tmplIdx = firstRole('template');
+    var seqSet = [fwdIdx, revIdx, seqIdx].filter(function (x) { return x !== null; });
+    if (geneIdx === null && nameIdx === null) {
       var textCols = [];
-      for (var t = 0; t < maxLen; t++) {
-        if (seqSet.indexOf(t) === -1 && t !== geneIdx && t !== nameIdx
-            && roles[t] !== 'direction' && roles[t] !== 'template' && roles[t] !== 'ignored'
-            && !profiles[t]) textCols.push(t);
+      for (var tj = 0; tj < maxLen; tj++) {
+        if (seqSet.indexOf(tj) !== -1) continue;
+        if (roles[tj] && roles[tj] !== '') continue;
+        if (profiles[tj] || dyeProfiles[tj] || numericProfiles[tj]) continue;
+        textCols.push(tj);
       }
-      if (geneIdx === null && textCols.length) geneIdx = textCols.shift();
-      if (nameIdx === null && textCols.length) nameIdx = textCols.shift();
-      if (header === null && geneIdx === null && nameIdx !== null) { geneIdx = nameIdx; nameIdx = null; }
+      if (textCols.length) {
+        geneIdx = textCols.shift();
+        if (roles[geneIdx] === '') roles[geneIdx] = 'gene';
+        if (textCols.length) { nameIdx = textCols.shift(); if (roles[nameIdx] === '') roles[nameIdx] = 'primer_name'; }
+      }
     }
+    var dyeIdx = null;
+    for (var dci = 0; dci < maxLen; dci++) {
+      var normD = header ? normH(header[dci]) : '';
+      if (roles[dci] === 'metadata' && (header ? /dye|fluor|channel/.test(normD) : dyeProfiles[dci])) { dyeIdx = dci; break; }
+    }
+    if (dyeIdx === null && header === null) {
+      for (var dcj = 0; dcj < maxLen; dcj++) {
+        if (roles[dcj] === 'metadata' && dyeProfiles[dcj] && !profiles[dcj]) { dyeIdx = dcj; break; }
+      }
+    }
+    var revPigtailHint = false;
+    if (revIdx !== null && header) revPigtailHint = /pigtail|tail/i.test(header[revIdx] || '');
+
     function cell(row, idx) { return idx !== null && idx < row.length ? String(row[idx] || '').trim() : ''; }
+    function sourceMap(row) {
+      var obj = {};
+      sourceColumns.forEach(function (label, idx) { obj[label] = row[idx] != null ? String(row[idx]) : ''; });
+      return obj;
+    }
+    function rowNumber(di) {
+      return (headerIdx !== null ? headerIdx + 1 : 0) + di + 1;
+    }
+    function parseDirection(dr) {
+      dr = cleanLabel(dr).toLowerCase();
+      if (!dr) return '';
+      if (/^(f|forward|fwd|for|sense|5|5'|5prime)$/.test(dr) || dr.indexOf('for') === 0) return 'forward';
+      if (/^(r|reverse|rev|antisense|3|3'|3prime)$/.test(dr) || dr.indexOf('rev') === 0) return 'reverse';
+      return '';
+    }
     var entries = [], pairNo = 0, singleNo = 0;
 
     if (dirIdx !== null && fwdIdx === null && revIdx === null && seqIdx !== null) {
       var groups = {}, order = [];
-      dataRows.forEach(function (row, ridx) {
+      dataRows.forEach(function (row, di) {
         var rawSeq = cell(row, seqIdx);
-        if (!cleanSeq(rawSeq)) return;
+        if (!rawSeq) return;
         var gene = cell(row, geneIdx), pname = cell(row, nameIdx), tmpl = cell(row, tmplIdx);
-        var dr = cleanLabel(cell(row, dirIdx)).toLowerCase();
-        var dir = '';
-        if (/^(f|forward|fwd|for|sense|5|5'|5prime)$/.test(dr) || dr.indexOf('for') === 0) dir = 'forward';
-        else if (/^(r|reverse|rev|antisense|3|3'|3prime)$/.test(dr) || dr.indexOf('rev') === 0) dir = 'reverse';
-        var key = gene || splitDirection(pname).base || pname || ('Row ' + (ridx + 1));
+        var dir = parseDirection(cell(row, dirIdx));
+        var dyeVal = cell(row, dyeIdx);
+        var info = parseSeqField(rawSeq, { dye: dir === 'reverse' ? '' : dyeVal, isReverse: dir === 'reverse', pigtailHint: dir === 'reverse' });
+        if (!info.sequence) return;
+        var key = gene || splitDirection(pname).base || pname || ('Row ' + (di + 1));
         if (!groups[key]) { groups[key] = []; order.push(key); }
-        groups[key].push({ dir: dir, seq: rawSeq, gene: gene, pname: pname, tmpl: tmpl });
+        groups[key].push({
+          dir: dir, seq: info.sequence, info: info, rawSeq: rawSeq, dye: dyeVal || info.dye || '',
+          gene: gene, pname: pname, tmpl: tmpl, source: sourceMap(row), rowNum: rowNumber(di)
+        });
       });
       order.forEach(function (key) {
         var items = groups[key];
@@ -355,46 +655,101 @@
           var fi = items.filter(function (x) { return x.dir === 'forward'; })[0];
           var ri = items.filter(function (x) { return x.dir === 'reverse'; })[0];
           pairNo++;
+          var merged = {};
+          sourceColumns.forEach(function (label) {
+            var a = fi.source[label] || '', b = ri.source[label] || '';
+            merged[label] = (a && b && a !== b) ? (a + ' | ' + b) : (a || b);
+          });
+          var meta = {
+            dye: fi.dye || ri.dye || '',
+            forward_raw: fi.rawSeq, reverse_raw: ri.rawSeq,
+            forward_modification: fi.info.modification, reverse_modification: ri.info.modification,
+            forward_pigtail: fi.info.pigtail, reverse_pigtail: ri.info.pigtail,
+            source: merged, source_columns: sourceColumns.slice(),
+            source_sheet: sheetName || '', source_row: fi.rowNum
+          };
           entries.push(makeEntry(fi.gene || key, fi.pname, fi.seq, ri.seq, fi.tmpl || ri.tmpl,
-            '', 'Primer pair ' + pairNo, fi.pname, ri.pname));
+            '', 'Primer pair ' + pairNo, fi.pname, ri.pname, meta));
         } else {
           items.forEach(function (it) {
             singleNo++;
+            var metaS = {
+              dye: it.dye, forward_raw: it.rawSeq, reverse_raw: '',
+              forward_modification: it.info.modification, reverse_modification: '',
+              forward_pigtail: it.info.pigtail, reverse_pigtail: '',
+              source: it.source, source_columns: sourceColumns.slice(),
+              source_sheet: sheetName || '', source_row: it.rowNum
+            };
             entries.push(makeEntry(it.gene || key, it.pname, it.seq, '', it.tmpl,
-              it.dir, 'Oligo ' + singleNo));
+              it.dir, 'Oligo ' + singleNo, '', '', metaS));
           });
         }
       });
     } else {
-      dataRows.forEach(function (row) {
+      dataRows.forEach(function (row, di) {
         var fwdRaw = fwdIdx !== null ? cell(row, fwdIdx) : (seqIdx !== null ? cell(row, seqIdx) : '');
         var revRaw = revIdx !== null ? cell(row, revIdx) : '';
         var gene = cell(row, geneIdx), pname = cell(row, nameIdx), tmpl = cell(row, tmplIdx);
-        var fwdSeq = cleanSeq(fwdRaw), revSeq = cleanSeq(revRaw);
+        var dyeVal = cell(row, dyeIdx);
+        var fwdInfo = parseSeqField(fwdRaw, { dye: dyeVal, isReverse: false });
+        var revInfo = parseSeqField(revRaw, { dye: '', isReverse: true, pigtailHint: revPigtailHint });
+        var fwdSeq = fwdInfo.sequence, revSeq = revInfo.sequence;
         if (!fwdSeq && !revSeq) return;
         var direction = '';
-        if (!fwdSeq && revSeq) { fwdSeq = revSeq; revSeq = ''; direction = 'reverse'; }
+        if (!fwdSeq && revSeq) {
+          fwdSeq = revSeq; revSeq = '';
+          direction = 'reverse';
+          fwdInfo = revInfo;
+          fwdRaw = revRaw;
+          dyeVal = revInfo.dye || dyeVal;
+        }
+        var srcObj = sourceMap(row);
+        var metaD = {
+          dye: dyeVal || fwdInfo.dye || revInfo.dye || '',
+          forward_raw: String(fwdRaw == null ? '' : fwdRaw).trim(),
+          reverse_raw: direction === 'reverse' ? '' : String(revRaw == null ? '' : revRaw).trim(),
+          forward_modification: fwdInfo.modification || '',
+          reverse_modification: direction === 'reverse' ? '' : (revInfo.modification || ''),
+          forward_pigtail: fwdInfo.pigtail || '',
+          reverse_pigtail: direction === 'reverse' ? '' : (revInfo.pigtail || ''),
+          source: srcObj, source_columns: sourceColumns.slice(),
+          source_sheet: sheetName || '', source_row: rowNumber(di)
+        };
         if (fwdSeq && revSeq) {
           pairNo++;
           var fn = pname ? pname + '_F' : (gene ? gene + '_F' : '');
           var rn = pname ? pname + '_R' : (gene ? gene + '_R' : '');
-          entries.push(makeEntry(gene, pname, fwdSeq, revSeq, tmpl, '', 'Primer pair ' + pairNo, fn, rn));
+          entries.push(makeEntry(gene, pname, fwdSeq, revSeq, tmpl, '', 'Primer pair ' + pairNo, fn, rn, metaD));
         } else {
           singleNo++;
-          entries.push(makeEntry(gene, pname, fwdSeq, '', tmpl, direction, 'Oligo ' + singleNo));
+          entries.push(makeEntry(gene, pname, fwdSeq, '', tmpl, direction, 'Oligo ' + singleNo, '', '', metaD));
         }
       });
     }
-    // If sheet has a meaningful name and no gene/name columns, use it as fallback label
     if (sheetName && !/^sheet\d*$/i.test(sheetName) && geneIdx === null && nameIdx === null) {
       entries.forEach(function (e) { if (e.gene) return; e.gene = sheetName; e.name = combineLabel(sheetName, e.primer_name, e.name); });
     }
-    return { entries: autoPairSingles(entries), warnings: [] };
+    var roleLabels = {
+      gene: 'Name / Gene', primer_name: 'Name / Primer', forward: 'Forward sequence',
+      reverse: 'Reverse sequence', sequence: 'Sequence', direction: 'Direction',
+      template: 'Template', metadata: 'Metadata / other'
+    };
+    var schema = sourceColumns.map(function (label, idx) {
+      var meaning = roleLabels[roles[idx]] || 'Other / metadata';
+      if (idx === dyeIdx) meaning = 'Dye / Fluorophore';
+      return { column: label, role: roles[idx] || '', meaning: meaning };
+    });
+    return {
+      entries: autoPairSingles(entries),
+      warnings: [],
+      source_columns: sourceColumns,
+      schema: schema
+    };
   }
 
   function parseTextFile(text, filename) {
     var trimmed = String(text || '').trim();
-    if (!trimmed) return { entries: [], format: 'empty', sheets: [], warnings: ['File is empty.'] };
+    if (!trimmed) return { entries: [], format: 'empty', sheets: [], schemas: [], warnings: ['File is empty.'] };
     if (trimmed.charAt(0) === '>') return parseFastaText(trimmed, filename);
     var delim = detectDelimiter(trimmed);
     if (delim) {
@@ -404,25 +759,32 @@
         entries: parsed.entries,
         format: delim === '\t' ? 'TSV' : 'CSV',
         sheets: [filename],
+        schemas: parsed.schema && parsed.schema.length ? [{ sheet: filename, columns: parsed.schema }] : [],
+        source_columns: parsed.source_columns || [],
         warnings: parsed.entries.length ? [] : ['No primer sequences found. Expected columns like Gene + Forward + Reverse or Gene + Primer Name + Sequence.']
       };
     }
-    // Plain lines: one sequence per line (or optional "name sequence")
     var entries = [];
     trimmed.split(/\r?\n/).forEach(function (line, idx) {
       line = line.trim();
       if (!line || line.charAt(0) === '#') return;
       var parts = line.split(/\s+/);
-      var maybeName = '', seq = cleanSeq(line);
-      if (parts.length === 2 && isStrictSeq(cleanSeq(parts[1])) && !isStrictSeq(cleanSeq(parts[0]))) {
-        maybeName = parts[0]; seq = cleanSeq(parts[1]);
+      var maybeName = '', info = parseSeqField(line);
+      if (parts.length === 2) {
+        var p1 = parseSeqField(parts[1], { isReverse: true, pigtailHint: true });
+        if (isStrictSeq(p1.sequence) && p1.sequence.length >= 2 && !isStrictSeq(parseSeqField(parts[0]).sequence)) {
+          maybeName = parts[0]; info = parseSeqField(parts[1], { isReverse: true });
+        }
       }
-      if (seq.length >= 2 && isStrictSeq(seq)) {
+      if (info.sequence.length >= 2 && isStrictSeq(info.sequence)) {
         entries.push(makeEntry(maybeName || ('Oligo ' + (entries.length + 1)), maybeName || '',
-          seq, '', '', '', 'Oligo ' + (idx + 1)));
+          info.sequence, '', '', '', 'Oligo ' + (idx + 1), '', '', {
+            dye: info.dye, forward_raw: line, forward_modification: info.modification,
+            forward_pigtail: info.pigtail, source_sheet: filename || '', source_row: idx + 1
+          }));
       }
     });
-    return { entries: entries, format: 'text', sheets: [filename], warnings: entries.length ? [] : ['No sequences found.'] };
+    return { entries: entries, format: 'text', sheets: [filename], schemas: [], warnings: entries.length ? [] : ['No sequences found.'] };
   }
 
   async function parseUploadedFile(file) {
@@ -432,7 +794,7 @@
       var XLSX = await ensureXLSX();
       var buf = await readFileBuffer(file);
       var wb = XLSX.read(buf, { type: 'array' });
-      var all = [], warnings = [], sheets = [];
+      var all = [], warnings = [], sheets = [], schemas = [];
       wb.SheetNames.forEach(function (sheetName) {
         var ws = wb.Sheets[sheetName];
         if (!ws) return;
@@ -441,10 +803,11 @@
         if (parsed.entries.length) {
           sheets.push(sheetName);
           all = all.concat(parsed.entries);
+          if (parsed.schema && parsed.schema.length) schemas.push({ sheet: sheetName, columns: parsed.schema });
         }
       });
       if (!all.length) warnings.push('No primer sequences found in the workbook. Expected columns like Gene + Forward + Reverse or Gene + Primer Name + Sequence.');
-      return { entries: all, format: 'Excel (.xlsx/.xls)', sheets: sheets.length ? sheets : wb.SheetNames.slice(0, 3), warnings: warnings };
+      return { entries: all, format: 'Excel (.xlsx/.xls)', sheets: sheets.length ? sheets : wb.SheetNames.slice(0, 3), schemas: schemas, warnings: warnings };
     }
     var text = await readFileText(file);
     return parseTextFile(text, name);
@@ -469,12 +832,25 @@
     return (n / 1024 / 1024).toFixed(2) + ' MB';
   }
 
+  function schemaSummaryHTML(schemas) {
+    if (!schemas || !schemas.length) return '';
+    var parts = [];
+    schemas.forEach(function (s) {
+      var cols = (s.columns || []).map(function (c) {
+        return '<strong>' + esc(c.column) + '</strong> \u2192 ' + esc(c.meaning);
+      }).join(' \u00b7 ');
+      if (cols) parts.push((schemas.length > 1 && s.sheet ? '<em>' + esc(s.sheet) + '</em>: ' : '') + cols);
+    });
+    return parts.join('<br>');
+  }
+
   async function processBatchFile(file) {
     if (!file) return;
     state.entries = [];
     state.fileName = file.name || '';
     state.format = '';
     state.sheets = [];
+    state.schemas = [];
     setBatchButton(false);
     setBatchInfo('<span style="color:var(--primary)">Reading ' + esc(file.name || 'file') + ' \u2014 ' + esc(fileSizeInfo(file.size)) + '\u2026</span>');
     try {
@@ -482,25 +858,34 @@
       state.entries = parsed.entries || [];
       state.format = parsed.format || '';
       state.sheets = parsed.sheets || [];
-      var genes = {};
-      var pairs = 0, singles = 0, oligoCount = 0;
+      state.schemas = parsed.schemas || [];
+      var genes = {}, nameLabels = {};
+      var pairs = 0, singles = 0, oligoCount = 0, hasGene = false;
       state.entries.forEach(function (e) {
-        if (e.gene && e.gene.length < 60) genes[e.gene] = 1;
+        if (e.gene) hasGene = true;
+        var lab = e.gene || e.primer_name || e.name;
+        if (lab && lab.length < 80) {
+          if (e.gene) genes[e.gene] = 1; else nameLabels[lab] = 1;
+        }
         if (e.reverse) { pairs++; oligoCount += 2; } else { singles++; oligoCount += 1; }
       });
-      var geneNames = Object.keys(genes);
+      var geneNames = Object.keys(genes), labelNames = Object.keys(nameLabels);
       if (!state.entries.length) {
         setBatchButton(false);
         setBatchInfo('\u274c ' + esc(file.name) + ' \u2014 no usable primer sequences found. ' +
-          'Expected Excel/CSV columns such as <code>Gene, Forward, Reverse</code>, <code>Gene, Primer Name, Sequence</code>, ' +
-          'or FASTA headers <code>&gt;GENE_F</code>.', true);
+          'The tool scans the sheet columns automatically: expected a name/sample column plus primer sequence columns ' +
+          '<code>Forward</code> + <code>Reverse</code>, or a single <code>Sequence</code> column (± direction). ' +
+          'Excel/CSV/TSV and FASTA are accepted.', true);
         return;
       }
       var summary = '\u2713 <strong>' + esc(file.name) + '</strong> \u2014 detected <strong>' + esc(state.format || 'tabular') + '</strong> \u00b7 ' +
         state.entries.length + ' entr' + (state.entries.length === 1 ? 'y' : 'ies') + ' \u00b7 ' + oligoCount + ' oligo' + (oligoCount === 1 ? '' : 's') + ' \u00b7 ' +
         pairs + ' primer pair' + (pairs === 1 ? '' : 's') + (singles ? ' + ' + singles + ' single oligo' + (singles === 1 ? '' : 's') : '') +
-        (geneNames.length ? ' \u00b7 ' + geneNames.length + ' gene' + (geneNames.length === 1 ? '' : 's') : '');
+        (geneNames.length ? ' \u00b7 ' + geneNames.length + ' gene' + (geneNames.length === 1 ? '' : 's') : '') +
+        (labelNames.length ? ' \u00b7 ' + labelNames.length + ' name' + (labelNames.length === 1 ? '' : 's') : '');
       if (state.sheets.length > 1) summary += '<br><span style="color:var(--muted)">Sheets: ' + esc(state.sheets.join(', ')) + '</span>';
+      var schemaHtml = schemaSummaryHTML(state.schemas);
+      if (schemaHtml) summary += '<br><span style="color:var(--muted)">Columns detected: ' + schemaHtml + '</span>';
       var preview = state.entries.slice(0, 4).map(function (e) {
         var nm = e.name || e.gene || e.primer_name || (e.forward || '').slice(0, 18);
         return esc(nm) + (e.forward ? ' <span style="color:var(--muted)">' + esc(e.forward.slice(0, 16)) + (e.forward.length > 16 ? '\u2026' : '') + '</span>' : '');
@@ -552,7 +937,11 @@
     { key: 'primer_name', label: 'Primer Name', type: 'text', desc: 'Primer/oligo name from the file (or derived from gene + direction)' },
     { key: 'entry_name', label: 'Sample / Pair Label', type: 'text', desc: 'Row/entry label shown in the analysis output' },
     { key: 'oligo_role', label: 'Direction / Role', type: 'text', desc: 'Forward, Reverse or single oligo direction' },
-    { key: 'sequence', label: 'Sequence (5\u2032\u21923\u2032)', type: 'text', desc: 'Normalized DNA sequence, 5\u2032 to 3\u2032 (U converted to T)' },
+    { key: 'sequence', label: 'Sequence (5\u2032\u21923\u2032)', type: 'text', desc: 'Cleaned DNA sequence analysed (dye tags, backticks and 5\u2032 pigtail removed; U converted to T)' },
+    { key: 'raw_sequence', label: 'Raw Input Sequence', type: 'text', desc: 'Original sequence text from the uploaded file (including dye tag / pigtail / backticks if present)' },
+    { key: 'dye', label: 'Dye / Fluorophore', type: 'text', desc: 'Fluorescent dye label from the file or sequence prefix (e.g. 6-FAM, VIC, NED, ATTO565)' },
+    { key: 'modification', label: '5\u2032 Modification / Tag', type: 'text', desc: '5\u2032 modification/tag removed before thermodynamic analysis' },
+    { key: 'pigtail', label: '5\u2032 Pigtail / Tail', type: 'text', desc: '5\u2032 pigtail (e.g. GTTTCTT) removed before thermodynamic analysis' },
     { key: 'length', label: 'Length (nt)', type: 'int', desc: 'Number of bases' },
     { key: 'a_count', label: 'A', type: 'int', desc: 'Adenine count' },
     { key: 't_count', label: 'T', type: 'int', desc: 'Thymine count' },
@@ -599,6 +988,11 @@
     { key: 'gene', label: 'Gene / Target' },
     { key: 'primer_name', label: 'Primer Name' },
     { key: 'entry_name', label: 'Sample / Pair Label' },
+    { key: 'dye', label: 'Dye / Fluorophore' },
+    { key: 'forward_modification', label: 'Forward 5\u2032 Modification' },
+    { key: 'reverse_modification', label: 'Reverse 5\u2032 Modification' },
+    { key: 'forward_pigtail', label: 'Forward 5\u2032 Pigtail' },
+    { key: 'reverse_pigtail', label: 'Reverse 5\u2032 Pigtail' },
     { key: 'forward_name', label: 'Forward Primer Name' },
     { key: 'reverse_name', label: 'Reverse Primer Name' },
     { key: 'forward_seq', label: 'Forward Sequence' },
@@ -621,6 +1015,10 @@
   ];
 
   function fmtDisplay(row, col) {
+    if (col.sourceLabel != null) {
+      var sv = row && row.source ? row.source[col.sourceLabel] : '';
+      return sv == null ? '' : String(sv);
+    }
     var v = row ? row[col.key] : '';
     if (col.key === 'warnings' || col.key === 'pair_warnings') {
       if (Array.isArray(v)) return v.length ? v.join('; ') : 'None';
@@ -633,6 +1031,10 @@
     return v == null ? '' : String(v);
   }
   function exportValue(row, col) {
+    if (col.sourceLabel != null) {
+      var sv = row && row.source ? row.source[col.sourceLabel] : '';
+      return sv == null ? '' : String(sv);
+    }
     var v = row ? row[col.key] : '';
     if (col.key === 'warnings' || col.key === 'pair_warnings') return Array.isArray(v) ? v.join('; ') : (v == null ? '' : String(v));
     if (col.type === 'bool') return v ? 'Yes' : 'No';
@@ -668,6 +1070,11 @@
       oligo_role: info.role || record.role || 'Forward'
     };
     Object.keys(record).forEach(function (k) { if (!(k in rec)) rec[k] = record[k]; });
+    if (rec.dye == null) rec.dye = info.dye || '';
+    if (rec.raw_sequence == null) rec.raw_sequence = info.raw_sequence || '';
+    if (rec.modification == null) rec.modification = info.modification || '';
+    if (rec.pigtail == null) rec.pigtail = info.pigtail || '';
+    if (info.source) rec.source = info.source;
     rec.pair_tm_delta = pair.tm_delta;
     rec.pair_cross_dimer_dg = pair.cross_dimer_dg;
     rec.pair_cross_dimer_tm = pair.cross_dimer_tm;
@@ -684,23 +1091,52 @@
   function flattenBatchResponse(resp, meta) {
     meta = meta || {};
     var rows = [], pairs = [], conditions = resp.conditions || {};
+    var sourceColumns = [];
+    function addSourceCols(cols) {
+      (cols || []).forEach(function (label) {
+        label = cleanLabel(label);
+        if (label && sourceColumns.indexOf(label) === -1) sourceColumns.push(label);
+      });
+    }
+    if (Array.isArray(resp.source_columns)) addSourceCols(resp.source_columns);
+    (resp.results || []).forEach(function (entry) {
+      if (Array.isArray(entry.source_columns)) addSourceCols(entry.source_columns);
+      if (entry.source && typeof entry.source === 'object') addSourceCols(Object.keys(entry.source));
+    });
+    if (Array.isArray(meta.sourceColumns)) addSourceCols(meta.sourceColumns);
     (resp.results || []).forEach(function (entry) {
       var f = entry.forward, r = entry.reverse;
+      var src = (entry.source && typeof entry.source === 'object') ? entry.source : {};
       if (f) {
         var fname = f.primer_name || entry.primer_name || '';
-        if (!fname) fname = entry.gene ? entry.gene + '_F' : 'Forward';
-        rows.push(flattenOligo(f, { gene: entry.gene || entry.name, primer_name: fname, entry_name: entry.name, role: f.role || 'Forward', pair: entry.pair, conditions: conditions }));
+        if (!fname) fname = entry.gene ? entry.gene + '_F' : (entry.name ? entry.name + '_F' : 'Forward');
+        rows.push(flattenOligo(f, {
+          gene: entry.gene || entry.name || '', primer_name: fname, entry_name: entry.name,
+          role: f.role || 'Forward', pair: entry.pair, conditions: conditions,
+          source: src, dye: f.dye || entry.dye || '', raw_sequence: f.raw_sequence || entry.forward_raw || '',
+          modification: f.modification || entry.forward_modification || '', pigtail: f.pigtail || entry.forward_pigtail || ''
+        }));
       }
       if (r) {
         var rname = r.primer_name || entry.primer_name || '';
-        if (!rname) rname = entry.gene ? entry.gene + '_R' : 'Reverse';
-        rows.push(flattenOligo(r, { gene: entry.gene || entry.name, primer_name: rname, entry_name: entry.name, role: r.role || 'Reverse', pair: entry.pair, conditions: conditions }));
+        if (!rname) rname = entry.gene ? entry.gene + '_R' : (entry.name ? entry.name + '_R' : 'Reverse');
+        rows.push(flattenOligo(r, {
+          gene: entry.gene || entry.name || '', primer_name: rname, entry_name: entry.name,
+          role: r.role || 'Reverse', pair: entry.pair, conditions: conditions,
+          source: src, dye: r.dye || '', raw_sequence: r.raw_sequence || entry.reverse_raw || '',
+          modification: r.modification || entry.reverse_modification || '', pigtail: r.pigtail || entry.reverse_pigtail || ''
+        }));
       }
       if (entry.pair) {
         pairs.push({
           gene: entry.gene || entry.name || '',
           primer_name: entry.primer_name || '',
           entry_name: entry.name || '',
+          dye: entry.dye || (f ? f.dye : '') || '',
+          forward_modification: f ? (f.modification || '') : '',
+          reverse_modification: r ? (r.modification || '') : '',
+          forward_pigtail: f ? (f.pigtail || '') : '',
+          reverse_pigtail: r ? (r.pigtail || '') : '',
           forward_name: f ? (f.primer_name || entry.primer_name || '') : '',
           reverse_name: r ? (r.primer_name || entry.primer_name || '') : '',
           forward_seq: f ? f.sequence : '',
@@ -716,7 +1152,8 @@
           pair_warnings: entry.pair.pair_warnings || [],
           na_mM: conditions.na_mM != null ? conditions.na_mM : 50,
           mg_mM: conditions.mg_mM != null ? conditions.mg_mM : 1.5,
-          primer_conc_nM: conditions.primer_conc_nM != null ? conditions.primer_conc_nM : 50
+          primer_conc_nM: conditions.primer_conc_nM != null ? conditions.primer_conc_nM : 50,
+          source: src
         });
       }
     });
@@ -725,7 +1162,8 @@
       method: resp.method || '', generated_at: resp.generated_at || '',
       file_name: meta.fileName || resp.file_name || '',
       format: meta.format || resp.format || '',
-      sheets: meta.sheets || [],
+      sheets: (meta.sheets && meta.sheets.length) ? meta.sheets : (resp.sheets || meta.sheets || []),
+      source_columns: sourceColumns,
       parse_info: resp.parse_info || ''
     };
   }
@@ -772,11 +1210,40 @@
       conditions: cond,
       method: d.method || 'SantaLucia 1998 nearest-neighbour Tm with salt correction; hairpin/self-dimer/heterodimer thermodynamics via primer3',
       generated_at: d.generated_at || new Date().toISOString(),
-      file_name: extra.fileName || '', format: 'Single pair',
+      file_name: extra.fileName || '', format: 'Single pair', source_columns: [],
       pipeline: d.pipeline || null
     };
   }
 
+  function sourceColumnsFor(sourceCols) {
+    var cols = [];
+    (sourceCols || []).forEach(function (label, idx) {
+      label = cleanLabel(label);
+      if (!label) return;
+      cols.push({
+        key: '__source__' + idx,
+        label: label,
+        type: 'text',
+        sourceLabel: label,
+        desc: 'Original input column from the uploaded sheet: ' + label
+      });
+    });
+    return cols;
+  }
+  function combinedColumns(flat, baseColumns) {
+    baseColumns = baseColumns || DETAIL_COLUMNS;
+    var src = sourceColumnsFor((flat && flat.source_columns) || []);
+    var used = {};
+    src.forEach(function (c) { used[c.label.toLowerCase()] = true; });
+    var analysis = baseColumns.map(function (c) {
+      if (!used[c.label.toLowerCase()]) return c;
+      var copy = {};
+      Object.keys(c).forEach(function (k) { copy[k] = c[k]; });
+      copy.label = c.label + ' (Analysis)';
+      return copy;
+    });
+    return src.concat(analysis);
+  }
   function genericRows(columns, dataRows) {
     var out = [columns.map(function (c) { return c.label; })];
     (dataRows || []).forEach(function (row) {
@@ -784,18 +1251,47 @@
     });
     return out;
   }
-  function genericPairRows(pairs) {
-    var out = [PAIR_COLUMNS.map(function (c) { return c.label; })];
-    (pairs || []).forEach(function (p) {
-      out.push(PAIR_COLUMNS.map(function (c) {
-        var v = p[c.key];
-        if (Array.isArray(v)) return v.join('; ');
-        if (v == null) return '';
-        if (c.key === 'pair_warnings') return v;
-        return v;
-      }));
+  var BRAND_NAME = 'VigyanLLM';
+  var BRAND_TAGLINE = 'Precision Bioinformatics Tools  |  www.vigyanllm.in';
+  function brandHeaderLines(flat, title) {
+    var generated = flat.generated_at ? String(flat.generated_at) : new Date().toISOString();
+    var counts = 'Oligos analysed: ' + ((flat.rows && flat.rows.length) || 0) +
+      '  |  Primer pairs: ' + ((flat.pairs && flat.pairs.length) || 0) +
+      '  |  Errors: ' + ((flat.errors && flat.errors.length) || 0);
+    var source = 'Source: ' + (flat.file_name || 'uploaded data') +
+      '  |  Format: ' + (flat.format || '\u2014') +
+      (flat.sheets && flat.sheets.length ? '  |  Sheets: ' + flat.sheets.join(', ') : '');
+    var cond = flat.conditions || {};
+    var na = cond.na_mM != null ? cond.na_mM : 50;
+    var mg = cond.mg_mM != null ? cond.mg_mM : 1.5;
+    var pc = cond.primer_conc_nM != null ? cond.primer_conc_nM : 50;
+    return [
+      BRAND_NAME + ' \u2014 ' + title,
+      BRAND_TAGLINE,
+      source + '  |  Generated: ' + generated,
+      counts + '  |  Conditions: Na+ ' + na + ' mM, Mg2+ ' + mg + ' mM, Primer ' + pc + ' nM'
+    ];
+  }
+  function makeBrandedSheet(name, title, flat, tableRows, opts) {
+    opts = opts || {};
+    var brand = brandHeaderLines(flat, title);
+    var maxCols = (tableRows && tableRows[0] && tableRows[0].length) || 1;
+    var rows = [];
+    brand.forEach(function (line) {
+      var row = [line];
+      while (row.length < maxCols) row.push('');
+      rows.push(row);
     });
-    return out;
+    rows.push([]);
+    var headerRow = rows.length;
+    rows = rows.concat(tableRows || []);
+    return {
+      name: name,
+      rows: rows,
+      headerRow: headerRow,
+      brandRows: brand.length,
+      freezeHeader: opts.freezeHeader !== false
+    };
   }
 
   // ── CSV / XLSX writers ────────────────────────────────────────────────
@@ -832,22 +1328,55 @@
     while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
     return s;
   }
-  function sheetXml(rows, freezeHeader) {
+  function sheetXml(sheet, freezeHeader) {
+    if (Array.isArray(sheet)) sheet = { rows: sheet, headerRow: 0, brandRows: 0 };
+    var rows = sheet.rows || [];
+    var headerRow = sheet.headerRow != null ? sheet.headerRow : 0;
+    var brandRows = sheet.brandRows || 0;
+    var maxCols = 1;
+    rows.forEach(function (r) { if (r && r.length > maxCols) maxCols = r.length; });
     var parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'];
-    if (freezeHeader) parts.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+    if (freezeHeader) {
+      var split = headerRow + 1;
+      parts.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + split + '" topLeftCell="A' + (split + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+    }
+    parts.push('<cols>');
+    for (var ci = 0; ci < maxCols; ci++) {
+      var width = 12;
+      for (var ri = 0; ri < Math.min(rows.length, 80); ri++) {
+        if (ri < brandRows) continue;
+        var cellv = rows[ri] && rows[ri][ci] != null ? String(rows[ri][ci]) : '';
+        if (cellv.length + 2 > width) width = cellv.length + 2;
+      }
+      if (width > 46) width = 46;
+      parts.push('<col min="' + (ci + 1) + '" max="' + (ci + 1) + '" width="' + width + '" customWidth="1"/>');
+    }
+    parts.push('</cols>');
     parts.push('<sheetData>');
     rows.forEach(function (row, rIdx) {
-      parts.push('<row r="' + (rIdx + 1) + '">');
-      (row || []).forEach(function (val, cIdx) {
+      var style = null;
+      if (brandRows > 0 && rIdx < brandRows) style = rIdx === 0 ? 2 : (rIdx === 1 ? 3 : 4);
+      else if (rIdx === headerRow) style = 1;
+      var ht = '';
+      if (brandRows > 0 && rIdx === 0) ht = ' ht="28" customHeight="1"';
+      else if (brandRows > 0 && rIdx === 1) ht = ' ht="18" customHeight="1"';
+      else if (rIdx === headerRow) ht = ' ht="32" customHeight="1"';
+      parts.push('<row r="' + (rIdx + 1) + '"' + ht + '>');
+      var cells = (row || []).slice();
+      if (brandRows > 0 && rIdx < brandRows) {
+        while (cells.length < maxCols) cells.push('');
+      }
+      cells.forEach(function (val, cIdx) {
         var ref = colLetter(cIdx) + (rIdx + 1);
-        if (rIdx === 0) {
-          parts.push('<c r="' + ref + '" s="1" t="inlineStr"><is><t>' + xmlEsc(val) + '</t></is></c>');
-          return;
+        var sAttr = style != null ? ' s="' + style + '"' : '';
+        if (typeof val === 'number' && isFinite(val)) {
+          parts.push('<c r="' + ref + '"' + sAttr + '><v>' + val + '</v></c>');
+        } else if (typeof val === 'boolean') {
+          parts.push('<c r="' + ref + '"' + sAttr + ' t="b"><v>' + (val ? '1' : '0') + '</v></c>');
+        } else {
+          parts.push('<c r="' + ref + '"' + sAttr + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>');
         }
-        if (typeof val === 'number' && isFinite(val)) parts.push('<c r="' + ref + '"><v>' + val + '</v></c>');
-        else if (typeof val === 'boolean') parts.push('<c r="' + ref + '" t="b"><v>' + (val ? '1' : '0') + '</v></c>');
-        else parts.push('<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>');
       });
       parts.push('</row>');
     });
@@ -948,11 +1477,32 @@
       '</Relationships>';
     var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F766E"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<fonts count="5">' +
+        '<font><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font>' +
+        '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+        '<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+        '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+        '<font><sz val="10"/><color rgb="FF1E3A5F"/><name val="Calibri"/></font>' +
+      '</fonts>' +
+      '<fills count="5">' +
+        '<fill><patternFill patternType="none"/></fill>' +
+        '<fill><patternFill patternType="gray125"/></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF0F2B5B"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF1565C0"/><bgColor indexed="64"/></patternFill></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FB"/><bgColor indexed="64"/></patternFill></fill>' +
+      '</fills>' +
+      '<borders count="2">' +
+        '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+        '<border><left style="thin"><color rgb="FFD0D7E2"/></left><right style="thin"><color rgb="FFD0D7E2"/></right><top style="thin"><color rgb="FFD0D7E2"/></top><bottom style="thin"><color rgb="FFD0D7E2"/></bottom><diagonal/></border>' +
+      '</borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>' +
+      '<cellXfs count="5">' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>' +
+        '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+        '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="4" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+      '</cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
       '</styleSheet>';
     var files = [
@@ -963,19 +1513,26 @@
       { name: 'xl/styles.xml', data: styles }
     ];
     sheets.forEach(function (s, i) {
-      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows, s.freezeHeader !== false) });
+      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s, s.freezeHeader !== false) });
     });
     return buildZip(files);
   }
   function buildExportSheets(flat, meta) {
     var sheets = [];
-    sheets.push({ name: 'Oligo Analysis', rows: genericRows(DETAIL_COLUMNS, flat.rows), freezeHeader: true });
-    if (flat.pairs && flat.pairs.length) sheets.push({ name: 'Pair Summary', rows: genericPairRows(flat.pairs), freezeHeader: true });
+    sheets.push(makeBrandedSheet('Oligo Analysis', 'Oligo Analysis Report', flat,
+      genericRows(combinedColumns(flat, DETAIL_COLUMNS), flat.rows)));
+    if (flat.pairs && flat.pairs.length) {
+      sheets.push(makeBrandedSheet('Pair Summary', 'Primer Pair Summary', flat,
+        genericRows(combinedColumns(flat, PAIR_COLUMNS), flat.pairs)));
+    }
     var infoRows = [
       ['Item', 'Value'],
+      ['Company', BRAND_NAME],
+      ['Website', 'www.vigyanllm.in'],
       ['Source file', flat.file_name || ''],
       ['Detected format', flat.format || ''],
       ['Sheets processed', flat.sheets && flat.sheets.length ? flat.sheets.join(', ') : ''],
+      ['Input columns preserved', flat.source_columns && flat.source_columns.length ? flat.source_columns.join(', ') : '(none)'],
       ['Parse info', flat.parse_info || ''],
       ['Entries / records', (flat.rows.length || 0) + ' oligo row(s); ' + (flat.pairs ? flat.pairs.length : 0) + ' pair(s)'],
       ['Oligos analysed', flat.rows.length],
@@ -989,10 +1546,14 @@
       ['', ''],
       ['Column', 'Definition']
     ];
+    (flat.source_columns || []).forEach(function (label) {
+      infoRows.push([label, 'Original input column preserved from the uploaded file']);
+    });
     DETAIL_COLUMNS.forEach(function (c) { infoRows.push([c.label, c.desc || '']); });
-    sheets.push({ name: 'Conditions & Method', rows: infoRows, freezeHeader: true });
+    sheets.push(makeBrandedSheet('Conditions & Method', 'Conditions & Method', flat, infoRows));
     if (flat.errors && flat.errors.length) {
-      sheets.push({ name: 'Errors', rows: [['Name / Gene', 'Error']].concat(flat.errors.map(function (e) { return [e.name || '', e.error || '']; })), freezeHeader: true });
+      sheets.push(makeBrandedSheet('Errors', 'Errors', flat,
+        [['Name / Gene', 'Error']].concat(flat.errors.map(function (e) { return [e.name || '', e.error || '']; }))));
     }
     if (flat.pipeline && typeof flat.pipeline === 'object') {
       var pRows = [['Step', 'Status', 'Note']];
@@ -1003,7 +1564,7 @@
         var status = st.pass === true ? 'PASS' : st.pass === false ? 'FAIL' : 'UNVERIFIED';
         pRows.push([(st.step_id ? st.step_id + '. ' : '') + (st.name || k), status, st.note || '']);
       });
-      sheets.push({ name: 'Pipeline', rows: pRows, freezeHeader: true });
+      sheets.push(makeBrandedSheet('Pipeline', 'Pipeline Results', flat, pRows));
     }
     return sheets;
   }
@@ -1011,7 +1572,17 @@
     return buildWorkbookBytes(buildExportSheets(flat));
   }
   function csvFor(flat) {
-    return buildCSV(DETAIL_COLUMNS, flat.rows);
+    var cols = combinedColumns(flat, DETAIL_COLUMNS);
+    var out = '\uFEFF';
+    brandHeaderLines(flat, 'Oligo Analysis Report').forEach(function (line) {
+      out += csvCell(line) + '\r\n';
+    });
+    out += '\r\n';
+    out += cols.map(function (c) { return csvCell(c.label); }).join(',') + '\r\n';
+    (flat.rows || []).forEach(function (row) {
+      out += cols.map(function (c) { return csvCell(exportValue(row, c)); }).join(',') + '\r\n';
+    });
+    return out;
   }
 
   // ── Rendering batch output ────────────────────────────────────────────
@@ -1029,10 +1600,17 @@
       function mc(label, val, cls2) { return '<span class="mc ' + (cls2 || '') + '">' + esc(label) + ': <strong>' + esc(val) + '</strong></span>'; }
       var qColor = isNaN(q) ? 'var(--muted)' : q >= 80 ? '#059669' : q >= 60 ? '#65a30d' : q >= 40 ? '#d97706' : '#dc2626';
       var warnings = rec.warnings || [];
+      var metaBits = [];
+      if (rec.dye) metaBits.push('Dye: ' + rec.dye);
+      if (rec.modification) metaBits.push('5\u2032 modification: ' + rec.modification);
+      if (rec.pigtail) metaBits.push('5\u2032 pigtail: ' + rec.pigtail);
+      if (rec.raw_sequence && rec.raw_sequence.replace(/[\s`'"]/g, '') !== (rec.sequence || '')) metaBits.push('Input: ' + rec.raw_sequence);
+      var metaHtml = metaBits.length ? '<div style="font-size:11px;color:var(--text2);margin:6px 0 2px;line-height:1.6">' + metaBits.map(esc).join(' \u00b7 ') + '</div>' : '';
       return '<div class="primer-block ' + cls + '">' +
         '<div class="primer-block-head"><span class="primer-dir ' + cls + '">' + roleText + (rec.primer_name ? ' \u00b7 ' + esc(rec.primer_name) : '') + '</span>' +
         '<span class="' + (rec.gc_clamp ? 'gc-clamp-ok' : 'gc-clamp-fail') + '">' + (rec.gc_clamp ? '\u2713 GC clamp' : '\u2717 No clamp') + '</span></div>' +
         '<div class="primer-seq">' + esc(rec.sequence || '') + '</div>' +
+        metaHtml +
         '<div class="metrics-row">' +
           mc('Primer Tm', isNaN(tm) ? 'N/A' : tm.toFixed(1) + '\u00b0C', !isNaN(tm) && tm >= 58 && tm <= 65 ? 'ok' : 'bad') +
           mc('GC', isNaN(gc) ? 'N/A' : gc.toFixed(1) + '%', !isNaN(gc) && gc >= 40 && gc <= 60 ? 'ok' : 'warn') +
@@ -1079,20 +1657,24 @@
     '</div>';
   }
 
-  function renderDetailTable(rows) {
+  function renderDetailTable(rows, flat) {
     if (!rows.length) return '';
-    var head = '<tr>' + DETAIL_COLUMNS.map(function (c) {
+    var columns = combinedColumns(flat || { rows: rows, source_columns: [] }, DETAIL_COLUMNS);
+    var head = '<tr>' + columns.map(function (c) {
       return '<th title="' + esc(c.desc || c.label) + '">' + esc(c.label) + '</th>';
     }).join('') + '</tr>';
     var body = rows.map(function (r) {
-      return '<tr>' + DETAIL_COLUMNS.map(function (c) {
+      return '<tr>' + columns.map(function (c) {
         var val = fmtDisplay(r, c);
-        var cls = c.key === 'sequence' ? ' class="vl-oligo-seq-cell"' : ((c.key === 'warnings' || c.key === 'pair_warnings') && Array.isArray(r[c.key]) && r[c.key].length ? ' class="vl-oligo-warn-cell"' : '');
+        var cls = '';
+        if (c.sourceLabel != null) cls = ' class="vl-oligo-source-cell"';
+        else if (c.key === 'sequence' || c.key === 'raw_sequence') cls = ' class="vl-oligo-seq-cell"';
+        else if ((c.key === 'warnings' || c.key === 'pair_warnings') && Array.isArray(r[c.key]) && r[c.key].length) cls = ' class="vl-oligo-warn-cell"';
         return '<td' + cls + '>' + esc(val) + '</td>';
       }).join('') + '</tr>';
     }).join('');
     return '<details class="vl-oligo-table-details" open>' +
-      '<summary style="cursor:pointer;font-family:var(--font-h);font-size:var(--fs-xs);font-weight:700;color:var(--text2);padding:10px 12px;background:var(--slate);border:1px solid var(--slate-border);border-radius:8px;margin-bottom:8px">Detailed results table \u2014 ' + rows.length + ' oligo' + (rows.length === 1 ? '' : 's') + ' \u00d7 ' + DETAIL_COLUMNS.length + ' fields (all exported)</summary>' +
+      '<summary style="cursor:pointer;font-family:var(--font-h);font-size:var(--fs-xs);font-weight:700;color:var(--text2);padding:10px 12px;background:var(--slate);border:1px solid var(--slate-border);border-radius:8px;margin-bottom:8px">Detailed results table \u2014 ' + rows.length + ' oligo' + (rows.length === 1 ? '' : 's') + ' \u00d7 ' + columns.length + ' columns (input + analysis; all exported)</summary>' +
       '<div class="vl-oligo-table-wrap"><table class="vl-oligo-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
     '</details>';
   }
@@ -1110,14 +1692,16 @@
       ' \u2014 <strong>' + flat.rows.length + '</strong> oligo' + (flat.rows.length === 1 ? '' : 's') + ', <strong>' + flat.pairs.length + '</strong> primer pair' + (flat.pairs.length === 1 ? '' : 's') +
       (resp.failed ? ', <strong style="color:var(--red)">' + resp.failed + ' failed</strong>' : '') + '</div>';
     if (state.fileName || state.format) {
-      html += '<div class="info-card" style="margin-bottom:10px">\ud83d\udcc4 ' + esc(state.fileName || 'Uploaded data') + (state.format ? ' \u00b7 ' + esc(state.format) : '') + (state.sheets.length > 1 ? ' \u00b7 sheets: ' + esc(state.sheets.join(', ')) : '') + '</div>';
+      var schemaHtml = schemaSummaryHTML(state.schemas);
+      html += '<div class="info-card" style="margin-bottom:10px">\ud83d\udcc4 ' + esc(state.fileName || 'Uploaded data') + (state.format ? ' \u00b7 ' + esc(state.format) : '') + (state.sheets.length > 1 ? ' \u00b7 sheets: ' + esc(state.sheets.join(', ')) : '') +
+        (schemaHtml ? '<br><span style="color:var(--muted)">Columns detected: ' + schemaHtml + '</span>' : '') + '</div>';
     }
     html += '<div class="vl-oligo-export-bar">' +
       '<button type="button" class="btn-secondary" onclick="window.exportBatchCSV()">\u2b07 Export CSV</button>' +
       '<button type="button" class="btn-primary" style="width:auto" onclick="window.exportBatchXLSX()">\u2b07 Export XLSX</button>' +
-      '<span style="font-size:12px;color:var(--muted)">CSV has all oligo rows; XLSX adds Pair Summary, Conditions &amp; Method, Errors and Pipeline sheets.</span>' +
+      '<span style="font-size:12px;color:var(--muted)">Exports preserve your original columns and add every analysis field, with a VigyanLLM branded header. XLSX adds Pair Summary, Conditions &amp; Method, Errors and Pipeline sheets.</span>' +
     '</div>';
-    html += renderDetailTable(flat.rows);
+    html += renderDetailTable(flat.rows, flat);
     (resp.results || []).forEach(function (entry) { html += renderBatchCard(entry); });
     if (resp.errors && resp.errors.length) {
       html += '<div class="error-card">Errors (' + resp.errors.length + '):<br>' + resp.errors.map(function (e) { return esc((e.name || 'Entry') + ': ' + (e.error || '')); }).join('<br>') + '</div>';
@@ -1242,6 +1826,7 @@
       '.vl-oligo-table td{padding:7px 9px;border-bottom:1px solid var(--slate-border);color:var(--text);vertical-align:top}' +
       '.vl-oligo-table tbody tr:nth-child(even) td{background:var(--slate)}' +
       '.vl-oligo-table td.vl-oligo-seq-cell{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}' +
+      '.vl-oligo-table td.vl-oligo-source-cell{color:var(--text2);white-space:normal;min-width:120px;max-width:260px;background:#F8FAFC}' +
       '.vl-oligo-table td.vl-oligo-warn-cell{color:var(--red);white-space:normal;min-width:200px;max-width:300px}' +
       '#batch-upload-zone.dragover{border-color:var(--primary)!important;background:var(--primary-soft)!important}';
     document.head.appendChild(st);
@@ -1272,6 +1857,8 @@
       buildCSVString: csvFor,
       detailColumns: DETAIL_COLUMNS,
       pairColumns: PAIR_COLUMNS,
+      combinedColumns: combinedColumns,
+      schemaSummaryHTML: schemaSummaryHTML,
       state: state
     };
   }
