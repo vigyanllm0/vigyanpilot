@@ -717,3 +717,24 @@ document.addEventListener('click', function (e) {
   }
   window.vlTrackTool = vlTrackTool;
 })();
+
+// ── Collapse notification strip when scrolled; restore when back at top ──
+(function () {
+  if (window.__vlHeaderScrollReady) return;
+  window.__vlHeaderScrollReady = true;
+  function updateHeader(){
+    var bar = document.querySelector('.nav-news-bar');
+    if (!bar) return;
+    var top = window.pageYOffset || document.documentElement.scrollTop || 0;
+    document.documentElement.classList.toggle('vl-header-compact', top > 6);
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){ ticking = false; updateHeader(); });
+  }, { passive: true });
+  window.addEventListener('pageshow', updateHeader);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateHeader);
+  else updateHeader();
+})();

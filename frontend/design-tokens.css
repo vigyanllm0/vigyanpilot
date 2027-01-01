@@ -1543,8 +1543,8 @@ a.cta-btn,a.cta-btn:visited{color:#fff!important}
 /* ── 16. Header ── */
 #vl-header{width:100%;margin:0}
 #vl-header header{padding:0;width:100%}
-.nav-top-inner{padding:0 var(--space-4);height:auto;min-height:100px}
-header .nav-brand img{height:90px;width:auto}
+.nav-top-inner{padding:0 var(--space-4);height:auto;min-height:80px}
+header .nav-brand img{height:80px;width:auto}
 .nav-top-right{gap:12px}
 .nav-top-right .nav-search-wrap input{padding-top:10px;padding-bottom:10px}
 .nav-top-right .nav-lang-btn{padding:8px 12px;font-size:13px}
@@ -1591,7 +1591,7 @@ nav[aria-label="Main navigation"]{height:auto!important;min-height:0!important}
   .mobile-menu{top:181px!important;max-height:calc(100vh - 181px)!important}
 }
 @media(max-width:768px){
-  .mobile-menu{top:65px!important;max-height:calc(100vh - 65px)!important}
+  .mobile-menu{top:85px!important;max-height:calc(100vh - 85px)!important}
 }
 
 /* === Mega-menu panels (shared header) === */
@@ -1615,9 +1615,9 @@ nav[aria-label="Main navigation"]{height:auto!important;min-height:0!important}
 
 /* === Header-height alignment (two-row header) ===
    Sticky panels and in-page anchors must clear the 181px sticky header
-   (65px on phones, where the dark bar is hidden). */
+   (85px on phones, where the dark bar is hidden). */
 :root{--vl-header-h:181px}
-@media(max-width:768px){:root{--vl-header-h:65px}}
+@media(max-width:768px){:root{--vl-header-h:85px}}
 html{scroll-padding-top:calc(var(--vl-header-h) + 10px)}
 .tool-left,.tool-right{top:calc(var(--vl-header-h) + 12px)!important}
 .sec-split .fig{top:calc(var(--vl-header-h) + 16px)!important}
@@ -1726,10 +1726,106 @@ main > section.antibio-hero > .container{padding-left:0!important;padding-right:
 .auth-modal .close-btn,.auth-card .close-btn{min-width:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1;border-radius:8px;top:10px;right:10px}
 .auth-modal .close-btn:hover,.auth-card .close-btn:hover{background:var(--surface-alt);color:var(--text)}
 
-/* Small upgrade notice under the top-bar controls */
+/* Small upgrade notice slot kept inside the top-bar controls on pages that
+   still use the legacy class; the live announcement ticker sits under the
+   top row (.nav-news-bar) on every page. */
 .nav-top-right{flex-wrap:wrap;justify-content:flex-end;column-gap:12px;row-gap:12px}
-.nav-update-note{flex-basis:100%;margin:2px 0 0;text-align:right;font-family:var(--font-b);font-size:11px;line-height:1.35;color:var(--muted);font-weight:500}
-@media(max-width:768px){.nav-update-note{display:none}}
+
+/* === Header announcements / new-events ticker (below top row, above nav) === */
+.nav-news-bar{
+  position:relative;
+  height:20px;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  overflow:hidden;
+  background:transparent;
+  border:0;
+  transition:height .24s cubic-bezier(.22,.61,.36,1),opacity .18s ease;
+}
+.nav-news-viewport{
+  width:100%;
+  overflow:hidden;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,transparent 53px,#000 132px,#000 calc(100% - 34px),rgba(0,0,0,.55) calc(100% - 10px),transparent 100%);
+  mask-image:linear-gradient(to right,transparent 0,transparent 53px,#000 132px,#000 calc(100% - 34px),rgba(0,0,0,.55) calc(100% - 10px),transparent 100%);
+}
+.nav-news-track{
+  display:flex;
+  align-items:center;
+  width:max-content;
+  will-change:transform;
+  animation:vlNewsTicker 42s linear infinite;
+}
+.nav-news-group{
+  display:flex;
+  align-items:center;
+  gap:36px;
+  padding-right:36px;
+  flex:0 0 auto;
+}
+.nav-news-item{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+  font-family:var(--font-b);
+  font-size:11.5px;
+  font-weight:500;
+  letter-spacing:.005em;
+  line-height:1.25;
+  color:#374151;
+}
+.nav-news-tag{
+  display:inline-flex;
+  align-items:center;
+  flex:0 0 auto;
+  font-family:var(--font-h);
+  font-size:9.5px;
+  font-weight:700;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  line-height:1.25;
+  color:#111827;
+}
+.nav-news-tag-update{color:#4B5563}
+.nav-news-tag-launch{color:#111827}
+.nav-news-sep{
+  flex:0 0 auto;
+  width:1px;
+  height:12px;
+  background:#D1D5DB;
+}
+.nav-news-link{
+  color:#111827;
+  font-weight:600;
+  text-decoration:underline;
+  text-decoration-thickness:1px;
+  text-decoration-color:#9CA3AF;
+  text-underline-offset:3px;
+}
+.nav-news-link:hover,.nav-news-link:focus-visible{
+  color:#000000;
+  text-decoration-color:#000000;
+}
+@keyframes vlNewsTicker{
+  0%{transform:translate3d(0,0,0)}
+  100%{transform:translate3d(-33.333333%,0,0)}
+}
+.nav-news-bar:hover .nav-news-track,
+.nav-news-bar:focus-within .nav-news-track{animation-play-state:paused}
+@media(max-width:768px){
+  .nav-news-bar{height:20px}
+  .nav-news-viewport{
+    -webkit-mask-image:linear-gradient(to right,transparent 0,transparent 14px,#000 76px,#000 calc(100% - 24px),rgba(0,0,0,.55) calc(100% - 8px),transparent 100%);
+    mask-image:linear-gradient(to right,transparent 0,transparent 14px,#000 76px,#000 calc(100% - 24px),rgba(0,0,0,.55) calc(100% - 8px),transparent 100%);
+  }
+  .nav-news-group{gap:22px;padding-right:22px}
+  .nav-news-item{font-size:11px;gap:6px}
+  .nav-news-tag{font-size:8.5px}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-news-track{animation:none;transform:none}
+}
 
 /* T&C row: checkbox is a flex item, so it can never land inside the text */
 .tc-checkbox,.tc-label{display:flex!important;align-items:flex-start;gap:10px;padding-left:0!important}
@@ -1798,3 +1894,120 @@ img,video,canvas,iframe{max-width:100%}
 .yt-lite:hover .yt-lite-play,.yt-lite:focus-visible .yt-lite-play{background:#DC2626;transform:scale(1.06)}
 .yt-lite-play::after{content:"";position:absolute;top:50%;left:50%;margin:-10px 0 0 -5px;border-style:solid;border-width:10px 0 10px 17px;border-color:transparent transparent transparent #fff}
 .yt-lite:focus-visible{outline:3px solid #60A5FA;outline-offset:-3px}
+
+/* === Header interaction motion: expanding search + mail button === */
+.nav-top-right .nav-search-wrap{position:relative;display:flex;align-items:center;cursor:pointer}
+.nav-top-right .nav-search-wrap input{
+  box-sizing:border-box;
+  width:40px;
+  padding:10px 32px 10px 6px;
+  cursor:pointer;
+  transition:width .32s cubic-bezier(.22,.61,.36,1),background .2s ease,border-color .2s ease,box-shadow .2s ease,padding .2s ease;
+}
+.nav-top-right .nav-search-wrap input::placeholder{color:transparent;transition:color .18s ease}
+.nav-top-right .nav-search-wrap:hover input,
+.nav-top-right .nav-search-wrap:focus-within input{
+  width:220px;
+  padding:10px 36px 10px 12px;
+  cursor:text;
+  border-color:var(--blue);
+  background:#fff;
+  box-shadow:0 0 0 3px rgba(21,101,192,.10);
+}
+.nav-top-right .nav-search-wrap:hover input::placeholder,
+.nav-top-right .nav-search-wrap:focus-within input::placeholder{color:var(--muted)}
+.nav-top-right .nav-search-wrap:focus-within input{width:260px}
+.nav-top-right .nav-search-wrap .ns-icon{
+  transition:color .2s ease,transform .25s ease;
+}
+.nav-top-right .nav-search-wrap:hover .ns-icon,
+.nav-top-right .nav-search-wrap:focus-within .ns-icon{
+  color:var(--blue);
+  transform:scale(1.06);
+}
+@media(max-width:1429px){
+  .nav-top-right .nav-search-wrap input{width:40px;padding:10px 32px 10px 6px}
+  .nav-top-right .nav-search-wrap:hover input{width:220px;padding:10px 36px 10px 12px}
+  .nav-top-right .nav-search-wrap:focus-within input{width:220px;padding:10px 36px 10px 12px}
+}
+.nav-top-right .nav-mail-btn{
+  position:relative;
+  overflow:hidden;
+  transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease;
+}
+.nav-top-right .nav-mail-btn svg{transition:transform .2s ease}
+.nav-top-right .nav-mail-btn:hover,
+.nav-top-right .nav-mail-btn:focus-visible{
+  background:#F1F5F9;
+  border-color:#94A3B8;
+  color:#0F172A;
+  transform:translateY(-2px);
+  box-shadow:0 6px 14px rgba(15,23,42,.12);
+}
+.nav-top-right .nav-mail-btn:hover svg,
+.nav-top-right .nav-mail-btn:focus-visible svg{
+  animation:vlMailNudge .55s cubic-bezier(.36,.07,.19,.97);
+}
+@keyframes vlMailNudge{
+  0%{transform:translateY(0) rotate(0deg)}
+  30%{transform:translateY(-3px) rotate(-8deg)}
+  60%{transform:translateY(-1px) rotate(6deg)}
+  100%{transform:translateY(0) rotate(0deg)}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-top-right .nav-search-wrap input,
+  .nav-top-right .nav-mail-btn,
+  .nav-top-right .nav-mail-btn svg{transition:none;animation:none}
+}
+
+/* === Scroll behaviour: hide notification strip while scrolled, dark bar slides up === */
+html.vl-header-compact .nav-news-bar{height:0!important;opacity:0;pointer-events:none}
+html.vl-header-compact .nav-news-track{animation-play-state:paused}
+html.vl-header-compact{--vl-header-h:161px}
+@media(max-width:768px){
+  html.vl-header-compact{--vl-header-h:65px}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-news-bar{transition:none}
+}
+
+/* === Right-side header controls: larger search + matching buttons === */
+.nav-top-right{flex-wrap:nowrap;gap:12px}
+.nav-top-right .nav-search-wrap input{
+  width:44px;
+  height:44px;
+  box-sizing:border-box;
+  padding:11px 32px 11px 8px;
+  font-size:14px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:width .32s cubic-bezier(.22,.61,.36,1),background .2s ease,border-color .2s ease,box-shadow .2s ease,padding .2s ease;
+}
+.nav-top-right .nav-search-wrap:hover input,
+.nav-top-right .nav-search-wrap:focus-within input{
+  width:300px;
+  padding:11px 44px 11px 14px;
+  cursor:text;
+  border-color:var(--blue);
+  background:#fff;
+  box-shadow:0 0 0 3px rgba(21,101,192,.10);
+}
+.nav-top-right .nav-search-wrap:focus-within input{width:340px}
+.nav-top-right .nav-search-wrap .ns-icon{right:11px;transition:color .2s ease,transform .25s ease}
+.nav-top-right .nav-search-wrap .ns-icon svg{width:20px;height:20px}
+.nav-top-right .nav-lang-btn{min-height:44px;padding:0 14px;font-size:13.5px;border-radius:10px}
+.nav-top-right .nav-lang-btn svg{width:18px;height:18px}
+.nav-top-right .nav-mail-btn{width:44px;height:44px;border-radius:10px}
+.nav-top-right .nav-mail-btn svg{width:20px;height:20px}
+.nav-top-right .btn-nav-outline,.nav-top-right .btn-nav-fill{
+  height:44px;
+  padding:0 20px;
+  font-size:14px;
+  border-radius:10px;
+}
+@media(max-width:900px){
+  .nav-top-right .nav-search-wrap:hover input{width:230px;padding:11px 40px 11px 12px}
+  .nav-top-right .nav-search-wrap:focus-within input{width:250px;padding:11px 40px 11px 12px}
+  .nav-top-right .btn-nav-outline,.nav-top-right .btn-nav-fill{padding:0 14px}
+  .nav-top-right .nav-lang-btn{padding:0 10px}
+}
