@@ -154,7 +154,7 @@ def test_batch_structured_gene_sequence_entries_full_metrics(client):
 
 
 def test_batch_validation_and_gene_name_errors(client):
-    r = client.post("/api/primer/batch-analysis", json={"sequences": [{"gene": "X", "forward": "ACGTN"}]},
+    r = client.post("/api/primer/batch-analysis", json={"sequences": [{"gene": "X", "forward": "ACGTX"}]},
                     headers={"X-Forwarded-For": "198.51.100.206"})
     assert r.status_code == 200
     body = r.get_json()
@@ -191,11 +191,13 @@ def test_primer_page_has_excel_upload_and_export_wiring():
     html = (root / "primer.html").read_text()
     for needle in (
         'id="batch-file-input"', '.xls,.xlsx', 'xlsx.full.min.js',
-        'src="/oligo-tools.js?v=', 'Drop FASTA / CSV / TSV / Excel',
+        'src="/oligo-tools.js?v=', 'src="/oligo-report.js?v=', 'Drop FASTA / CSV / TSV / Excel',
         'Gene', 'Primer Name', 'Direction',
         'id="manual-dye"', 'id="batch-default-dye"',
         'id="btn-single-export-csv"', 'id="btn-single-export-xlsx"',
-        'single-export-options', 'single-export-hint',
+        'id="btn-single-export-pdf"', 'id="btn-single-export-html"', 'id="btn-single-export-json"',
+        'single-export-options', 'single-export-hint', 'id="batch-mapping-panel"',
+        'id="batch-mapping-confirm"', 'id="batch-paste-input"',
         'Default dye / fluorophore', 'Dye / Fluorophore',
     ):
         assert needle in html, needle
@@ -259,12 +261,12 @@ def test_batch_annotated_dye_pigtail_sheet_pattern(client):
     assert first["forward"]["sequence"] == "TTAGCAGCCGAGAAATACGC"
     assert first["forward"]["modification"] == "6-FAM"
     assert first["forward"]["dye"] == "6-FAM"
-    assert first["forward"]["raw_sequence"] == "`6-FAM-TTAGCAGCCGAGAAATACGC`"
+    assert first["forward"]["raw_sequence"] == "6-FAM-TTAGCAGCCGAGAAATACGC"
     assert first["forward"]["tm"] > 50 and first["forward"]["molecular_weight"] > 1000
     rev = first["reverse"]
     assert rev["sequence"] == "ATTCGCCCGACTTTGGCA"
     assert rev["pigtail"] == "GTTTCTT"
-    assert rev["raw_sequence"] == "`GTTTCTTATTCGCCCGACTTTGGCA`"
+    assert rev["raw_sequence"] == "GTTTCTTATTCGCCCGACTTTGGCA"
     assert rev["tm"] > 50 and rev["molecular_weight"] > 1000
     assert first["pair"]["tm_delta"] == pytest.approx(1.55, abs=0.05)
     assert first["pair"]["pair_quality_score"] > 0
@@ -304,7 +306,7 @@ def test_batch_structured_payload_preserves_source_columns_and_chemistry(client)
     row = data["results"][0]
     assert row["source"] == payload["sequences"][0]["source"]
     assert row["source_sheet"] == "Sheet1" and row["source_row"] == 2
-    assert row["forward"]["raw_sequence"] == "`6-FAM-TTAGCAGCCGAGAAATACGC`"
+    assert row["forward"]["raw_sequence"] == "6-FAM-TTAGCAGCCGAGAAATACGC"
     assert row["reverse"]["pigtail"] == "GTTTCTT"
     assert row["forward"]["dye"] == "6-FAM"
 

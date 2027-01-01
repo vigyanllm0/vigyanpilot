@@ -202,7 +202,7 @@ def _clean_label(value) -> str:
 _KNOWN_DYES = (
     "6-FAM", "5-FAM", "6FAM", "6-HEX", "5-HEX", "ATTO565", "ATTO550", "ATTO532",
     "ATTO488", "ATTO633", "ATTO647N", "ATTO647", "ATTO594", "ATTO425", "WELLRED",
-    "TAMRA", "Cy5.5", "Cy5", "Cy3", "FAM", "HEX", "VIC", "NED", "PET", "ROX",
+    "TAMRA", "Cy5.5", "Cy5", "Cy3", "FAM", "HEX", "TET", "VIC", "NED", "PET", "ROX",
     "JOE", "LIZ", "SID", "YAK", "5Phos", "5-Phos", "Phos", "Biotin", "BHQ1",
     "BHQ2", "MGB",
 )
@@ -248,6 +248,18 @@ def _strip_decor(value) -> str:
     return s
 
 
+_IUPAC_AMBIG_TO_N = str.maketrans({c: "N" for c in "RYSWKMBDHV"})
+
+
+def _engine_compatible_seq(seq: str) -> str:
+    """Map valid IUPAC ambiguity codes to N for the ATGC-only thermodynamic engine.
+
+    Callers restore the original sequence on the returned thermo dicts so the
+    displayed/reported sequence always keeps the user's IUPAC letters.
+    """
+    return (seq or "").translate(_IUPAC_AMBIG_TO_N)
+
+
 def _parse_sequence_field(raw, dye="", is_reverse=False, pigtail_hint=False) -> dict:
     """Normalize a raw primer cell and record chemistry annotations.
 
@@ -257,10 +269,15 @@ def _parse_sequence_field(raw, dye="", is_reverse=False, pigtail_hint=False) -> 
     pigtail}; never discards invalid letters so the caller can report them.
     """
     original = "" if raw is None else str(raw).strip()
-    s = _strip_decor(raw)
+    raw_clean = _strip_decor(raw)
+    s = raw_clean
     row_dye = _clean_label(dye)
+    backticks_removed = original.count("`")
+    quotes_removed = sum(original.count(q) for q in ('"', "'"))
     if not s:
-        return {"raw": original, "sequence": "", "modification": "", "dye": row_dye, "pigtail": ""}
+        return {"raw": raw_clean, "raw_original": original, "sequence": "", "modification": "",
+                "dye": row_dye, "pigtail": "", "backticks_removed": backticks_removed,
+                "quotes_removed": quotes_removed, "invalid_bases": []}
     s = re.sub(r"^(?:forward|reverse|fwd|rev|f|r)\s*[:\-]\s*", "", s, flags=re.I)
     s = re.sub(r"^5\s*['\u2032]\s*[-:]?\s*", "", s, flags=re.I)
     s = re.sub(r"\s*[-:]?\s*3\s*['\u2032]\s*$", "", s, flags=re.I).strip()
@@ -337,12 +354,17 @@ def _parse_sequence_field(raw, dye="", is_reverse=False, pigtail_hint=False) -> 
         mod_parts.append(tag)
     if tag3:
         mod_parts.append("3' " + tag3)
+    invalid_bases = sorted(set(sequence) - set("ACGTRYSWKMBDHVN"))
     return {
-        "raw": original,
+        "raw": raw_clean,
+        "raw_original": original,
         "sequence": sequence,
         "modification": "; ".join(mod_parts),
         "dye": row_dye or (tag if _is_known_dye_tag(tag) else ""),
         "pigtail": pigtail,
+        "backticks_removed": backticks_removed,
+        "quotes_removed": quotes_removed,
+        "invalid_bases": invalid_bases,
     }
 
 
@@ -2160,34 +2182,45 @@ def create_app() -> Flask:
         reverse = rev_info["sequence"]
         if not forward:
             return err("Forward primer is required.", "VALIDATION_ERROR", 400)
-        ok_f, msg_f = _validate_sequence(forward)
-        if not ok_f:
+        def _manual_seq_error(seq):
+            if not seq:
+                return "Sequence is required."
+            if not re.fullmatch(r"[ACGTRYSWKMBDHVN]+", seq):
+                return "Sequence must contain only IUPAC DNA bases A,C,G,T,R,Y,S,W,K,M,B,D,H,V,N."
+            if len(seq) > MAX_SEQ_LEN:
+                return f"Sequence exceeds maximum of {MAX_SEQ_LEN:,} bp."
+            return ""
+        msg_f = _manual_seq_error(forward)
+        if msg_f:
             return err(f"Forward: {msg_f}", "VALIDATION_ERROR", 400)
         if reverse:
-            ok_r, msg_r = _validate_sequence(reverse)
-            if not ok_r:
+            msg_r = _manual_seq_error(reverse)
+            if msg_r:
                 return err(f"Reverse: {msg_r}", "VALIDATION_ERROR", 400)
         try:
             result = analyse_manual_primer(
-                sequence=forward,
-                partner_seq=reverse if reverse else None,
+                sequence=_engine_compatible_seq(forward),
+                partner_seq=_engine_compatible_seq(reverse) if reverse else None,
                 template=data.get("template") or None,
             )
-            thermo = result["thermodynamics"]
+            thermo = dict(result["thermodynamics"] or {})
+            thermo["sequence"] = forward
             pair   = result.get("pair_analysis") or {}
-            rev_t  = (pair.get("reverse") or {}) if pair else {}
+            rev_t  = dict(pair.get("reverse") or {}) if (pair and pair.get("reverse")) else {}
+            if rev_t:
+                rev_t["sequence"] = reverse
             fwd_out = _oligo_metrics_from_thermo(thermo, name="Forward primer", index=1)
             rev_out = _oligo_metrics_from_thermo(rev_t, name="Reverse primer", index=2) if (reverse and rev_t) else None
             if not fwd_out.get("sequence"):
                 fwd_out["sequence"] = forward
-            fwd_out["raw_sequence"] = raw_forward
+            fwd_out["raw_sequence"] = fwd_info["raw"] or forward
             fwd_out["modification"] = fwd_info["modification"]
             fwd_out["pigtail"] = fwd_info["pigtail"]
             fwd_out["dye"] = fwd_info["dye"]
             if rev_out:
                 if not rev_out.get("sequence"):
                     rev_out["sequence"] = reverse
-                rev_out["raw_sequence"] = raw_reverse
+                rev_out["raw_sequence"] = rev_info["raw"] or reverse
                 rev_out["modification"] = rev_info["modification"]
                 rev_out["pigtail"] = rev_info["pigtail"]
                 rev_out["dye"] = rev_info["dye"]
@@ -2812,6 +2845,8 @@ def create_app() -> Flask:
                         "sno", "srno", "serial", "row", "rowno", "index", "number", "no"}:
                 return True
             return bool(_re.search(
+                r"rawinput|rawsequence|originalsequence|quality|score|warning|hairpin|selfdimer|heterodimer|"
+                r"annealing|touchdown|pipeline|deltah|deltas|deltag|nmol|extinction|molecularweight|^mw$|"
                 r"dye|fluor|channel|modification|modified|pigtail|note|comment|remark|description|"
                 r"concentration|purification|vendor|supplier|coordinate|position", norm))
 
@@ -2822,12 +2857,13 @@ def create_app() -> Flask:
                 return "direction"
             if "template" in norm:
                 return "template"
-            if ("forward" in norm or "fwd" in norm or norm in ("f", "for")
+            if ("forward" in norm or "fwd" in norm or norm in ("f", "for", "fprimer", "sense", "upstream", "left")
                     or norm.startswith(("forward", "fwd"))):
                 if any(k in norm for k in ("name", "id", "label")):
                     return "primer_name"
                 return "forward"
-            if ("reverse" in norm or norm in ("r", "rev") or norm.startswith("rev")):
+            if ("reverse" in norm or norm in ("r", "rev", "rprimer", "antisense", "downstream", "right")
+                    or norm.startswith("rev")):
                 if any(k in norm for k in ("name", "id", "label")):
                     return "primer_name"
                 return "reverse"
@@ -2850,12 +2886,72 @@ def create_app() -> Flask:
 
         def _split_direction(name):
             n = _clean_label(name)
-            m = _re.match(r"^(.*?)[\s_\-|.]+(forward|fwd|reverse|rev|fwd\d+|rev\d+|f\d+|r\d+|f|r)$", n, _re.I)
+            mp = _re.match(r"^(forward|reverse|fwd|rev|f|r)\s*[:|\-]\s*(.+)$", n, _re.I)
+            if mp and _clean_label(mp.group(2)):
+                direction = "forward" if mp.group(1).lower().startswith(("f", "forward", "fwd")) else "reverse"
+                return _clean_label(mp.group(2)), direction
+            m = _re.match(r"^(.*?)[\s_\-|.]+(forward|fwd|reverse|rev|fwd\d+|rev\d+|f\d+|r\d+|f|r)(?:[\s_\-|].*)?$", n, _re.I)
             if m and m.group(1).strip():
                 raw = m.group(2).lower()
                 direction = "forward" if raw.startswith(("f", "forward", "fwd")) else "reverse"
                 return m.group(1).strip(), direction
             return n, ""
+
+        def _canonical_header(header):
+            norm = _norm_h(header)
+            if not norm:
+                return ""
+            if _re.search(r"direction|strand|orientation", norm):
+                return "direction"
+            if "template" in norm:
+                return "template"
+            if _re.search(r"rawinput|rawsequence|rawseq|originalsequence", norm):
+                return "raw_sequence_metadata"
+            if _re.search(r"pigtail|modification|modified|deltah|deltas|deltag|quality|score|warning|hairpin|selfdimer|heterodimer|annealing|touchdown|pipeline|nmol|extinction|molecularweight|^mw$", norm):
+                return "metadata"
+            if _re.search(r"dye|fluor|channel", norm) or norm in ("label", "tag") or _re.match(r"^5(prime)?(dye|label|tag)$", norm):
+                return "dye"
+            if _re.search(r"forward|fwd", norm) or norm in ("f", "fprimer", "sense", "upstream", "left"):
+                if _re.search(r"name|id|label", norm):
+                    return "primer_name"
+                return "forward_sequence"
+            if _re.search(r"reverse|rev", norm) or norm in ("r", "rprimer", "antisense", "downstream", "right"):
+                if _re.search(r"name|id|label", norm):
+                    return "primer_name"
+                return "reverse_sequence"
+            if _re.match(r"^(tm|tmc|melt|melting|length|size|gc|amplicon|allele|range|concentration|conc)", norm) or "temperature" in str(header or "").lower() or "°c" in str(header or "").lower():
+                return "optional_numeric"
+            if _re.search(r"name|marker|locus|target|gene|sample|panel|str", norm) or norm == "id":
+                return "pair_name"
+            if _re.search(r"sequence|seq", norm):
+                return "forward_sequence"
+            return ""
+
+        def _parse_fasta_header_meta(header):
+            h = str(header or "")
+            dye = ""
+            tail = ""
+            md = _re.search(r"\b(?:dye|fluorophore|fluor)\s*[=:]\s*([A-Za-z0-9.+-]+)", h, _re.I)
+            if md:
+                dye = _clean_label(md.group(1)); h = h.replace(md.group(0), " ")
+            if not dye:
+                for k in sorted(_KNOWN_DYES, key=len, reverse=True):
+                    rd = _re.compile(r"(^|[\s_|;,(])(" + _re.escape(k) + r")(?=$|[\s_|;),])", _re.I)
+                    dm = rd.search(h)
+                    if dm:
+                        dye = k; h = rd.sub(r"\1 ", h); break
+            mt = _re.search(r"\b(?:pigtail|tail)\s*[=:]\s*([ACGTacgt]{5,9})", h, _re.I)
+            if mt:
+                tail = mt.group(1).upper(); h = h.replace(mt.group(0), " ")
+            if not tail:
+                for t in _KNOWN_PIGTAILS:
+                    rt = _re.compile(r"(^|[\s_|;,(])(" + _re.escape(t) + r")(?=$|[\s_|;),])", _re.I)
+                    tm = rt.search(h)
+                    if tm:
+                        tail = t.upper(); h = rt.sub(r"\1 ", h); break
+            h = _re.sub(r"\s+([FR])\s*\|\s*(?:forward|reverse)\b", r"_\1", h, flags=_re.I)
+            h = _clean_label(_re.sub(r"\s+", " ", h))
+            return {"clean": h or _clean_label(header), "dye": dye, "tail": tail}
 
         def _col_letter(idx):
             s = ""
@@ -2956,22 +3052,23 @@ def create_app() -> Flask:
                     if cur is not None:
                         raw_entries.append(cur)
                     header = line[1:].strip()
-                    token = header.replace("|", " ").split()[0] if header else ""
-                    _, full_dir = _split_direction(header)
-                    name = header if full_dir else (token or header or f"Primer {len(raw_entries)+1}")
-                    cur = {"name": name, "forward": "", "reverse": "", "template": ""}
+                    hmeta = _parse_fasta_header_meta(header)
+                    base, direction = _split_direction(hmeta["clean"])
+                    cur = {"header": header, "name": hmeta["clean"], "base": base, "direction": direction,
+                           "header_dye": hmeta["dye"], "header_tail": hmeta["tail"],
+                           "seq_parts": [], "explicit_reverse": "", "template": ""}
                     continue
                 if cur is None:
                     continue
                 low = line.lower()
                 if low.startswith("/rev") or low.startswith("rev:"):
                     part = line.split(":", 1)[1] if low.startswith("rev:") else line[4:]
-                    cur["reverse"] = _clean_seq(part, is_reverse=True)
+                    cur["explicit_reverse"] = part.strip()
                 elif low.startswith("/template") or low.startswith("template:"):
                     part = line.split(":", 1)[1] if low.startswith("template:") else line[9:]
-                    cur["template"] = _clean_seq(part)
+                    cur["template"] = part.strip()
                 else:
-                    cur["forward"] += _parse_sequence_field(line)["sequence"]
+                    cur["seq_parts"].append(line.strip().replace(" ", ""))
             if cur is not None:
                 raw_entries.append(cur)
 
@@ -2979,59 +3076,109 @@ def create_app() -> Flask:
             groups = {}
             order = []
             for idx, item in enumerate(raw_entries):
-                name = item["name"]
-                base, direction = _split_direction(name)
-                if item["reverse"]:
-                    gene = base if direction else name
-                    pname = name if direction else ""
-                    entries.append(_mk_entry(gene, pname, item["forward"], item["reverse"],
-                                             item["template"], fallback=f"Primer pair {idx+1}"))
-                elif direction:
-                    if base not in groups:
-                        groups[base] = []
-                        order.append(base)
-                    groups[base].append((direction, item))
+                raw_seq_text = "".join(item["seq_parts"])
+                if item["explicit_reverse"]:
+                    f_info = _parse_sequence_field(raw_seq_text, dye=item["header_dye"])
+                    r_info = _parse_sequence_field(item["explicit_reverse"], is_reverse=True, pigtail_hint=True)
+                    if item["header_dye"] and not f_info["dye"]:
+                        f_info["dye"] = item["header_dye"]
+                    if item["header_dye"] and not f_info["raw"].startswith(item["header_dye"]):
+                        f_info["raw"] = item["header_dye"] + "-" + f_info["sequence"]
+                    if item["header_tail"] and not r_info["pigtail"]:
+                        r_info["pigtail"] = item["header_tail"]
+                    if item["header_tail"] and not r_info["raw"].startswith(item["header_tail"]):
+                        r_info["raw"] = item["header_tail"] + r_info["sequence"]
+                    entries.append(_mk_entry(
+                        item["base"] if item["direction"] else item["name"], item["name"] if item["direction"] else "",
+                        f_info["sequence"], r_info["sequence"], _clean_seq(item["template"]),
+                        fallback=f"Primer pair {idx+1}", fname=item["name"],
+                        meta={"dye": f_info["dye"], "forward_raw": f_info["raw"], "reverse_raw": r_info["raw"],
+                              "forward_modification": f_info["modification"], "reverse_modification": r_info["modification"],
+                              "forward_pigtail": f_info["pigtail"], "reverse_pigtail": r_info["pigtail"],
+                              "source": {"FASTA": item["header"]}, "source_columns": ["FASTA identifier", "Sequence"],
+                              "source_sheet": "", "source_row": idx + 1}))
+                    continue
+                if not raw_seq_text:
+                    continue
+                info = _parse_sequence_field(raw_seq_text, dye=item["header_dye"],
+                                             is_reverse=(item["direction"] == "reverse"),
+                                             pigtail_hint=(item["direction"] == "reverse" or bool(item["header_tail"])))
+                if item["header_dye"] and not info["dye"]:
+                    info["dye"] = item["header_dye"]
+                if item["header_dye"] and not info["raw"].startswith(item["header_dye"] + "-"):
+                    info["raw"] = item["header_dye"] + "-" + info["sequence"]
+                if item["direction"] == "reverse" or item["header_tail"]:
+                    if item["header_tail"] and not info["pigtail"]:
+                        info["pigtail"] = item["header_tail"]
+                    if item["header_tail"] and not info["raw"].startswith(item["header_tail"]):
+                        info["raw"] = item["header_tail"] + info["sequence"]
+                if not info["sequence"]:
+                    continue
+                meta = {"dye": "" if item["direction"] == "reverse" else (info["dye"] or ""),
+                        "forward_raw": info["raw"], "reverse_raw": "",
+                        "forward_modification": info["modification"], "reverse_modification": "",
+                        "forward_pigtail": info["pigtail"], "reverse_pigtail": "",
+                        "source": {"FASTA": item["header"]}, "source_columns": ["FASTA identifier", "Sequence"],
+                        "source_sheet": "", "source_row": idx + 1}
+                if item["direction"]:
+                    if item["base"] not in groups:
+                        groups[item["base"]] = []; order.append(item["base"])
+                    groups[item["base"]].append({"dir": item["direction"], "item": item, "info": info, "meta": meta, "idx": idx})
                 else:
-                    entries.append(_mk_entry(name, name, item["forward"], "", item["template"],
-                                             fallback=f"Oligo {idx+1}"))
+                    entries.append(_mk_entry(item["name"], item["name"], info["sequence"], "",
+                                             _clean_seq(item["template"]), fallback=f"Oligo {idx+1}",
+                                             fname=item["name"], meta=meta))
             for base in order:
                 items = groups[base]
-                dirs = [d for d, _ in items]
-                if len(items) == 2 and sorted(dirs) == ["forward", "reverse"]:
-                    fwd_item = next(it for d, it in items if d == "forward")
-                    rev_item = next(it for d, it in items if d == "reverse")
-                    if fwd_item["forward"] and rev_item["forward"] and not fwd_item["reverse"]:
-                        rev_info = _parse_sequence_field(rev_item["forward"], is_reverse=True)
-                        pair = _mk_entry(base, "", fwd_item["forward"], rev_info["sequence"],
-                                         fwd_item["template"] or rev_item["template"],
-                                         fallback=base,
-                                         fname=fwd_item["name"], rname=rev_item["name"],
-                                         meta={"forward_raw": fwd_item["forward"],
-                                               "reverse_raw": rev_item["forward"],
-                                               "reverse_modification": rev_info["modification"],
-                                               "reverse_pigtail": rev_info["pigtail"]})
-                        entries.append(pair)
-                        continue
-                for direction, item in items:
-                    entry = _mk_entry(base, item["name"], item["forward"], "", item["template"],
-                                      direction=direction, fallback=item["name"])
-                    entries.append(entry)
+                dirs = sorted(x["dir"] for x in items)
+                if len(items) == 2 and dirs == ["forward", "reverse"]:
+                    fi = next(x for x in items if x["dir"] == "forward")
+                    ri = next(x for x in items if x["dir"] == "reverse")
+                    meta = {"dye": fi["info"]["dye"] or "", "forward_raw": fi["info"]["raw"],
+                            "reverse_raw": ri["info"]["raw"],
+                            "forward_modification": fi["info"]["modification"],
+                            "reverse_modification": ri["info"]["modification"],
+                            "forward_pigtail": fi["info"]["pigtail"], "reverse_pigtail": ri["info"]["pigtail"],
+                            "source": {"FASTA": fi["item"]["header"] + " / " + ri["item"]["header"]},
+                            "source_columns": ["FASTA identifier", "Sequence"], "source_sheet": "",
+                            "source_row": fi["idx"] + 1}
+                    entries.append(_mk_entry(base, "", fi["info"]["sequence"], ri["info"]["sequence"],
+                                             _clean_seq(fi["item"]["template"] or ri["item"]["template"]),
+                                             fallback=base, fname=fi["item"]["name"], rname=ri["item"]["name"], meta=meta))
+                else:
+                    for x in items:
+                        x["meta"]["dye"] = "" if x["dir"] == "reverse" else (x["info"]["dye"] or "")
+                        entries.append(_mk_entry(base, x["item"]["name"], x["info"]["sequence"], "",
+                                                 _clean_seq(x["item"]["template"]), direction=x["dir"],
+                                                 fallback=x["item"]["name"], fname=x["item"]["name"], meta=x["meta"]))
             if return_meta:
                 return entries, {"format": "fasta", "count": len(entries), "has_header": True}
             return entries
 
         # ── Delimited CSV/TSV ───────────────────────────────────────────
-        comma_lines = sum(1 for ln in raw_lines[:15] if "," in ln)
-        tab_lines = sum(1 for ln in raw_lines[:15] if "\t" in ln)
+        delim_cands = [
+            ("\t", lambda ln: "\t" in ln),
+            (",", lambda ln: "," in ln),
+            (";", lambda ln: ";" in ln),
+            ("|", lambda ln: "|" in ln),
+            ("  ", lambda ln: bool(_re.search(r"\s{2,}", ln))),
+        ]
         delimiter = None
-        if comma_lines or tab_lines:
-            delimiter = "\t" if tab_lines > comma_lines else ","
+        best_delim_count = 0
+        for dc, pred in delim_cands:
+            cnt = sum(1 for ln in raw_lines[:15] if pred(ln))
+            if cnt > best_delim_count:
+                best_delim_count = cnt
+                delimiter = dc
         if delimiter is not None:
             try:
-                rows = [[str(c or "").strip() for c in row]
-                        for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
+                if delimiter == "  ":
+                    rows = [[c.strip() for c in _re.split(r"\s{2,}", line.strip())] for line in raw_lines]
+                else:
+                    rows = [[str(c or "").strip() for c in row]
+                            for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
             except Exception:
-                rows = [[c.strip() for c in line.split(delimiter)] for line in raw_lines]
+                rows = [[c.strip() for c in _re.split(r"\s{2,}" if delimiter == "  " else _re.escape(delimiter), line)] for line in raw_lines]
             rows = [r for r in rows if any(c for c in r)]
             if rows:
                 max_len = max(len(r) for r in rows)
@@ -3045,12 +3192,14 @@ def create_app() -> Flask:
                                  "note", "comment", "remark")
 
                 def _header_score(row):
-                    return sum(1 for c in row if any(tok in _norm_h(c) for tok in HEADER_TOKENS))
+                    return sum(1 for c in row if _canonical_header(c))
 
                 header_idx = None
                 best_score = 0.0
-                for i, row in enumerate(rows[:15]):
+                for i, row in enumerate(rows[:10]):
                     sc = float(_header_score(row))
+                    if sc < 2:
+                        continue
                     seq_cells = sum(1 for c in row if len(_candidate_seq(c)) >= 8
                                     and _re.fullmatch(r"[ACGT]+", _candidate_seq(c)))
                     sc -= seq_cells * 0.75
@@ -3199,6 +3348,24 @@ def create_app() -> Flask:
                             if roles[name_idx] == "":
                                 roles[name_idx] = "primer_name"
 
+                if (gene_idx is None and name_idx is None) or (fwd_idx is None and rev_idx is None and seq_idx is None):
+                    missing = []
+                    if gene_idx is None and name_idx is None:
+                        missing.append("pair/marker name column")
+                    if fwd_idx is None and rev_idx is None and seq_idx is None:
+                        missing.append("sequence column")
+                    unmatched = [source_columns[j] for j in range(ncols)
+                                 if not _canonical_header(header[j] if header is not None else source_columns[j])]
+                    if header is None:
+                        first_labels = [_clean_label(c) for c in (rows[0] if rows else []) if _clean_label(c)]
+                        if first_labels:
+                            unmatched = first_labels
+                    err_msg = "Could not map required column(s): " + " and ".join(missing) + "."
+                    err_msg += (" Unmatched headers: " + ", ".join(unmatched) + ".") if unmatched else (" Source headers: " + ", ".join(source_columns) + ".")
+                    if return_meta:
+                        return [], {"format": "csv" if delimiter == "," else ("tsv" if delimiter == "\t" else "delimited"),
+                                    "count": 0, "has_header": header_idx is not None, "error": err_msg}
+                    return []
                 dye_idx = None
                 for j in range(ncols):
                     norm = _norm_h(header[j]) if header is not None else ""
@@ -3305,7 +3472,41 @@ def create_app() -> Flask:
                                     it["tmpl"], direction=it["dir"],
                                     fallback=f"Oligo {single_counter}", meta=meta))
                 else:
+                    single_seq_no_dir = dir_idx is None and fwd_idx is None and rev_idx is None and seq_idx is not None
+                    used_direct = set()
+                    # Lowest-priority direction inference: paired consecutive rows for a single sequence column
+                    if single_seq_no_dir and len(data_rows) >= 2:
+                        ci = 0
+                        while ci < len(data_rows) - 1:
+                            if ci in used_direct:
+                                ci += 1; continue
+                            rA, rB = data_rows[ci], data_rows[ci + 1]
+                            gA, gB = _cell(rA, gene_idx), _cell(rB, gene_idx)
+                            pA, pB = _cell(rA, name_idx), _cell(rB, name_idx)
+                            if _split_direction(pA)[1] or _split_direction(pB)[1]:
+                                ci += 1; continue
+                            baseA, baseB = gA or pA, gB or pB
+                            if (not baseA and not baseB) or (baseA and baseB and baseA.lower() == baseB.lower()):
+                                infoA = _parse_sequence_field(_cell(rA, seq_idx), dye=_cell(rA, dye_idx))
+                                infoB = _parse_sequence_field(_cell(rB, seq_idx), dye=_cell(rB, dye_idx), is_reverse=True)
+                                if infoA["sequence"] and infoB["sequence"]:
+                                    pair_counter += 1
+                                    used_direct.update({ci, ci + 1})
+                                    meta_p = {"dye": infoA["dye"] or _cell(rA, dye_idx) or "",
+                                              "forward_raw": infoA["raw"], "reverse_raw": infoB["raw"],
+                                              "forward_modification": infoA["modification"],
+                                              "reverse_modification": infoB["modification"],
+                                              "forward_pigtail": infoA["pigtail"], "reverse_pigtail": infoB["pigtail"],
+                                              "source": _source_map(rA), "source_columns": list(source_columns),
+                                              "source_sheet": "", "source_row": _row_num(ci)}
+                                    entries.append(_mk_entry(gA or baseA or "", "", infoA["sequence"], infoB["sequence"],
+                                                             _cell(rA, tmpl_idx), fallback=f"Primer pair {pair_counter}", meta=meta_p))
+                            ci += 1
+
+                    dir_groups = {}; dir_order = []
                     for di, row in enumerate(data_rows):
+                        if di in used_direct:
+                            continue
                         fwd_raw = _cell(row, fwd_idx) if fwd_idx is not None else (
                             _cell(row, seq_idx) if seq_idx is not None else "")
                         rev_raw = _cell(row, rev_idx) if rev_idx is not None else ""
@@ -3327,10 +3528,13 @@ def create_app() -> Flask:
                             fwd_info = rev_info
                             fwd_raw = rev_raw
                             dye_val = rev_info["dye"] or dye_val
+                        sd_base, sd_dir = _split_direction(pname or "")
+                        if not gene and sd_dir:
+                            gene, direction, pname = sd_base, sd_dir, sd_base
                         src = _source_map(row)
                         meta = {
                             "dye": dye_val or fwd_info["dye"] or rev_info["dye"] or "",
-                            "forward_raw": fwd_raw, "reverse_raw": "" if direction == "reverse" else rev_raw,
+                            "forward_raw": fwd_info["raw"] or "", "reverse_raw": "" if direction == "reverse" else (rev_info["raw"] or ""),
                             "forward_modification": fwd_info["modification"],
                             "reverse_modification": "" if direction == "reverse" else rev_info["modification"],
                             "forward_pigtail": fwd_info["pigtail"],
@@ -3346,12 +3550,41 @@ def create_app() -> Flask:
                                 fname=(pname + "_F") if pname else (gene + "_F" if gene else ""),
                                 rname=(pname + "_R") if pname else (gene + "_R" if gene else ""),
                                 meta=meta))
+                        elif single_seq_no_dir and direction:
+                            key = gene or sd_base or pname or f"Row {di+1}"
+                            if key not in dir_groups:
+                                dir_groups[key] = []; dir_order.append(key)
+                            dir_groups[key].append({"dir": direction, "seq": fwd_seq, "gene": gene,
+                                                    "pname": pname, "tmpl": tmpl, "meta": meta, "row": _row_num(di)})
                         else:
                             single_counter += 1
                             entries.append(_mk_entry(
                                 gene, pname, fwd_seq, "", tmpl,
                                 direction=direction, fallback=f"Oligo {single_counter}",
                                 meta=meta))
+                    for key in dir_order:
+                        items = dir_groups[key]
+                        dirs = sorted(x["dir"] for x in items)
+                        if len(items) == 2 and dirs == ["forward", "reverse"]:
+                            fi = next(x for x in items if x["dir"] == "forward")
+                            ri = next(x for x in items if x["dir"] == "reverse")
+                            pair_counter += 1
+                            meta = {"dye": fi["meta"]["dye"] or "", "forward_raw": fi["meta"]["forward_raw"],
+                                    "reverse_raw": ri["meta"]["forward_raw"],
+                                    "forward_modification": fi["meta"]["forward_modification"],
+                                    "reverse_modification": ri["meta"]["forward_modification"],
+                                    "forward_pigtail": fi["meta"]["forward_pigtail"],
+                                    "reverse_pigtail": ri["meta"]["forward_pigtail"],
+                                    "source": fi["meta"]["source"], "source_columns": list(source_columns),
+                                    "source_sheet": "", "source_row": fi["row"]}
+                            entries.append(_mk_entry(key, "", fi["seq"], ri["seq"], fi["tmpl"] or ri["tmpl"],
+                                                     fallback=f"Primer pair {pair_counter}", meta=meta))
+                        else:
+                            for it in items:
+                                single_counter += 1
+                                entries.append(_mk_entry(it["gene"] or key, it["pname"], it["seq"], "",
+                                                         it["tmpl"], direction=it["dir"],
+                                                         fallback=f"Oligo {single_counter}", meta=it["meta"]))
 
                 if entries:
                     fmt = "csv" if delimiter == "," else "tsv"
@@ -3447,6 +3680,8 @@ def create_app() -> Flask:
                     return err(f"Entry {idx+1}: invalid entry.", "VALIDATION_ERROR", 400)
         else:
             entries, parse_meta = _parse_oligo_file(file_content, return_meta=True)
+            if parse_meta and parse_meta.get("error"):
+                return err(parse_meta["error"], "VALIDATION_ERROR", 400)
             # Mark generated names so the per-oligo metrics get role annotations
             entries = [_mk_batch_entry(e.get("name"), e.get("gene"), e.get("primer_name"),
                                        e.get("forward"), e.get("reverse"), e.get("template"),
@@ -3455,6 +3690,8 @@ def create_app() -> Flask:
                        for e in entries]
 
         if not entries:
+            if parse_meta and parse_meta.get("error"):
+                return err(parse_meta["error"], "VALIDATION_ERROR", 400)
             return err("No valid sequences found in input. Supported formats: FASTA (>gene_name), CSV/TSV with Gene/Forward/Reverse or Gene/Primer Name/Sequence columns, Excel upload on the page, or one sequence per line.", "VALIDATION_ERROR", 400)
         if len(entries) > 1000:
             return err("Maximum 1000 entries per batch request.", "VALIDATION_ERROR", 400)
@@ -3520,8 +3757,9 @@ def create_app() -> Flask:
                 if len(fwd) > 200:
                     errors.append({"name": name, "error": "Forward primer exceeds 200 nt limit"})
                     continue
-                if not re.fullmatch(r"[ACGT]+", fwd):
-                    errors.append({"name": name, "error": "Forward primer contains invalid characters (only A, T, G, C allowed)"})
+                if not re.fullmatch(r"[ACGTRYSWKMBDHVN]+", fwd):
+                    bad_bases = "".join(sorted(set(fwd) - set("ACGTRYSWKMBDHVN")))
+                    errors.append({"name": name, "error": f"Forward primer contains invalid characters ({bad_bases}); IUPAC DNA bases A,C,G,T,R,Y,S,W,K,M,B,D,H,V,N allowed"})
                     continue
                 if rev:
                     if len(rev) < 2:
@@ -3530,27 +3768,32 @@ def create_app() -> Flask:
                     if len(rev) > 200:
                         errors.append({"name": name, "error": "Reverse primer exceeds 200 nt limit"})
                         continue
-                    if not re.fullmatch(r"[ACGT]+", rev):
-                        errors.append({"name": name, "error": "Reverse primer contains invalid characters (only A, T, G, C allowed)"})
+                    if not re.fullmatch(r"[ACGTRYSWKMBDHVN]+", rev):
+                        bad_bases = "".join(sorted(set(rev) - set("ACGTRYSWKMBDHVN")))
+                        errors.append({"name": name, "error": f"Reverse primer contains invalid characters ({bad_bases}); IUPAC DNA bases A,C,G,T,R,Y,S,W,K,M,B,D,H,V,N allowed"})
                         continue
                 result = analyse_manual_primer(
-                    sequence=fwd,
-                    partner_seq=rev or None,
+                    sequence=_engine_compatible_seq(fwd),
+                    partner_seq=_engine_compatible_seq(rev) if rev else None,
                     template=template or None,
                     na_mM=na_mM,
                     mg_mM=mg_mM,
                     primer_conc_nM=primer_conc_nM,
                 )
-                fwd_thermo = result["thermodynamics"]
+                fwd_thermo = dict(result["thermodynamics"] or {})
+                fwd_thermo["sequence"] = fwd
                 pair_analysis = result.get("pair_analysis") or {}
-                rev_thermo = pair_analysis.get("reverse") if rev else None
+                rev_thermo_raw = pair_analysis.get("reverse") if rev else None
+                rev_thermo = dict(rev_thermo_raw) if rev_thermo_raw else None
+                if rev_thermo is not None:
+                    rev_thermo["sequence"] = rev
                 oligo_counter += 1
                 fwd_out = _oligo_metrics_from_thermo(fwd_thermo, name="Forward primer", index=oligo_counter)
                 fwd_out["role"] = "Reverse" if (direction == "reverse" and not rev) else "Forward"
                 fwd_out["gene"] = gene
                 fwd_out["primer_name"] = _clean_label(entry.get("forward_name")) or pname
                 fwd_out["entry_name"] = name
-                fwd_out["raw_sequence"] = str(fwd_raw_out or "")
+                fwd_out["raw_sequence"] = _strip_decor(fwd_raw_out or "")
                 fwd_out["modification"] = str(fwd_mod or "")
                 fwd_out["pigtail"] = str(fwd_pt or "")
                 fwd_out["dye"] = str(dye_out or "")
@@ -3562,7 +3805,7 @@ def create_app() -> Flask:
                     rev_out["gene"] = gene
                     rev_out["primer_name"] = _clean_label(entry.get("reverse_name")) or pname
                     rev_out["entry_name"] = name
-                    rev_out["raw_sequence"] = str(rev_raw_out or "")
+                    rev_out["raw_sequence"] = _strip_decor(rev_raw_out or "")
                     rev_out["modification"] = str(rev_mod or "")
                     rev_out["pigtail"] = str(rev_pt or "")
                     rev_out["dye"] = str(rev_dye_out or "")
