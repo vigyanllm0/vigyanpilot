@@ -36,6 +36,7 @@ import logging
 import os
 import time
 
+import bcrypt
 from flask import Blueprint, g, jsonify, request
 
 from .admin_subscription import (
@@ -45,7 +46,7 @@ from .admin_subscription import (
     plan_limits_for,
     subscription_meta,
 )
-from .database import execute, fetch_all, fetch_one, get_db
+from .database import execute, execute_returning, fetch_all, fetch_one, get_db
 from .pg_auth import (
     change_password,
     check_usage,
@@ -1001,6 +1002,80 @@ def list_users():
             pass
         users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route("/api/admin/users/create-admin", methods=["POST"])
+@require_admin
+def create_admin_user():
+    """Admin: create a new active administrator account.
+
+    The account is active immediately (no email verification step) and has
+    full Admin Center access. The password follows the same policy as every
+    other account.
+    """
+    from .security import sanitize_string, validate_email, validate_password
+
+    data = request.get_json(silent=True) or {}
+    raw_email = data.get("email")
+    raw_password = data.get("password")
+    raw_name = data.get("name")
+    email = raw_email.strip().lower() if isinstance(raw_email, str) else ""
+    password = raw_password if isinstance(raw_password, str) else ""
+    name = sanitize_string(raw_name.strip() if isinstance(raw_name, str) else "", max_length=256)
+
+    valid, err = validate_email(email)
+    if not valid:
+        return jsonify({"error": err, "code": "INVALID_EMAIL"}), 422
+
+    valid, err = validate_password(password, email=email)
+    if not valid:
+        return jsonify({"error": err, "code": "WEAK_PASSWORD"}), 422
+
+    if not name:
+        name = "Admin"
+
+    existing = fetch_one("SELECT id, role FROM users WHERE email = %s", (email,))
+    if existing:
+        hint = (" This email already has an admin account." if existing.get("role") == "admin"
+                else " An account with this email already exists — open it in Users and use Set Role → admin.")
+        return jsonify({"error": "Email already registered." + hint, "code": "EMAIL_EXISTS"}), 409
+
+    password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12)).decode()
+    try:
+        row = execute_returning(
+            """INSERT INTO users (email, password_hash, full_name, role, status, auth_provider)
+               VALUES (%s, %s, %s, 'admin', 'active', 'email')
+               RETURNING id, email, full_name, role, status""",
+            (email, password_hash, name),
+        )
+    except Exception:
+        logger.exception("Admin creation failed for %s", email)
+        try:
+            dup = fetch_one("SELECT id FROM users WHERE email = %s", (email,))
+        except Exception:
+            dup = None
+        if dup:
+            return jsonify({"error": "Email already registered.", "code": "EMAIL_EXISTS"}), 409
+        return jsonify({"error": "Could not create admin account."}), 500
+
+    if not row:
+        return jsonify({"error": "Could not create admin account."}), 500
+
+    actor = (g.user or {}).get("email") or "admin"
+    log_action(actor, "admin_create_admin", f"Created admin account {email} (id {row['id']})")
+    logger.info("Admin %s created new admin account %s (id %s)", actor, email, row["id"])
+
+    return jsonify({
+        "success": True,
+        "message": f"Admin account created for {email}. They can sign in to the Admin Center now.",
+        "user": {
+            "id": row["id"], "email": row["email"],
+            "name": row.get("full_name") or name,
+            "full_name": row.get("full_name") or name,
+            "role": row.get("role") or "admin",
+            "status": row.get("status") or "active",
+        },
+    }), 201
 
 
 @auth_bp.route("/api/admin/subscription/plans", methods=["GET"])

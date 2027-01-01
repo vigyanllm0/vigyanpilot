@@ -11,6 +11,8 @@ GET  /api/admin/payments — Admin: payment history
 GET  /api/admin/stats    — Admin: system stats
 """
 
+import logging
+import sqlite3
 import time
 
 import bcrypt
@@ -38,6 +40,7 @@ from .auth import (
 )
 
 auth_bp = Blueprint('auth', __name__)
+logger = logging.getLogger("primerforge.auth_routes")
 
 import re as _re
 
@@ -461,6 +464,100 @@ def admin_users():
         u["plan_expired"] = expired
         users.append(u)
     return jsonify({"users": users, "count": len(users)}), 200
+
+
+@auth_bp.route('/api/admin/users/create-admin', methods=['POST'])
+@require_admin
+def admin_create_admin():
+    """Admin: create a new active administrator account.
+
+    The account is active immediately (no email verification step) and has
+    full Admin Center access. The password follows the same policy as every
+    other account.
+    """
+    from .security import sanitize_string, validate_email, validate_password
+
+    data = request.get_json(silent=True) or {}
+    raw_email = data.get('email')
+    raw_password = data.get('password')
+    raw_name = data.get('name')
+    email = raw_email.strip().lower() if isinstance(raw_email, str) else ''
+    password = raw_password if isinstance(raw_password, str) else ''
+    name = sanitize_string(raw_name.strip() if isinstance(raw_name, str) else '', max_length=100)
+
+    valid_email, email_err = validate_email(email)
+    if not valid_email:
+        return jsonify({"error": email_err, "code": "INVALID_EMAIL"}), 422
+
+    valid_pw, pw_err = validate_password(password, email=email)
+    if not valid_pw:
+        return jsonify({"error": pw_err, "code": "WEAK_PASSWORD"}), 422
+
+    if not name:
+        name = "Admin"
+
+    db = get_db()
+    existing = db.execute("SELECT id, role FROM users WHERE email=?", (email,)).fetchone()
+    if existing:
+        hint = (" This email already has an admin account." if existing["role"] == "admin"
+                else " An account with this email already exists — open it in Users and use Set Role → admin.")
+        return jsonify({"error": "Email already registered." + hint, "code": "EMAIL_EXISTS"}), 409
+
+    pw_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12)).decode()
+    try:
+        cur = db.execute(
+            "INSERT INTO users (email, password_hash, name, role, is_academic) VALUES (?, ?, ?, 'admin', 0)",
+            (email, pw_hash, name),
+        )
+        db.commit()
+        user_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return jsonify({"error": "Email already registered.", "code": "EMAIL_EXISTS"}), 409
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Admin creation failed for %s: %s", email, exc)
+        return jsonify({"error": "Could not create admin account."}), 500
+
+    actor = (g.user or {}).get('email') or 'admin'
+    log_action(actor, "admin_create_admin", f"Created admin account {email} (id {user_id})")
+    logger.info("Admin %s created new admin account %s (id %s)", actor, email, user_id)
+
+    return jsonify({
+        "success": True,
+        "message": f"Admin account created for {email}. They can sign in to the Admin Center now.",
+        "user": {
+            "id": user_id, "email": email, "name": name, "full_name": name,
+            "role": "admin", "status": "active",
+        },
+    }), 201
+
+
+@auth_bp.route('/api/admin/users/<int:user_id>/role', methods=['POST'])
+@require_admin
+def admin_change_user_role(user_id):
+    """Admin: change a user's role (user/admin)."""
+    data = request.get_json(silent=True) or {}
+    new_role = data.get('role', 'user')
+    if new_role not in ('user', 'admin'):
+        return jsonify({"error": "Role must be 'user' or 'admin'"}), 400
+
+    db = get_db()
+    row = db.execute("SELECT id, email FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
+        return jsonify({"error": "User not found"}), 404
+
+    db.execute("UPDATE users SET role=? WHERE id=?", (new_role, user_id))
+    db.commit()
+    actor = (g.user or {}).get('email') or 'admin'
+    log_action(actor, "admin_change_role",
+               f"User {row['email']} (id {user_id}) role changed to {new_role}")
+    logger.info("Admin %s changed user %s role to '%s'", actor, row['email'], new_role)
+    return jsonify({
+        "success": True,
+        "message": f"User {row['email']} role changed to {new_role}.",
+        "user_id": user_id, "role": new_role,
+    }), 200
 
 
 @auth_bp.route('/api/admin/subscription/plans', methods=['GET'])

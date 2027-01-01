@@ -356,6 +356,49 @@ window.unlockUser=async function(id){
   }
 };
 
+// ── CREATE NEW ADMIN ──
+window.openNewAdmin=function(){
+  window._creatingAdmin=false;
+  ['new-admin-name','new-admin-email','new-admin-pass','new-admin-pass2'].forEach(id=>{const el=$(id);if(el)el.value=''});
+  const err=$('new-admin-err');if(err){err.style.display='none';err.textContent=''}
+  const btn=$('new-admin-create');if(btn){btn.disabled=false;btn.textContent='Create Admin'}
+  const ov=$('new-admin-overlay');if(ov)ov.style.display='flex';
+  setTimeout(()=>{try{$('new-admin-name')?.focus()}catch(e){}},50);
+};
+window.closeNewAdmin=function(){const ov=$('new-admin-overlay');if(ov)ov.style.display='none'};
+window.createNewAdmin=async function(){
+  if(window._creatingAdmin)return;
+  const name=($('new-admin-name')?.value||'').trim();
+  const email=($('new-admin-email')?.value||'').trim().toLowerCase();
+  const pass=$('new-admin-pass')?.value||'';
+  const pass2=$('new-admin-pass2')?.value||'';
+  const err=$('new-admin-err');
+  const showErr=(msg)=>{if(err){err.textContent=msg;err.style.display='block'}};
+  if(err){err.style.display='none';err.textContent=''}
+  if(!email){showErr('Email is required.');$('new-admin-email')?.focus();return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){showErr('Enter a valid email address.');$('new-admin-email')?.focus();return}
+  if(!pass){showErr('Password is required.');$('new-admin-pass')?.focus();return}
+  if(pass!==pass2){showErr('Passwords do not match.');$('new-admin-pass2')?.focus();return}
+  if(pass.length<12){showErr('Password must be at least 12 characters.');$('new-admin-pass')?.focus();return}
+  if(!/[A-Z]/.test(pass)||!/[a-z]/.test(pass)||!/[0-9]/.test(pass)||!/[!@#$%^&*()_\-=+\[\]{}|;:',.<>?\/`~]/.test(pass)){
+    showErr('Password needs uppercase, lowercase, a digit and a special character.');$('new-admin-pass')?.focus();return;
+  }
+  window._creatingAdmin=true;
+  const btn=$('new-admin-create');if(btn){btn.disabled=true;btn.textContent='Creating…'}
+  let d=null;
+  try{d=await api('/api/admin/users/create-admin','POST',{name,email,password:pass})}catch(e){d=null}
+  window._creatingAdmin=false;
+  if(btn){btn.disabled=false;btn.textContent='Create Admin'}
+  if(!d||d.error||!d.success){
+    showErr((d&&(d.error||d.message))||'Could not create admin account. Please try again.');
+    return;
+  }
+  closeNewAdmin();
+  adminToast(d.message||('Admin account created for '+email));
+  await loadUsers();
+  refreshAll();
+};
+
 async function loadErrors(){
   const q=($('err-search')?.value||'').trim();
   const resolved=$('err-resolved')?.value||'';
@@ -1068,6 +1111,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-gen-promo')?.addEventListener('click', generatePromos);
   $('btn-record-exp')?.addEventListener('click', recordExpense);
   $('sub-edit-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeSubEdit()});
+  $('new-admin-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeNewAdmin()});
+  $('new-admin-overlay')?.addEventListener('keydown', e=>{
+    if(e.key==='Enter' && e.target && e.target.tagName==='INPUT'){e.preventDefault();createNewAdmin()}
+  });
   // New tab controls
   $('user-search')?.addEventListener('input', renderUsersTable);
   $('user-filter-plan')?.addEventListener('change', renderUsersTable);
@@ -1085,7 +1132,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('pay-search')?.addEventListener('input', () => {clearTimeout(window._paySearchT);window._paySearchT=setTimeout(loadPayments,300)});
   $('pay-status-filter')?.addEventListener('change', loadPayments);
   $('user-detail-overlay')?.addEventListener('click', e=>{if(e.target===e.currentTarget)closeUserDetail()});
-  document.addEventListener('keydown', e=>{if(e.key==='Escape'){const o=$('sub-edit-overlay');if(o&&o.style.display!=='none')closeSubEdit();const ud=$('user-detail-overlay');if(ud&&ud.style.display!=='none')closeUserDetail()}});
+  document.addEventListener('keydown', e=>{if(e.key==='Escape'){const na=$('new-admin-overlay');if(na&&na.style.display!=='none')closeNewAdmin();const o=$('sub-edit-overlay');if(o&&o.style.display!=='none')closeSubEdit();const ud=$('user-detail-overlay');if(ud&&ud.style.display!=='none')closeUserDetail()}});
   
   // Scanner
   $('btn-scan')?.addEventListener('click', runScan);

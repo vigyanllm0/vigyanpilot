@@ -11,6 +11,10 @@
 | Security & Ops | IP Bans, Scanner, Errors, Logs |
 | Content & CMS | CMS Overview, Pages, Media, Content Blocks, Site Settings, Notifications, CMS Staff, Reviews |
 
+### Platform users & admins
+- **Users** — list/search/filter all accounts, view details, edit subscription/plan, adjust credits, unlock temporary locks.
+- **New Admin** (top bar and Users section) — an existing administrator enters full name, email and password to create a new **active administrator** account with full Admin Center access (`POST /api/admin/users/create-admin`, admin-only; password follows the standard 12+ character policy and duplicates are rejected). The new admin can sign in at `/admin-security` immediately; creation is audit-logged.
+
 ### CMS features (`frontend/admin-cms.js` + `frontend/admin-cms-editor.js`)
 - **CMS Overview** — page counts (total/published/drafts/pending review), views, media/blocks counts, 7/30/90-day traffic analytics, top pages, recent views, recent pages.
 - **Pages** — all CMS content (`blog`, `glossary`, `page`), status/type/search filters, pagination, Edit, View, History (revision list + restore), Approve/Reject pending, Archive/Restore.
@@ -50,4 +54,5 @@ The "CMS panel" staff/auth button was removed; the staff entry surfaces only lin
 
 - `tests/test_admin_cms_unified.py` — retired-page removal + redirects, admin-only bridge auth, token-exchange caching/no token leak, path traversal/auth path blocking, multipart pass-through, admin submit on another author's page.
 - `tests/test_admin_console_features.py` — shared chrome, grouped navigation, all CMS/Reviews section IDs, editor/module wiring.
+- `tests/test_admin_create_admin.py` — SQLite admin creation E2E (validation, permissions, duplicate rejection, audit log, new admin login + admin data access + recursive admin creation), PostgreSQL route unit test, UI modal wiring.
 - Local headless E2E (`/tmp/vl_admin_cms_probe.py`): login → CMS Overview → Pages → editor load → preview → create new blog page → Publish → archive/restore → revisions → media upload/edit → block create/delete → settings save → notifications → reviews → staff; 0 JS exceptions / 0 failed requests; mobile 390px overflow 0.

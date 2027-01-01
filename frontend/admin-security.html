@@ -567,6 +567,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
     <div class="admin-topbar-actions">
       <button type="button" class="btn admin-action-btn" id="btn-refresh">↻ Refresh</button>
+      <button type="button" class="btn admin-action-btn" id="btn-top-new-admin" onclick="openNewAdmin()">＋ New Admin</button>
       <button type="button" class="btn admin-action-btn" onclick="window.showSection('reviews')">Reviews</button>
       <a class="btn admin-action-btn" href="/" id="btn-app">View site ↗</a>
       <button type="button" class="btn admin-logout-btn" id="btn-logout">Log out</button>
@@ -666,7 +667,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="section" id="sec-users" style="display:none">
     <div class="section-hdr">
       <div class="section-title">All Users</div>
-      <div style="font-size:.72rem;color:var(--muted)">Search · View details · Edit plan · adjust credits · manage access</div>
+      <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;justify-content:flex-end">
+        <div style="font-size:.72rem;color:var(--muted)">Search · View details · Edit plan · adjust credits · manage access</div>
+        <button type="button" class="btn btn-sm" id="btn-new-admin" onclick="openNewAdmin()" style="background:var(--primary);color:#fff;font-weight:700;white-space:nowrap">＋ New Admin</button>
+      </div>
     </div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center">
       <input class="input" id="user-search" placeholder="Search email / name / promo…" style="min-width:220px;padding:.45rem .65rem;font-size:.8rem">
@@ -1602,6 +1606,37 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </div>
 </div>
 
+<!-- NEW ADMIN MODAL -->
+<div id="new-admin-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1200;align-items:center;justify-content:center">
+  <div id="new-admin-card" role="dialog" aria-modal="true" aria-labelledby="new-admin-title" style="background:var(--surface);border:1px solid var(--outline);border-radius:14px;padding:1.5rem;width:min(480px,94vw);max-height:92vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem">
+      <div id="new-admin-title" style="font-weight:800;font-size:1rem">Create New Admin</div>
+      <button type="button" class="btn btn-sm" onclick="closeNewAdmin()" aria-label="Close" style="background:none;border:none;cursor:pointer;font-size:1rem">✕</button>
+    </div>
+    <div style="font-size:.74rem;color:var(--muted);margin-bottom:1rem">Creates an active administrator account with full access to this Admin Center (Users, Payments, Security, CMS, Logs). The new admin can sign in at <span class="mono">/admin-security</span> immediately.</div>
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Full name
+        <input class="input" id="new-admin-name" type="text" placeholder="e.g. Priya Sharma" autocomplete="off" maxlength="100" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Email
+        <input class="input" id="new-admin-email" type="email" placeholder="admin@institution.edu" autocomplete="off" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Password
+        <input class="input" id="new-admin-pass" type="password" placeholder="Min 12 chars: upper, lower, digit, special" autocomplete="new-password" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+      </label>
+      <label style="font-size:.72rem;font-weight:700;color:var(--text2)">Confirm password
+        <input class="input" id="new-admin-pass2" type="password" placeholder="Re-enter password" autocomplete="new-password" style="width:100%;margin-top:4px;padding:.55rem .6rem">
+      </label>
+    </div>
+    <div style="font-size:.68rem;color:var(--muted);margin-top:.65rem;line-height:1.5">Password policy: at least 12 characters with uppercase, lowercase, a digit and a special character. It cannot contain the email username.</div>
+    <div id="new-admin-err" style="display:none;color:var(--red);font-size:.78rem;margin-top:.7rem"></div>
+    <div style="display:flex;gap:.6rem;margin-top:1rem">
+      <button type="button" class="btn" id="new-admin-create" onclick="createNewAdmin()" style="flex:1;background:var(--primary);color:#fff;font-weight:700">Create Admin</button>
+      <button type="button" class="btn" onclick="closeNewAdmin()" style="background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- CMS BLOCK MODAL -->
 <div id="cms-block-modal" class="modal-overlay cms-modal">
   <div class="modal">
@@ -1652,7 +1687,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <div id="admin-toast" style="display:none;position:fixed;right:18px;bottom:18px;z-index:1300;background:#0F172A;color:#fff;padding:.75rem 1rem;border-radius:10px;font-size:.8rem;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.25)"></div>
 
-<script src="/admin-app.js?v=20270103a"></script>
+<script src="/admin-app.js?v=20270104a"></script>
 <script src="/admin-cms.js?v=20270103a"></script>
 <script src="/admin-cms-editor.js?v=20270103a"></script>
 <!-- Auth Modal -->

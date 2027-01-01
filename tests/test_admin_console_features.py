@@ -177,7 +177,7 @@ def test_admin_center_shared_chrome_and_organized_navigation():
         assert f'id="tab-{tab}"' in html
         assert f'id="sec-{tab}"' in html
     assert 'id="tab-blog"' not in html and 'id="sec-blog"' not in html
-    assert '/admin-app.js?v=20270103a' in html
+    assert '/admin-app.js?v=20270104a' in html
     assert '/admin-cms.js?v=20270103a' in html
     assert '/admin-cms-editor.js?v=20270103a' in html
     assert '/cms-design.css' in html
