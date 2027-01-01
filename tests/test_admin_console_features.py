@@ -150,3 +150,41 @@ def test_new_admin_routes_registered():
         "/api/admin/expenses",
     ]:
         assert "GET" in rules.get(path, set()), path
+
+
+def test_admin_center_shared_chrome_and_organized_navigation():
+    """Admin Command Center carries the current site header/footer and grouped nav."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "frontend" / "admin-security.html").read_text(encoding="utf-8")
+    js = (root / "frontend" / "admin-app.js").read_text(encoding="utf-8")
+
+    # Current two-row shared header + updated footer are baked into the admin shell
+    assert 'class="nav-top-bar"' in html and 'class="nav-bottom-bar"' in html
+    assert 'class="footer-grid"' in html and "A sovereign biomedical AI and bioinformatics platform." in html
+    assert 'id="vl-header"' in html and 'id="vl-footer"' in html
+    assert "nav-inner" not in html  # legacy one-row header removed
+
+    # Admin command bar + grouped sidebar navigation
+    assert 'class="admin-topbar"' in html
+    for control in ('id="btn-refresh"', 'id="btn-logout"', 'id="btn-app"', 'id="admin-identity"'):
+        assert control in html
+    assert html.count('class="admin-nav-title"') == 4
+    for tab in ('threats', 'users', 'payments', 'analytics', 'scanner', 'errors', 'logs',
+                'bans', 'blog', 'promos', 'academic', 'accounts'):
+        assert f'id="tab-{tab}"' in html
+        assert f'id="sec-{tab}"' in html
+    assert '/admin-app.js?v=20270102a' in html
+
+    # Robust timestamp helper covers numeric/ISO values and legacy log rows
+    assert "function fmtTs(v)" in js
+    assert "document.querySelectorAll('.admin-sidebar .nav-item')" in js
+    assert "role||'' )!=='admin'" not in js  # sanity
+    assert "Administrator access required" in js
+    assert "(l.created_at||'').replace" not in js
+
+    # The other legacy-header outlier page also uses the shared header/footer
+    sanger = (root / "frontend" / "sanger-sequencing.html").read_text(encoding="utf-8")
+    assert 'class="nav-top-bar"' in sanger and 'class="nav-bottom-bar"' in sanger
+    assert 'class="footer-grid"' in sanger and "A sovereign biomedical AI and bioinformatics platform." in sanger
+    assert "nav-inner" not in sanger

@@ -11,6 +11,16 @@ function toMs(v){
   const s=String(v).trim(); if(/^\d+(\.\d+)?$/.test(s)){const n=Number(s);return n<1e11?n*1000:n}
   const t=Date.parse(s); return isNaN(t)?0:t
 }
+function fmtTs(v){
+  if(v==null||v==='')return '—';
+  const s=String(v);
+  if(/^\d+(\.\d+)?$/.test(s)){
+    const n=Number(s); if(!isFinite(n)||n<=0)return '—';
+    const ms=n<1e11?n*1000:n;
+    try{return new Date(ms).toISOString().replace('T',' ').slice(0,19)}catch(e){return s}
+  }
+  return s.replace('T',' ').split('.')[0];
+}
 function fmtDate(v){const ms=toMs(v);return ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—'}
 function fmtShortDate(v){const ms=toMs(v);return ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'}
 function fmtRemaining(sec){sec=Math.max(0,parseInt(sec||0,10));if(sec>=86400)return Math.floor(sec/86400)+'d '+Math.floor((sec%86400)/3600)+'h';if(sec>=3600)return Math.floor(sec/3600)+'h '+Math.floor((sec%3600)/60)+'m';if(sec>=60)return Math.floor(sec/60)+'m';return sec+'s'}
@@ -19,25 +29,45 @@ function planLabel(p){return ({free:'Free',trial:'Trial',pro:'Pro',lab:'Lab',ent
 
 
 // Auth
+function setAdminIdentity(email){
+  const el=$('admin-identity');
+  if(el)el.textContent=email?('Signed in as '+email):'';
+}
 async function doLogin(){
+  const errEl=$('l-err'); if(errEl)errEl.textContent='';
   try{
     const r=await fetch(ADMIN_BASE+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({email:$('l-email').value,password:$('l-pass').value})});
     const txt=await r.text();
     let d;try{d=JSON.parse(txt)}catch(e){$('l-err').textContent='Backend offline (502). Please try again later.';return}
-    if(r.ok){if(d.user){sessionStorage.setItem('pf_user',JSON.stringify(d.user));}$('loginWrap').style.display='none';$('shell').style.display='block';refreshAll()}
-    else{$('l-err').textContent=d.error||d.detail||'Failed'}
+    if(!r.ok){$('l-err').textContent=d.error||d.detail||'Failed';return}
+    const me=await fetch(ADMIN_BASE+'/api/auth/me',{credentials:'include'}).then(x=>x.json()).catch(()=>null);
+    const user=(me&&(me.user||me))||d.user||{};
+    if((user.role||'')!=='admin'){
+      // Never leave a non-admin account signed into the admin shell.
+      await fetch(ADMIN_BASE+'/api/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});
+      if(errEl)errEl.textContent='Administrator access required for this account.';
+      return;
+    }
+    sessionStorage.setItem('pf_user',JSON.stringify(user));
+    setAdminIdentity(user.email||'');
+    $('loginWrap').style.display='none';
+    $('shell').style.display='block';
+    if(typeof window.updateAuthUI==='function'){try{window.updateAuthUI()}catch(e){}}
+    refreshAll();
   }catch(e){$('l-err').textContent='Network error — backend may be offline.'}
 }
 async function doLogout(){
-  await fetch(ADMIN_BASE+'/api/auth/logout',{method:'POST',credentials:'include'});
+  await fetch(ADMIN_BASE+'/api/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});
+  try{sessionStorage.removeItem('pf_user')}catch(e){}
   location.reload();
 }
 
 // Sections
 window.showSection = function(name){
+  const target=$('sec-'+name); if(!target)return;
   document.querySelectorAll('.section').forEach(s=>s.style.display='none');
-  $('sec-'+name).style.display='';
-  document.querySelectorAll('.actions .btn').forEach(b=>{b.classList.remove('active')});
+  target.style.display='';
+  document.querySelectorAll('.admin-sidebar .nav-item').forEach(b=>{b.classList.remove('active')});
   var tabBtn=$('tab-'+name);
   if(tabBtn)tabBtn.classList.add('active');
   if(name==='users')loadUsers();
@@ -341,9 +371,9 @@ async function loadErrors(){
   if(d){
     const errs=d.errors||[];
     $('error-list').innerHTML=errs.length?errs.map(e=>{
-      const when=(e.timestamp||'').replace('T',' ').split('.')[0];
+      const when=fmtTs(e.timestamp);
       const resolved=!!e.resolved;
-      const tb=(e.traceback||'').replace(/</g,'&lt;');
+      const tb=String(e.traceback||'').replace(/</g,'&lt;');
       return`<div style="border:1px solid var(--outline);border-radius:8px;padding:.75rem;margin-bottom:.55rem;background:${resolved?'var(--surface-alt)':'var(--surface)'}">
         <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center">
           <div><strong style="color:${resolved?'var(--muted)':'var(--red)'}">${esc(e.error_type)}</strong>
@@ -362,7 +392,7 @@ async function loadErrors(){
   }
   if(slowD){
     const slow=slowD.slow_requests||[];
-    $('tbl-slow').innerHTML=slow.length?slow.map(s=>`<tr><td style="font-size:.7rem" class="mono">${esc((s.timestamp||'').replace('T',' ').split('.')[0])}</td><td style="font-size:.65rem" class="mono">${esc(s.request_id||'—')}</td><td style="font-size:.7rem" class="mono">${esc(s.method||'')} ${esc(s.path||'')}</td><td class="mono" style="color:${Number(s.duration_ms)>3000?'var(--red)':'var(--orange)'};font-weight:600">${Number(s.duration_ms||0)}ms</td><td style="font-size:.68rem">${esc(s.user||'—')} · ${esc(s.ip||'—')}</td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1rem">No slow requests</td></tr>';
+    $('tbl-slow').innerHTML=slow.length?slow.map(s=>`<tr><td style="font-size:.7rem" class="mono">${esc(fmtTs(s.timestamp))}</td><td style="font-size:.65rem" class="mono">${esc(s.request_id||'—')}</td><td style="font-size:.7rem" class="mono">${esc(s.method||'')} ${esc(s.path||'')}</td><td class="mono" style="color:${Number(s.duration_ms)>3000?'var(--red)':'var(--orange)'};font-weight:600">${Number(s.duration_ms||0)}ms</td><td style="font-size:.68rem">${esc(s.user||'—')} · ${esc(s.ip||'—')}</td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1rem">No slow requests</td></tr>';
   }
 }
 window.resolveError=async function(id,resolved){
@@ -386,7 +416,9 @@ async function loadLogs(){
       const sev=String(l.severity||'INFO').toUpperCase();
       const sevCls=sev==='ERROR'||sev==='CRITICAL'?'pill-red':sev==='WARNING'?'pill-orange':'pill-blue';
       const ctx=l.context&&Object.keys(l.context).length?JSON.stringify(l.context):'—';
-      return`<tr><td class="mono" style="font-size:.68rem;white-space:nowrap">${esc((l.created_at||'').replace('T',' ').split('.')[0])}</td><td><span class="pill ${sevCls}">${esc(sev)}</span></td><td style="font-size:.72rem">${esc(l.module||'')}</td><td style="font-size:.74rem;max-width:520px">${esc(l.message||'')}</td><td class="mono" style="font-size:.65rem;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(ctx)}</td></tr>`;
+      const msg=l.message||l.details||l.action||'';
+      const mod=l.module||l.action||'';
+      return`<tr><td class="mono" style="font-size:.68rem;white-space:nowrap">${esc(fmtTs(l.created_at))}</td><td><span class="pill ${sevCls}">${esc(sev)}</span></td><td style="font-size:.72rem">${esc(mod)}</td><td style="font-size:.74rem;max-width:520px">${esc(msg)}</td><td class="mono" style="font-size:.65rem;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(ctx)}</td></tr>`;
     }).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem">No log entries match</td></tr>';
   }
   if(jobsD){
@@ -397,7 +429,7 @@ async function loadLogs(){
     $('tbl-jobs').innerHTML=jobs.length?jobs.map(j=>{
       const st=String(j.status||'');
       const stCls=['failed','error'].includes(st)?'pill-red':['running','pending','queued'].includes(st)?'pill-orange':st==='completed'?'pill-green':'pill-blue';
-      const created=j.created_at?String(j.created_at).replace('T',' ').split('.')[0]:'—';
+      const created=fmtTs(j.created_at);
       const detail=j.error_log||j.error||(j.progress&&typeof j.progress==='object'?JSON.stringify(j.progress).slice(0,160):'')||'';
       let action='';
       if(j.type==='docking'&&(st==='pending'||st==='running'))action=`<button type="button" class="btn btn-sm" onclick="cancelAdminJob('docking','${esc(j.id)}')" style="background:var(--red);color:#fff;font-size:.62rem;padding:.2rem .45rem">Cancel</button>`;
@@ -429,7 +461,7 @@ async function loadPayments(){
     $('pay-stuck').textContent=(s.stuck_count||0)+' stuck > 10 min';
     $('pay-failed').textContent=s.failed_count||0;
     $('pay-webhooks').textContent=s.webhooks_24h??0;
-    $('pay-last-webhook').textContent='Last: '+((s.last_webhook_at||'—').replace('T',' ').split('.')[0]);
+    $('pay-last-webhook').textContent='Last: '+fmtTs(s.last_webhook_at);
     $('pay-bad-sig').textContent=s.invalid_signatures??0;
     const pays=d.payments||[];
     $('tbl-payments').innerHTML=pays.length?pays.map(p=>{
@@ -437,7 +469,7 @@ async function loadPayments(){
       const st=String(p.status||'');
       const statusCls=st==='captured'?'pill-green':st==='failed'?'pill-red':p.is_stuck?'pill-red':'pill-orange';
       const statusLabel=p.is_stuck?st+' · STUCK':st;
-      const created=(p.initiated_at||'').replace('T',' ').split('.')[0];
+      const created=fmtTs(p.initiated_at);
       return`<tr><td><div class="mono" style="font-size:.68rem">${esc(p.order_id||'—')}</div><div class="mono" style="font-size:.62rem;color:var(--muted)">${esc(p.payment_id||'—')}</div></td><td><div style="font-size:.74rem">${esc(p.user_email||'—')}</div><div style="font-size:.62rem;color:var(--muted)">id ${p.user_id||'—'}</div></td><td style="font-size:.72rem">${esc(p.product_type||'—')}</td><td class="mono" style="font-weight:600">${esc(amt)}</td><td><span class="pill ${statusCls}">${esc(statusLabel)}</span></td><td style="font-size:.68rem">${esc(created)}</td><td style="font-size:.68rem">${Number(p.age_minutes||0)<1?'<1':Math.round(p.age_minutes)}m</td><td style="white-space:nowrap">${(st==='initiated'||st==='authorized'||st==='failed')?`<button type="button" class="btn btn-sm" onclick="reconcileOrder('${esc(p.order_id)}')" style="background:var(--orange);color:#fff;font-size:.62rem;padding:.2rem .45rem">Reconcile</button>`:''}</td></tr>`;
     }).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">No payments match</td></tr>';
   }
@@ -447,7 +479,7 @@ async function loadPayments(){
       const verified=h.validation_status==='verified';
       const notes=h.processing_notes||'';
       const noteCls=/failed|mismatch|not_found|error/i.test(notes)?'color:var(--red)':/activated/.test(notes)?'color:var(--green)':'color:var(--muted)';
-      return`<tr><td class="mono" style="font-size:.66rem;white-space:nowrap">${esc((h.processed_at||'').replace('T',' ').split('.')[0])}</td><td style="font-size:.7rem">${esc(h.event_type||'')}</td><td><span class="pill ${verified?'pill-green':'pill-red'}">${esc(h.validation_status||'')}</span></td><td class="mono" style="font-size:.64rem">${esc(h.order_id||'—')}</td><td style="font-size:.68rem;${noteCls}">${esc(notes||'—')}</td><td><details><summary style="font-size:.65rem;cursor:pointer;color:var(--primary)">view</summary><pre style="font-size:.6rem;max-width:360px;white-space:pre-wrap;word-break:break-all;background:var(--surface-alt);padding:.4rem;border-radius:5px;margin-top:4px">${esc(h.payload_preview||'')}</pre></details></td><td>${verified&&h.order_id?`<button type="button" class="btn btn-sm" onclick="reprocessWebhook(${h.id})" style="font-size:.62rem;padding:.2rem .45rem;background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Reprocess</button>`:''}</td></tr>`;
+      return`<tr><td class="mono" style="font-size:.66rem;white-space:nowrap">${esc(fmtTs(h.processed_at))}</td><td style="font-size:.7rem">${esc(h.event_type||'')}</td><td><span class="pill ${verified?'pill-green':'pill-red'}">${esc(h.validation_status||'')}</span></td><td class="mono" style="font-size:.64rem">${esc(h.order_id||'—')}</td><td style="font-size:.68rem;${noteCls}">${esc(notes||'—')}</td><td><details><summary style="font-size:.65rem;cursor:pointer;color:var(--primary)">view</summary><pre style="font-size:.6rem;max-width:360px;white-space:pre-wrap;word-break:break-all;background:var(--surface-alt);padding:.4rem;border-radius:5px;margin-top:4px">${esc(h.payload_preview||'')}</pre></details></td><td>${verified&&h.order_id?`<button type="button" class="btn btn-sm" onclick="reprocessWebhook(${h.id})" style="font-size:.62rem;padding:.2rem .45rem;background:var(--surface2);color:var(--text);border:1px solid var(--outline)">Reprocess</button>`:''}</td></tr>`;
     }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:1.5rem">No webhook records</td></tr>';
   }
 }
@@ -966,7 +998,7 @@ function renderUserDetail(d){
   // Subscription
   html+=`<div style="margin-bottom:1rem"><div style="font-weight:700;font-size:.8rem;margin-bottom:.4rem">Subscription Row</div>`;
   if(s&&s.plan_id){
-    html+=`<div class="tbl-wrap"><table><thead><tr><th>Plan ID</th><th>Active</th><th>Monthly Quota</th><th>Dock Quota</th><th>Used</th><th>Started</th><th>Expires</th><th>Auto Renew</th></tr></thead><tbody><tr><td class="mono">${esc(s.plan_id)}</td><td>${s.is_active?'<span class="pill pill-green">active</span>':'<span class="pill pill-red">inactive</span>'}</td><td>${esc(s.monthly_quota??0)}</td><td>${esc(s.dock_monthly_quota??0)}</td><td>${esc(s.quota_used??0)} / ${esc(s.dock_quota_used??0)}</td><td style="font-size:.7rem">${esc((s.started_at||'—').replace('T',' ').split('.')[0])}</td><td style="font-size:.7rem">${esc((s.expires_at||'—').replace('T',' ').split('.')[0])}</td><td>${s.auto_renew?'yes':'no'}</td></tr></tbody></table></div>`;
+    html+=`<div class="tbl-wrap"><table><thead><tr><th>Plan ID</th><th>Active</th><th>Monthly Quota</th><th>Dock Quota</th><th>Used</th><th>Started</th><th>Expires</th><th>Auto Renew</th></tr></thead><tbody><tr><td class="mono">${esc(s.plan_id)}</td><td>${s.is_active?'<span class="pill pill-green">active</span>':'<span class="pill pill-red">inactive</span>'}</td><td>${esc(s.monthly_quota??0)}</td><td>${esc(s.dock_monthly_quota??0)}</td><td>${esc(s.quota_used??0)} / ${esc(s.dock_quota_used??0)}</td><td style="font-size:.7rem">${esc(fmtTs(s.started_at))}</td><td style="font-size:.7rem">${esc(fmtTs(s.expires_at))}</td><td>${s.auto_renew?'yes':'no'}</td></tr></tbody></table></div>`;
   } else html+='<div style="color:var(--muted);font-size:.75rem">No subscription row</div>';
   html+='</div>';
   // Payments
@@ -976,7 +1008,7 @@ function renderUserDetail(d){
     for(const p of pays){
       const amt=p.currency==='USD'?'$'+((p.amount_minor||0)/100).toFixed(2):((p.amount_minor||0)/100).toFixed(2)+' '+esc(p.currency||'');
       const stCls=p.status==='captured'?'pill-green':p.status==='failed'?'pill-red':'pill-orange';
-      html+=`<tr><td><div class="mono" style="font-size:.64rem">${esc(p.order_id||'—')}</div><div class="mono" style="font-size:.6rem;color:var(--muted)">${esc(p.payment_id||'—')}</div></td><td style="font-size:.7rem">${esc(p.product_type||'—')}</td><td class="mono">${amt}</td><td><span class="pill ${stCls}">${esc(p.status||'')}</span></td><td style="font-size:.66rem">${esc((p.initiated_at||'—').replace('T',' ').split('.')[0])}</td><td style="font-size:.66rem">${esc(((p.captured_at||p.failed_at||'—')||'—').replace('T',' ').split('.')[0])}</td></tr>`;
+      html+=`<tr><td><div class="mono" style="font-size:.64rem">${esc(p.order_id||'—')}</div><div class="mono" style="font-size:.6rem;color:var(--muted)">${esc(p.payment_id||'—')}</div></td><td style="font-size:.7rem">${esc(p.product_type||'—')}</td><td class="mono">${amt}</td><td><span class="pill ${stCls}">${esc(p.status||'')}</span></td><td style="font-size:.66rem">${esc(fmtTs(p.initiated_at))}</td><td style="font-size:.66rem">${esc(fmtTs(p.captured_at||p.failed_at))}</td></tr>`;
     }
     html+='</tbody></table></div>';
   } else html+='<div style="color:var(--muted);font-size:.75rem">No payments</div>';
@@ -991,7 +1023,7 @@ function renderUserDetail(d){
     html+='<div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Severity</th><th>Module</th><th>Event</th></tr></thead><tbody>';
     for(const e of evs){
       const sev=String(e.severity||'INFO').toUpperCase();
-      html+=`<tr><td style="font-size:.66rem" class="mono">${esc((e.created_at||'').replace('T',' ').split('.')[0])}</td><td><span class="pill ${sev==='ERROR'||sev==='CRITICAL'?'pill-red':sev==='WARNING'?'pill-orange':'pill-blue'}">${esc(sev)}</span></td><td style="font-size:.7rem">${esc(e.module||'')}</td><td style="font-size:.72rem">${esc(e.message||'')}</td></tr>`;
+      html+=`<tr><td style="font-size:.66rem" class="mono">${esc(fmtTs(e.created_at))}</td><td><span class="pill ${sev==='ERROR'||sev==='CRITICAL'?'pill-red':sev==='WARNING'?'pill-orange':'pill-blue'}">${esc(sev)}</span></td><td style="font-size:.7rem">${esc(e.module||'')}</td><td style="font-size:.72rem">${esc(e.message||'')}</td></tr>`;
     }
     html+='</tbody></table></div>';
   } else html+='<div style="color:var(--muted);font-size:.75rem">No recent events</div>';
@@ -1101,6 +1133,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const email = meUser && meUser.email;
     const role = meUser && meUser.role;
     if(email && role === 'admin'){
+      setAdminIdentity(email);
       $('loginWrap').style.display='none';
       $('shell').style.display='block';
       ensureSubMeta();

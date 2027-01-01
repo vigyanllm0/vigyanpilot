@@ -154,13 +154,13 @@ tr:nth-child(even) { background: var(--surface); }
         <div class="nav-search-results" id="navSearchResults"></div>
       </div>
       <div class="nav-lang-wrap">
-        <button type="button" class="nav-lang-btn" aria-haspopup="true" aria-expanded="false" onclick="toggleLangDropdown()">
+        <button type="button" class="nav-lang-btn" aria-haspopup="true" aria-expanded="false" data-toggle-lang>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span>EN</span>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="lang-dropdown" id="langDropdown">
-          <a href="#" class="lang-option active" onclick="selectLang(event,'EN')">English</a>
+          <a href="#" class="lang-option active" data-select-lang="EN">English</a>
         </div>
       </div>
       <a href="mailto:contact@vigyanllm.in" class="nav-mail-btn" aria-label="Email us" title="Email us">
@@ -227,7 +227,7 @@ tr:nth-child(even) { background: var(--surface); }
     </div>
   </div>
     <div class="nav-profile" id="navProfile" style="display:none">
-      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserMenu()">
+      <div class="nav-avatar" id="navAvatar" role="button" tabindex="0" aria-expanded="false" data-toggle-user-menu>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span class="nav-avatar-letter" id="navAvatarLetter"></span>
       </div>
@@ -266,7 +266,7 @@ tr:nth-child(even) { background: var(--surface); }
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           Upgrade to Pro
         </a>
-        <div class="ud-item logout" role="button" tabindex="0" onclick="logout()">
+        <div class="ud-item logout" role="button" tabindex="0" data-logout>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           Logout
         </div>
@@ -321,7 +321,7 @@ tr:nth-child(even) { background: var(--surface); }
     <a href="/developer" aria-label="Developer API (menu)">Developer</a>
     <a href="mailto:contact@vigyanllm.in">Enterprise Inquiry</a>
   </div>
-  <a href="#" onclick="closeMobileMenu();var e=document.getElementById('navSearchInput');if(e){e.focus();e.scrollIntoView({behavior:'smooth',block:'center'})};return false" class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
+  <a href="#" data-mobile-search class="mm-cta" style="background:transparent;border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.8);margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Search</a>
   <a href="#" class="mm-cta" data-open-auth>Sign in</a>
 </div>
 </nav>
