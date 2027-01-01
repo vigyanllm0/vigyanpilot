@@ -51,13 +51,13 @@ aws s3 sync $FRONTEND/ $BUCKET/ \
   --cache-control "public, max-age=86400, stale-while-revalidate=604800" \
   --delete
 
-# Upload HTML with short cache
+# Upload HTML with revalidation cache (single reload always gets new markup)
 aws s3 sync $FRONTEND/ $BUCKET/ \
   --exclude "*" --include "*.html" \
   --exclude "uploads/*" \
   --exclude "*.py" --exclude "*.md" --exclude "qpcr/debug.html" \
   --exclude "blog/ncbi-primer-blast-guide-2026.html" \
-  --cache-control "public, max-age=300, stale-while-revalidate=600" \
+  --cache-control "public, max-age=0, must-revalidate" \
   --delete
 
 # Upload JSON, XML with 1-hour cache
