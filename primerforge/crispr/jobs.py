@@ -91,9 +91,12 @@ def _execute(job_id: str, run: Callable[[dict], dict], spec: dict) -> None:
             result = run(spec)
             elapsed = round(time.time() - t0, 3)
             path = job_store.write_result(job_id, result)
+            # Persist the terminal event BEFORE flipping the job status: pollers
+            # and SSE readers treat status="succeeded" as final, so the event log
+            # must already contain the terminal event when they observe it.
+            job_store.append_event(job_id, "succeeded", elapsed_s=elapsed, attempt=attempt)
             job_store.update_job(job_id, status="succeeded", finished_at=job_store._now(),
                                  elapsed_s=elapsed, attempts=attempt, result_path=path)
-            job_store.append_event(job_id, "succeeded", elapsed_s=elapsed, attempt=attempt)
             return
         except Exception as exc:  # job failures are recorded, never silently dropped
             last_err = f"{type(exc).__name__}: {exc}"
@@ -103,9 +106,9 @@ def _execute(job_id: str, run: Callable[[dict], dict], spec: dict) -> None:
             if attempt <= max_retries:
                 job_store.update_job(job_id, attempts=attempt + 1)
             time.sleep(0.1 * attempt)
+    job_store.append_event(job_id, "failed", error=last_err, attempts=attempt)
     job_store.update_job(job_id, status="failed", finished_at=job_store._now(),
                          error=last_err, attempts=attempt)
-    job_store.append_event(job_id, "failed", error=last_err, attempts=attempt)
 
 
 def get(job_id: str) -> dict:
