@@ -506,12 +506,12 @@ jobs:
           fi
           echo " — All endpoints OK (live pricing = USD)"
 
-          # ── Production CMS enablement gates ──────────────────────────────
-          # 1) The /cms-admin shell must be reachable at the edge again
-          #    (viewer-request function updated before this push).
-          CM=$(curl -sL -o /dev/null -w '%{http_code}' -m 15 https://www.vigyanllm.in/cms-admin)
+          # ── Production Admin Center + CMS backend gates ───────────────────
+          # 1) The single /admin-security shell must be reachable at the edge;
+          #    retired /cms-admin etc. redirect to it (viewer-request v-next).
+          CM=$(curl -sL -o /dev/null -w '%{http_code}' -m 15 https://www.vigyanllm.in/admin-security)
           if [ "$CM" != "200" ]; then
-            echo " — /cms-admin edge gate FAILED (HTTP $CM)"
+            echo " — /admin-security edge gate FAILED (HTTP $CM)"
             exit 1
           fi
           # 2) Full CloudFront → nginx → uvicorn login chain + an authorized

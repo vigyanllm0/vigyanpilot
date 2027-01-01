@@ -37,6 +37,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VigyanLLM — Admin Command Center</title>
   <link rel="stylesheet" href="/design-tokens.css">
+<link rel="stylesheet" href="/cms-design.css">
 <link rel="alternate" type="application/rss+xml" title="VigyanLLM Blog RSS" href="/blog/rss.xml" />
 <meta name="theme-color" content="#0F172A" />
 <meta name="twitter:image" content="https://www.vigyanllm.in/poster.png">
@@ -212,6 +213,59 @@ main > #loginWrap{max-width:none!important;margin:0!important;padding-left:var(-
 .login-card .btn{width:100%;justify-content:center;padding:12px;font-size:14px;text-transform:none;letter-spacing:0;border-radius:10px}
 .login-note{font-size:11.5px;color:var(--muted);margin:16px 0 0!important;line-height:1.5}
 .login-err{text-align:left;font-weight:600}
+/* ── Unified CMS inside Admin Command Center ─────────────────────────── */
+.section.cms-ui{background:transparent;border:none;box-shadow:none;padding:0}
+.cms-ui .header{margin-bottom:16px}
+.cms-ui .header .section-title{font-size:18px;font-weight:800;color:var(--text)}
+.cms-ui .stats-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.cms-ui .stat-card{padding:16px 18px;background:#fff;border:1px solid var(--outline);border-radius:14px;box-shadow:0 4px 16px rgba(15,23,42,.04)}
+.cms-ui .stat-card .num{font-size:24px}
+.cms-ui .page-card,.cms-ui .block-card,.cms-ui .recent-item,.cms-ui .media-item,.cms-ui .settings-section{background:#fff;border:1px solid var(--outline);border-radius:12px}
+.cms-ui .page-card{padding:13px 16px;margin-bottom:8px;align-items:flex-start;gap:10px}
+.cms-ui .page-card .page-actions{flex-wrap:wrap;justify-content:flex-end}
+.cms-ui .btn-primary{background:var(--blue)!important;color:#fff!important;border-color:var(--blue)!important}
+.cms-ui .btn-success{background:#059669!important;color:#fff!important;border-color:#059669!important}
+.cms-ui .btn-danger{background:#FEE2E2!important;color:#B91C1C!important;border-color:#FCA5A5!important}
+.cms-ui .btn-ghost{background:transparent!important;color:var(--text2)!important;border-color:var(--outline)!important}
+.cms-ui .btn-ghost:hover{background:var(--surface-alt)!important;border-color:var(--blue)!important}
+.cms-ui .media-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.cms-ui .media-item{overflow:hidden}
+.cms-ui .media-thumb img,.cms-ui .media-thumb video{width:100%;height:130px;object-fit:cover;display:block}
+.cms-ui .media-item-del{opacity:1;background:rgba(15,23,42,.6)}
+.cms-ui .modal .btn-primary,.cms-ui .modal .btn-success,.cms-modal .btn-primary{background:var(--blue)!important;color:#fff!important;border-color:var(--blue)!important}
+.cms-ui .modal .btn-danger,.cms-modal .btn-danger{background:#FEE2E2!important;color:#B91C1C!important;border-color:#FCA5A5!important}
+.cms-ui .modal .btn-outline,.cms-modal .btn-outline{background:#fff!important;color:var(--text2)!important;border-color:var(--outline)!important}
+.cms-ui .filter-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.cms-ui .analytics-table td,.cms-ui .analytics-table th{font-size:12px}
+.cms-ui .bar-chart .bar-label{max-width:42px}
+.cms-ui .empty-state{padding:34px 16px}
+.cms-editor-view{display:none}
+.cms-editor-view.active{display:block}
+.admin-layout.cms-editing{grid-template-columns:minmax(0,1fr)!important}
+.admin-layout.cms-editing .admin-sidebar{display:none}
+.cms-editor-view .topbar{position:sticky;top:calc(var(--vl-header-h,181px) + 8px);z-index:55;border-radius:14px 14px 0 0;height:58px;padding:0 18px;background:#0F172A}
+.cms-editor-view .topbar-back{background:none;border:none;cursor:pointer;padding:0}
+.cms-editor-view .two-col{border:1px solid var(--outline);border-top:none;border-radius:0 0 16px 16px;background:#fff;overflow:hidden;min-height:72vh}
+.cms-editor-view .editor-col{padding:20px 24px 60px}
+.cms-editor-view .preview-col.open{width:44%;min-height:72vh}
+.cms-editor-view .btn-primary{background:var(--blue)!important;color:#fff!important;border-color:var(--blue)!important}
+.cms-editor-view .btn-success{background:#059669!important;color:#fff!important;border-color:#059669!important}
+.cms-editor-view .btn-outline{background:#fff!important;color:var(--text2)!important;border-color:var(--outline)!important}
+.cms-editor-view .btn-outline-light{background:transparent!important;color:rgba(255,255,255,.85)!important;border-color:rgba(255,255,255,.25)!important}
+.cms-editor-view .btn-white{background:#fff!important;color:#0F172A!important;border-color:#fff!important}
+.cms-editor-view .btn-icon{display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;background:transparent;cursor:pointer}
+.cms-editor-view .modal .btn-primary{background:var(--blue)!important;color:#fff!important;border-color:var(--blue)!important}
+.cms-editor-view .modal .btn-outline{background:#fff!important;color:var(--text2)!important;border-color:var(--outline)!important}
+.cms-editor-view .editor-hint{font-size:11.5px;color:var(--text-muted);background:#F8FAFC;border:1px solid var(--outline);border-radius:8px;padding:8px 12px;margin-bottom:12px}
+.admin-sidebar{max-height:calc(100vh - var(--vl-header-h,181px) - 36px);overflow-y:auto}
+@media(max-width:980px){
+  .admin-sidebar{max-height:none;overflow:visible;overflow-x:auto}
+  .cms-ui .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cms-editor-view .topbar{position:static;height:auto;min-height:54px;padding:8px 12px;flex-wrap:wrap;gap:8px}
+  .cms-editor-view .preview-col.open{width:100%;position:static;min-height:40vh}
+  .cms-editor-view .two-col{flex-direction:column;overflow:visible}
+  .cms-editor-view .editor-col{padding:14px}
+}
 @media(max-width:1100px){.admin-layout{grid-template-columns:210px minmax(0,1fr)}}
 @media(max-width:980px){
   .admin-layout{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:16px!important}
@@ -509,11 +563,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="admin-title-block">
       <span class="admin-eyebrow">VigyanLLM · Admin</span>
       <h1>Command Center</h1>
-      <p>Monitor users, payments, security and platform operations. <span class="admin-identity" id="admin-identity"></span></p>
+      <p>Users, payments, security, content and platform operations — one unified Admin Center. <span class="admin-identity" id="admin-identity"></span></p>
     </div>
     <div class="admin-topbar-actions">
       <button type="button" class="btn admin-action-btn" id="btn-refresh">↻ Refresh</button>
-      <a class="btn admin-action-btn" href="/admin-reviews">Reviews</a>
+      <button type="button" class="btn admin-action-btn" onclick="window.showSection('reviews')">Reviews</button>
       <a class="btn admin-action-btn" href="/" id="btn-app">View site ↗</a>
       <button type="button" class="btn admin-logout-btn" id="btn-logout">Log out</button>
     </div>
@@ -544,16 +598,24 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <button type="button" class="nav-item" id="tab-logs"><span class="nav-ico">📜</span><span class="nav-label">Logs</span></button>
       </div>
       <div class="admin-nav-group">
-        <div class="admin-nav-title">Content</div>
-        <button type="button" class="nav-item" id="tab-blog"><span class="nav-ico">📝</span><span class="nav-label">Blog</span></button>
+        <div class="admin-nav-title">Content &amp; CMS</div>
+        <button type="button" class="nav-item" id="tab-cms"><span class="nav-ico">📊</span><span class="nav-label">CMS Overview</span></button>
+        <button type="button" class="nav-item" id="tab-cms-pages"><span class="nav-ico">📝</span><span class="nav-label">Pages</span></button>
+        <button type="button" class="nav-item" id="tab-cms-media"><span class="nav-ico">🖼️</span><span class="nav-label">Media</span></button>
+        <button type="button" class="nav-item" id="tab-cms-blocks"><span class="nav-ico">🧩</span><span class="nav-label">Content Blocks</span></button>
+        <button type="button" class="nav-item" id="tab-cms-settings"><span class="nav-ico">⚙️</span><span class="nav-label">Site Settings</span></button>
+        <button type="button" class="nav-item" id="tab-cms-notifications"><span class="nav-ico">🔔</span><span class="nav-label">Notifications</span></button>
+        <button type="button" class="nav-item" id="tab-cms-users"><span class="nav-ico">👤</span><span class="nav-label">CMS Staff</span></button>
+        <button type="button" class="nav-item" id="tab-reviews"><span class="nav-ico">⭐</span><span class="nav-label">Reviews</span></button>
       </div>
     </nav>
     <div class="admin-sidebar-foot">
       <span>Signed in as administrator</span>
-      <a href="/admin-reviews">Open review queue →</a>
+      <span>Platform + CMS · unified panel</span>
     </div>
   </aside>
   <div class="admin-main">
+  <div id="admin-overview">
   <!-- TOP STATS -->
   <div class="stats" id="stats-row">
     <div class="stat"><div class="stat-label">Uptime</div><div class="stat-val green" id="s-uptime">—</div><div class="stat-sub">Server runtime</div></div>
@@ -592,7 +654,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="donut-wrap" id="chart-security"></div>
     </div>
   </div>
-
+  </div>
 
   <!-- THREATS -->
   <div class="section" id="sec-threats">
@@ -793,16 +855,193 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="tbl-wrap"><table><thead><tr><th>IP</th><th>Expires In</th><th>Action</th></tr></thead><tbody id="tbl-bans"><tr><td colspan="3" style="text-align:center;color:var(--muted)">No bans</td></tr></tbody></table></div>
   </div>
 
-  <!-- BLOG -->
-  <div class="section" id="sec-blog" style="display:none">
-    <div class="section-hdr">
-      <div class="section-title">📝 Blog Posts</div>
+  <!-- CMS OVERVIEW -->
+  <div class="section cms-ui" id="sec-cms" style="display:none">
+    <div class="header">
       <div>
-        <a href="/cms-editor?type=blog" target="_blank" class="btn btn-sm" style="background:var(--primary);color:#fff;text-decoration:none;display:inline-block">+ New Post</a>
-        <a href="/cms-admin?type=blog" target="_blank" class="btn btn-sm" style="background:var(--surface2);color:var(--text);text-decoration:none;display:inline-block;border:1px solid var(--border)">Manage All</a>
+        <div class="section-title" style="margin-bottom:4px">📊 CMS Overview</div>
+        <div style="font-size:12.5px;color:var(--muted)">Blog, glossary and page content, media, blocks, settings and analytics — all managed from this single Admin Center.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.openEditor('', 'blog')">+ New Page</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.go('cms-pages')">All Pages</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.go('cms-media')">Media Library</button>
       </div>
     </div>
-    <div id="blog-list" style="font-size:.8rem;color:var(--muted)">Loading blog posts...</div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="icon" style="background:#EFF6FF;display:flex;align-items:center;justify-content:center;font-size:18px">📄</div><div class="num" id="cms-stat-total">—</div><div class="label">Total Pages</div></div>
+      <div class="stat-card"><div class="icon" style="background:#D1FAE5;display:flex;align-items:center;justify-content:center;font-size:18px">✅</div><div class="num" id="cms-stat-published">—</div><div class="label">Published</div></div>
+      <div class="stat-card"><div class="icon" style="background:#FEF3C7;display:flex;align-items:center;justify-content:center;font-size:18px">✏️</div><div class="num" id="cms-stat-drafts">—</div><div class="label">Drafts</div></div>
+      <div class="stat-card"><div class="icon" style="background:#FFE4E6;display:flex;align-items:center;justify-content:center;font-size:18px">⏳</div><div class="num" id="cms-stat-pending">—</div><div class="label">Pending Review</div></div>
+      <div class="stat-card"><div class="icon" style="background:#F3E8FF;display:flex;align-items:center;justify-content:center;font-size:18px">👁️</div><div class="num" id="cms-stat-views">—</div><div class="label">Total Views</div></div>
+      <div class="stat-card"><div class="icon" style="background:#E0F2FE;display:flex;align-items:center;justify-content:center;font-size:18px">🖼️</div><div class="num" id="cms-stat-media">—</div><div class="label">Media Items</div></div>
+      <div class="stat-card"><div class="icon" style="background:#ECFDF5;display:flex;align-items:center;justify-content:center;font-size:18px">🧩</div><div class="num" id="cms-stat-blocks">—</div><div class="label">Content Blocks</div></div>
+      <div class="stat-card"><div class="icon" style="background:#FFF7ED;display:flex;align-items:center;justify-content:center;font-size:18px">📈</div><div class="num" id="cms-stat-analytics-days">—</div><div class="label">Analytics Window</div></div>
+    </div>
+    <div class="analytics-header">
+      <div class="section-title" style="margin-bottom:0">Traffic Analytics</div>
+      <div class="analytics-range" id="cms-analytics-range">
+        <button type="button" class="btn btn-outline btn-sm" data-days="7" onclick="AdminCMS.loadAnalytics(7)">7D</button>
+        <button type="button" class="btn btn-outline btn-sm active" data-days="30" onclick="AdminCMS.loadAnalytics(30)">30D</button>
+        <button type="button" class="btn btn-outline btn-sm" data-days="90" onclick="AdminCMS.loadAnalytics(90)">90D</button>
+      </div>
+    </div>
+    <div id="cms-analytics-kpis" class="analytics-grid"></div>
+    <div class="analytics-cols">
+      <div class="chart-card" id="cms-analytics-chart" style="margin-bottom:0"></div>
+      <div class="chart-card" id="cms-analytics-top" style="margin-bottom:0"></div>
+    </div>
+    <div class="section-title" style="margin-top:22px">Recently Viewed</div>
+    <div id="cms-analytics-recent" class="recent-views-list" style="font-size:12px;color:var(--muted)">Loading…</div>
+    <div class="section-title" style="margin-top:22px">Recent Pages</div>
+    <div id="cms-recent-pages"></div>
+  </div>
+
+  <!-- CMS PAGES -->
+  <div class="section cms-ui" id="sec-cms-pages" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">📝 Pages &amp; Content</div>
+        <div style="font-size:12.5px;color:var(--muted)">Create, edit, review and publish blogs, glossary entries and pages using the built-in rich editor.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.openEditor('', 'blog')">+ New Page</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadPages()">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="filter-group" id="cms-page-status-filter">
+        <button type="button" class="filter-btn active" data-status="">All</button>
+        <button type="button" class="filter-btn" data-status="published">Published</button>
+        <button type="button" class="filter-btn" data-status="draft">Draft</button>
+        <button type="button" class="filter-btn" data-status="pending_review">Review</button>
+        <button type="button" class="filter-btn" data-status="rejected">Rejected</button>
+        <button type="button" class="filter-btn" data-status="archived">Archived</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select class="form-select" id="cms-page-type-filter" style="width:auto;padding:6px 30px 6px 10px;font-size:12px">
+          <option value="">All types</option>
+          <option value="blog">Blog</option>
+          <option value="glossary">Glossary</option>
+          <option value="page">Page</option>
+        </select>
+        <input class="search-input" id="cms-page-search" type="search" placeholder="Search title or slug…">
+      </div>
+    </div>
+    <div id="cms-page-count" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+    <div id="cms-page-list"><div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div></div>
+    <div class="pagination" id="cms-page-pagination"></div>
+  </div>
+
+  <!-- CMS MEDIA -->
+  <div class="section cms-ui" id="sec-cms-media" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">🖼️ Media Library</div>
+        <div style="font-size:12.5px;color:var(--muted)">Uploaded images and videos are stored in S3/CloudFront and reusable in every page and blog post.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="cms-media-upload-btn">Upload</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadMedia()">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="drop-zone" id="cms-media-drop-zone">
+      <div class="drop-zone-icon">🖼️</div>
+      <div class="drop-zone-text"><b>Click to upload</b> or drag &amp; drop files here</div>
+      <div class="drop-zone-hint">PNG, JPG, WebP, GIF, SVG, MP4 — max 5 MB images / 10 MB videos through the admin bridge</div>
+      <input type="file" id="cms-media-input" accept="image/*,video/*" multiple style="display:none" aria-label="Upload media">
+    </div>
+    <div id="cms-media-count" style="font-size:12px;color:var(--muted);margin:14px 0 10px"></div>
+    <div id="cms-media-grid" class="media-grid"></div>
+    <div class="media-pagination" id="cms-media-pagination"></div>
+  </div>
+
+  <!-- CMS BLOCKS -->
+  <div class="section cms-ui" id="sec-cms-blocks" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">🧩 Content Blocks</div>
+        <div style="font-size:12.5px;color:var(--muted)">Reusable structured content blocks for pages and CMS components.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.openBlockModal()">+ New Block</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadBlocks()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="cms-block-list"><div class="skeleton-row"><div class="skeleton skeleton-card"></div></div></div>
+  </div>
+
+  <!-- CMS SETTINGS -->
+  <div class="section cms-ui" id="sec-cms-settings" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">⚙️ Site Settings</div>
+        <div style="font-size:12.5px;color:var(--muted)">Manage site name, logo, footer text, analytics ID, social links and custom code.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadSettings()">Reload</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.seedSettings()">Seed Defaults</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.saveAllSettings()">Save Settings</button>
+      </div>
+    </div>
+    <div id="cms-settings-form"></div>
+  </div>
+
+  <!-- CMS NOTIFICATIONS -->
+  <div class="section cms-ui" id="sec-cms-notifications" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">🔔 Notifications</div>
+        <div style="font-size:12.5px;color:var(--muted)">Review, publishing and content activity notifications.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadNotifications()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="cms-notifications-list">Loading notifications…</div>
+  </div>
+
+  <!-- CMS STAFF -->
+  <div class="section cms-ui" id="sec-cms-users" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">👤 CMS Staff Accounts</div>
+        <div style="font-size:12.5px;color:var(--muted)">Legacy CMS editor accounts are listed here for record-keeping. Admin Center access itself is controlled by the main VigyanLLM administrator role.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.openUserModal()">+ Add Staff</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadUsers()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="cms-users-list">Loading staff…</div>
+  </div>
+
+  <!-- REVIEWS MODERATION -->
+  <div class="section cms-ui" id="sec-reviews" style="display:none">
+    <div class="header">
+      <div>
+        <div class="section-title" style="margin-bottom:4px">⭐ Reviews Moderation</div>
+        <div style="font-size:12.5px;color:var(--muted)">Approve, reject and feature public user reviews from the single Admin Center.</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.loadReviews()">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="num" id="review-stat-total">—</div><div class="label">Total Reviews</div></div>
+      <div class="stat-card"><div class="num" id="review-stat-approved">—</div><div class="label">Approved</div></div>
+      <div class="stat-card"><div class="num" id="review-stat-pending">—</div><div class="label">Pending</div></div>
+      <div class="stat-card"><div class="num" id="review-stat-featured">—</div><div class="label">Featured</div></div>
+    </div>
+    <div class="toolbar">
+      <div class="filter-group" id="review-filter-group">
+        <button type="button" class="filter-btn active" data-filter="all">All</button>
+        <button type="button" class="filter-btn" data-filter="pending">Pending</button>
+        <button type="button" class="filter-btn" data-filter="approved">Approved</button>
+        <button type="button" class="filter-btn" data-filter="featured">Featured</button>
+      </div>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Reviewer</th><th>Rating</th><th>Message</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody id="reviews-body"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Loading reviews…</td></tr></tbody></table></div>
   </div>
 
   <!-- PROMO CODES -->
@@ -1025,6 +1264,286 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Promo</th><th>User</th></tr></thead><tbody id="tbl-expenses"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">Loading...</td></tr></tbody></table></div>
   </div>
 
+  <!-- CMS EDITOR VIEW (inside the single Admin Center) -->
+  <div id="cms-editor-view" class="cms-editor-view">
+<div class="topbar">
+  <div class="topbar-left">
+    <button type="button" class="topbar-back" onclick="AdminCMS.backToPages()" title="Back to Pages">&larr; Pages</button>
+    <span class="topbar-title" id="editorTitle">New Page</span>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-outline-light btn-sm" onclick="ACMSEditor.togglePreview()" id="previewToggleBtn">&#128065; Preview</button>
+    <button class="btn btn-success btn-sm" onclick="ACMSEditor.publishNow()" id="publishPageBtn">Publish</button>
+    <button class="btn btn-outline-light btn-sm" onclick="ACMSEditor.saveDraft()">Save Draft</button>
+    <button class="btn btn-white btn-sm" onclick="ACMSEditor.submitReview()">Submit for Review</button>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="editor-col" id="editorCol">
+    <div class="status-bar" id="statusBar" style="display:none"></div>
+    <div class="editor-hint">Editing a published page creates a saved draft revision — click <strong>Publish</strong> to push your changes live. Use Save Draft to keep work private or Submit for Review to move it into the review queue.</div>
+
+    <div class="meta-section">
+      <details>
+        <summary class="meta-summary">&#9881; Page Settings</summary>
+        <div class="meta-body">
+          <div class="meta-grid">
+            <div class="form-group">
+              <label class="form-label" for="pageTitle">Page Title <span style="color:#DC2626">*</span></label>
+              <input type="text" id="pageTitle" class="form-input" placeholder="e.g. About VigyanLLM">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pageSlug">URL Slug</label>
+              <input type="text" id="pageSlug" class="form-input" placeholder="e.g. about-vigyanllm">
+            </div>
+            <div class="form-group" style="grid-column:1/-1">
+              <label class="form-label">Description (meta)</label>
+              <textarea id="pageDesc" class="form-textarea" placeholder="Brief description for search results" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pageMetaTitle">Page Title in Search Results</label>
+              <input type="text" id="pageMetaTitle" class="form-input" placeholder="Leave blank to use page title (recommended)">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pageTags">Tags</label>
+              <input type="text" id="pageTags" class="form-input" placeholder="e.g. bioinformatics, primer design, tutorial">
+              <div style="font-size:10px;color:var(--muted);margin-top:2px">Use commas to separate multiple tags</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Content Type</label>
+              <select id="pageType" class="form-select">
+                <option value="page">Page</option>
+                <option value="blog">Blog Post</option>
+                <option value="glossary">Glossary</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pageSchedule">Publish Date &amp; Time (optional)</label>
+              <input type="datetime-local" id="pageSchedule" class="form-input">
+              <div style="font-size:10px;color:var(--muted);margin-top:2px">Leave empty to publish immediately when approved</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Large Image at Top of Page (optional)</label>
+              <div style="display:flex;gap:6px">
+                <input type="url" id="pageHero" class="form-input" placeholder="https://example.com/image.jpg" style="flex:1">
+                <button class="btn btn-outline btn-sm" onclick="ACMSEditor.openMediaPicker('hero')">Browse</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="editor-card">
+      <div class="editor-toolbar" id="editorToolbar">
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="heading" data-level="2" title="Heading 2"><b>H2</b></button>
+          <button class="btn-icon" data-cmd="heading" data-level="3" title="Heading 3"><b>H3</b></button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="bold" title="Bold"><b>B</b></button>
+          <button class="btn-icon" data-cmd="italic" title="Italic"><i>I</i></button>
+          <button class="btn-icon" data-cmd="underline" title="Underline"><u>U</u></button>
+          <button class="btn-icon" data-cmd="strike" title="Strikethrough"><s>S</s></button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="bulletList" title="Bullet List">&#8226;</button>
+          <button class="btn-icon" data-cmd="orderedList" title="Ordered List">1.</button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="blockquote" title="Blockquote">&ldquo;</button>
+          <button class="btn-icon" data-cmd="codeBlock" title="Code Block">&lt;/&gt;</button>
+          <button class="btn-icon" data-cmd="horizontalRule" title="Horizontal Rule">&mdash;</button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="link" title="Link">&#128279;</button>
+          <button class="btn-icon" data-cmd="image" title="Image">&#128247;</button>
+          <button class="btn-icon" data-cmd="video" title="Video">&#9654;</button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="btn-icon-group">
+          <button class="btn-icon" data-cmd="table" title="Table">&#8862;</button>
+          <button class="btn-icon" data-cmd="alignLeft" title="Align Left">&larr;</button>
+          <button class="btn-icon" data-cmd="alignCenter" title="Align Center">&#8596;</button>
+          <button class="btn-icon" data-cmd="alignRight" title="Align Right">&rarr;</button>
+          <button class="btn-icon" data-cmd="undo" title="Undo">&#8630;</button>
+          <button class="btn-icon" data-cmd="redo" title="Redo">&#8631;</button>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="insert-block-dropdown">
+          <button class="btn btn-outline btn-sm" id="insertBlockBtn">Insert Block &#9660;</button>
+          <div class="dropdown-menu" id="blockDropdown">
+            <div class="dropdown-item" data-block="callout"><span class="dropdown-item-icon">&#128161;</span> Callout</div>
+            <div class="dropdown-item" data-block="cta"><span class="dropdown-item-icon">&#128640;</span> CTA</div>
+            <div class="dropdown-item" data-block="faq"><span class="dropdown-item-icon">&#128172;</span> FAQ Accordion</div>
+            <div class="dropdown-item" data-block="testimonial"><span class="dropdown-item-icon">&#128101;</span> Testimonial</div>
+          </div>
+        </div>
+      </div>
+      <div class="editor-content" id="editorContent"></div>
+    </div>
+  </div>
+
+  <div class="preview-col" id="previewCol">
+    <div class="preview-toolbar">
+      <span>Preview</span>
+      <div class="preview-viewport">
+        <button class="is-active" data-vp="100%" title="Desktop">&#128187;</button>
+        <button data-vp="768px" title="Tablet">&#128241;</button>
+        <button data-vp="375px" title="Mobile">&#128241;</button>
+      </div>
+      <button class="btn-icon" onclick="ACMSEditor.togglePreview()" title="Close Preview" style="border:none;color:var(--muted)">&#10005;</button>
+    </div>
+    <div class="preview-iframe-wrap" id="previewIframeWrap">
+      <iframe id="previewIframe" sandbox="allow-scripts"></iframe>
+    </div>
+    <div class="preview-meta" id="previewMeta">
+      <div class="preview-meta-card" id="seoPreviewCard">
+        <span class="preview-serp-link" id="seoUrl">vigyanllm.in › page-slug</span>
+        <span class="preview-serp-title" id="seoTitle">Page Title</span>
+        <span class="preview-serp-desc" id="seoDesc">Meta description goes here and will be truncated at about one hundred and sixty characters for the search result snippet.</span>
+      </div>
+      <div class="preview-meta-card">
+        <div class="preview-stat"><span class="preview-stat-label">Word Count</span><span class="preview-stat-value" id="wordCount">0</span></div>
+        <div class="preview-stat"><span class="preview-stat-label">Characters</span><span class="preview-stat-value" id="charCount">0</span></div>
+        <div class="preview-stat"><span class="preview-stat-label">Readability</span><span class="preview-stat-value" id="readabilityScore">—</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="image-float-toolbar" id="imageFloatToolbar" style="display:none">
+  <span class="ift-label">Image</span>
+  <span class="ift-divider"></span>
+  <button type="button" class="ift-btn ift-align" data-align="left" title="Align left (float)">&#8676;</button>
+  <button type="button" class="ift-btn ift-align" data-align="center" title="Center">&#8596;</button>
+  <button type="button" class="ift-btn ift-align" data-align="right" title="Align right (float)">&#8677;</button>
+  <button type="button" class="ift-btn ift-align is-active" data-align="none" title="No alignment (default)">&#8853;</button>
+  <span class="ift-divider"></span>
+  <button type="button" class="ift-btn" data-width="25%" title="25% width">25%</button>
+  <button type="button" class="ift-btn" data-width="50%" title="50% width">50%</button>
+  <button type="button" class="ift-btn" data-width="75%" title="75% width">75%</button>
+  <button type="button" class="ift-btn is-active" data-width="100%" title="100% width">100%</button>
+  <span class="ift-divider"></span>
+  <button type="button" class="ift-btn ift-settings" id="iftEditImg" title="Image settings (alt, caption, title)">&#9881;</button>
+  <button type="button" class="ift-btn ift-danger" id="iftDeleteImg" title="Delete image">&#10005;</button>
+</div>
+
+<div class="modal-overlay" id="mediaPickerOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Media Library</h3>
+      <button class="modal-close" onclick="ACMSEditor.closeMediaPicker()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="drop-zone" id="dropZone">
+        <div class="drop-zone-icon">&#128247;</div>
+        <div class="drop-zone-text"><b>Click to upload</b> or drag and drop</div>
+        <div class="drop-zone-hint">PNG, JPG, GIF, WebP, MP4 — max 10MB each</div>
+        <input type="file" id="mediaFileInput" accept="image/*,video/mp4" style="display:none" aria-label="Upload mediaFileInput">
+      </div>
+      <div id="mediaGrid" class="media-grid"></div>
+      <div class="media-pagination" id="mediaPagination" style="display:none">
+        <button class="btn btn-outline btn-sm" id="mediaPrevBtn">&larr; Prev</button>
+        <span id="mediaPageInfo"></span>
+        <button class="btn btn-outline btn-sm" id="mediaNextBtn">Next &rarr;</button>
+      </div>
+      <div id="mediaSpinner" class="spinner"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="imageSettingsOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Image Settings</h3>
+      <button class="modal-close" onclick="ACMSEditor.closeImageSettings()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label" for="imgSrc">Image URL</label>
+        <input type="url" id="imgSrc" class="form-input" placeholder="https://...">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="imgAlt">Alt text (accessibility &amp; SEO)</label>
+        <input type="text" id="imgAlt" class="form-input" placeholder="Describe the image content">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="imgTitle">Title (tooltip)</label>
+        <input type="text" id="imgTitle" class="form-input" placeholder="Optional tooltip text">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="imgCaption">Caption</label>
+        <input type="text" id="imgCaption" class="form-input" placeholder="Optional caption shown under the image">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="imgHref">Link URL</label>
+        <input type="url" id="imgHref" class="form-input" placeholder="https://... (optional)">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Alignment</label>
+        <div class="img-align-picker">
+          <button type="button" class="img-align-opt" data-align="none" title="Default">&#8853;</button>
+          <button type="button" class="img-align-opt" data-align="left" title="Float left">&#8676;</button>
+          <button type="button" class="img-align-opt" data-align="center" title="Center">&#8596;</button>
+          <button type="button" class="img-align-opt" data-align="right" title="Float right">&#8677;</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Width</label>
+        <div class="img-width-row">
+          <button type="button" class="img-width-opt" data-width="25%">25%</button>
+          <button type="button" class="img-width-opt" data-width="50%">50%</button>
+          <button type="button" class="img-width-opt" data-width="75%">75%</button>
+          <button type="button" class="img-width-opt is-active" data-width="100%">100%</button>
+          <button type="button" class="img-width-opt" data-width="0" title="Use natural size">Auto</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px">
+        <button class="btn btn-outline" onclick="ACMSEditor.closeImageSettings()">Cancel</button>
+        <button class="btn btn-primary" onclick="ACMSEditor.applyImageSettings()">Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="videoModalOverlay">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Insert Video</h3>
+      <button class="modal-close" onclick="ACMSEditor.closeVideoModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="tab-bar">
+        <div class="tab active" data-vtab="youtube" onclick="ACMSEditor.switchVideoTab('youtube')">YouTube URL</div>
+        <div class="tab" data-vtab="upload" onclick="ACMSEditor.switchVideoTab('upload')">Upload MP4</div>
+      </div>
+      <div id="vtab-youtube">
+        <div class="form-group">
+          <label class="form-label" for="youtubeUrl">YouTube URL</label>
+          <input type="url" id="youtubeUrl" class="form-input" placeholder="https://youtube.com/watch?v=...">
+        </div>
+        <button class="btn btn-primary" onclick="ACMSEditor.embedYouTube()" style="margin-top:10px">Embed</button>
+      </div>
+      <div id="vtab-upload" style="display:none">
+        <div class="drop-zone" id="videoDropZone">
+          <div class="drop-zone-icon">&#127916;</div>
+          <div class="drop-zone-text"><b>Click to select</b> or drag an MP4 file</div>
+          <input type="file" id="videoFileInput" accept="video/mp4" style="display:none" aria-label="Upload videoFileInput">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+  </div>
+
   </div>
 </div>
 </div>
@@ -1083,9 +1602,59 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </div>
 </div>
 
+<!-- CMS BLOCK MODAL -->
+<div id="cms-block-modal" class="modal-overlay cms-modal">
+  <div class="modal">
+    <button type="button" class="modal-close" onclick="AdminCMS.closeModal('cms-block-modal')">&times;</button>
+    <h2 id="cms-block-modal-title">New Content Block</h2>
+    <div class="form-group"><label class="form-label" for="cms-block-name">Block Name</label><input id="cms-block-name" class="form-input" type="text" placeholder="e.g. Hero Banner"></div>
+    <div class="form-group"><label class="form-label" for="cms-block-slug">Slug</label><input id="cms-block-slug" class="form-input" type="text" placeholder="e.g. hero-banner"></div>
+    <div class="form-group"><label class="form-label" for="cms-block-desc">Description</label><input id="cms-block-desc" class="form-input" type="text" placeholder="Brief description"></div>
+    <div class="form-group"><label class="form-label" for="cms-block-cat">Category</label><input id="cms-block-cat" class="form-input" type="text" placeholder="layout, content, widget"></div>
+    <div class="form-group"><label class="form-label" for="cms-block-content">Content JSON</label><textarea id="cms-block-content" class="form-textarea code-textarea" rows="7" spellcheck="false" placeholder='{"type":"doc","content":[]}'></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.closeModal('cms-block-modal')">Cancel</button><button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.saveBlock()">Save Block</button></div>
+  </div>
+</div>
+
+<!-- CMS MEDIA EDIT MODAL -->
+<div id="cms-media-edit-modal" class="modal-overlay cms-modal">
+  <div class="modal modal-sm">
+    <button type="button" class="modal-close" onclick="AdminCMS.closeModal('cms-media-edit-modal')">&times;</button>
+    <h2>Edit Media Details</h2>
+    <input type="hidden" id="cms-media-edit-id">
+    <div class="form-group"><label class="form-label" for="cms-media-edit-alt">Alt text (accessibility &amp; SEO)</label><input id="cms-media-edit-alt" class="form-input" type="text" placeholder="Describe the image"></div>
+    <div class="form-group"><label class="form-label" for="cms-media-edit-caption">Caption</label><input id="cms-media-edit-caption" class="form-input" type="text" placeholder="Optional caption"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.closeModal('cms-media-edit-modal')">Cancel</button><button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.saveMediaEdit()">Save Changes</button></div>
+  </div>
+</div>
+
+<!-- CMS STAFF MODAL -->
+<div id="cms-user-modal" class="modal-overlay cms-modal">
+  <div class="modal modal-sm">
+    <button type="button" class="modal-close" onclick="AdminCMS.closeModal('cms-user-modal')">&times;</button>
+    <h2>Add CMS Staff Account</h2>
+    <div class="form-group"><label class="form-label" for="cms-user-email">Email</label><input id="cms-user-email" class="form-input" type="email" placeholder="user@example.com" autocomplete="off"></div>
+    <div class="form-group"><label class="form-label" for="cms-user-name">Display Name</label><input id="cms-user-name" class="form-input" type="text" placeholder="Display name"></div>
+    <div class="form-group"><label class="form-label" for="cms-user-pass">Password</label><input id="cms-user-pass" class="form-input" type="password" placeholder="Min 12 chars: upper, lower, digit, special" autocomplete="new-password"></div>
+    <div class="form-group"><label class="form-label" for="cms-user-role">Role</label><select id="cms-user-role" class="form-select"><option value="editor">Editor</option><option value="admin">Admin</option></select></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline btn-sm" onclick="AdminCMS.closeModal('cms-user-modal')">Cancel</button><button type="button" class="btn btn-primary btn-sm" onclick="AdminCMS.inviteUser()">Create Account</button></div>
+  </div>
+</div>
+
+<!-- CMS REVISIONS MODAL -->
+<div id="cms-revisions-modal" class="modal-overlay cms-modal">
+  <div class="modal" style="max-width:720px">
+    <button type="button" class="modal-close" onclick="AdminCMS.closeModal('cms-revisions-modal')">&times;</button>
+    <h2>Page Revision History</h2>
+    <div id="cms-revisions-body" style="max-height:60vh;overflow-y:auto"></div>
+  </div>
+</div>
+
 <div id="admin-toast" style="display:none;position:fixed;right:18px;bottom:18px;z-index:1300;background:#0F172A;color:#fff;padding:.75rem 1rem;border-radius:10px;font-size:.8rem;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.25)"></div>
 
-<script src="/admin-app.js?v=20270102a"></script>
+<script src="/admin-app.js?v=20270103a"></script>
+<script src="/admin-cms.js?v=20270103a"></script>
+<script src="/admin-cms-editor.js?v=20270103a"></script>
 <!-- Auth Modal -->
 <div class="auth-overlay" id="auth-overlay" onclick="if(event.target===this)closeAuthModal()">
   <div class="auth-modal" id="authModal">

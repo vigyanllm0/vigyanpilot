@@ -90,8 +90,9 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Block direct access to admin pages — auth is client-side only
-    location ~ ^/(admin|admin-reviews|cms-admin) {
+    # Legacy admin aliases blocked at origin; /admin-security is the single
+    # Admin Center and stays reachable (all APIs enforce auth server-side).
+    location ~ ^/(admin|admin-reviews|cms-admin)$ {
         return 403;
     }
 

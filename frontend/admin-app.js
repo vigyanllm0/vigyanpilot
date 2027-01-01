@@ -65,8 +65,12 @@ async function doLogout(){
 // Sections
 window.showSection = function(name){
   const target=$('sec-'+name); if(!target)return;
+  if(window.AdminCMS && typeof window.AdminCMS.hideEditor==='function') window.AdminCMS.hideEditor();
+  var overviewEl=$('admin-overview');
+  if(overviewEl) overviewEl.style.display=(name==='threats')?'':'none';
   document.querySelectorAll('.section').forEach(s=>s.style.display='none');
   target.style.display='';
+  try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){window.scrollTo(0,0);}
   document.querySelectorAll('.admin-sidebar .nav-item').forEach(b=>{b.classList.remove('active')});
   var tabBtn=$('tab-'+name);
   if(tabBtn)tabBtn.classList.add('active');
@@ -76,10 +80,10 @@ window.showSection = function(name){
   if(name==='errors')loadErrors();
   if(name==='logs')loadLogs();
   if(name==='bans')loadBans();
-  if(name==='blog')loadBlogPosts();
   if(name==='promos')loadPromos();
   if(name==='academic')loadAcademic();
   if(name==='accounts')loadExpenses();
+  if(window.AdminCMS && (name.indexOf('cms')===0 || name==='reviews')) window.AdminCMS.show(name);
 }
 
 // Data loading
@@ -729,40 +733,7 @@ async function recordExpense(){
   loadExpenses();
 }
 
-// Blog / CMS
-async function loadBlogPosts(){
-  const el=$('blog-list');if(!el)return;
-  const CMS_API = window.location.origin.includes('localhost')?'http://localhost:8001':'';
-  const cmsToken = localStorage.getItem('cms_token') || '';
-  if(!cmsToken){
-    el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">CMS login required to view blog posts. <a href="/cms-login" style="color:var(--primary);font-weight:600">Sign in to CMS →</a></div>';
-    return;
-  }
-  try{
-    const r=await fetch(CMS_API+'/api/v1/cms/pages?content_type=blog&limit=50',{
-      credentials:'include',headers:{'Authorization':'Bearer '+cmsToken}
-    });
-    if(r.status===401){
-      el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">CMS session expired. <a href="/cms-login" style="color:var(--primary);font-weight:600">Sign in to CMS →</a></div>';
-      return;
-    }
-    if(!r.ok){el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">Could not load blog posts.</div>';return}
-    const txt=await r.text();const d=JSON.parse(txt);
-    const pages=d.data?.pages||[];
-    if(!pages.length){el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">No blog posts yet. <a href="/cms-editor?type=blog" style="color:var(--primary)">Create one →</a></div>';return}
-    let html='<div class="tbl-wrap"><table><thead><tr><th>Title</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>';
-    for(const p of pages){
-      const statusClass=p.status==='published'?'pill-green':p.status==='pending_review'?'pill-orange':p.status==='rejected'?'pill-red':'pill-blue';
-      const date=p.published_at||p.created_at||'';
-      const fmtDate=date?new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
-      html+='<tr><td style="font-weight:500">'+esc(p.title)+'</td><td><span class="pill '+statusClass+'">'+esc(p.status)+'</span></td><td style="font-size:.7rem;color:var(--muted)">'+fmtDate+'</td><td><a href="/cms-editor?slug='+encodeURIComponent(p.slug)+'" class="btn btn-sm" style="background:var(--surface2);color:var(--text);text-decoration:none;display:inline-block;border:1px solid var(--border)">Edit</a></td></tr>';
-    }
-    html+='</tbody></table></div>';
-    el.innerHTML=html;
-  }catch(e){
-    el.innerHTML='<div style="color:var(--muted);padding:1rem;text-align:center">Error loading blog posts.</div>';
-  }
-}
+// CMS management now lives in the unified AdminCMS module (admin-cms.js).
 
 // ── USAGE & BEHAVIOR ANALYTICS ──
 window.ANALYTICS_PERIOD = 30;
@@ -1089,7 +1060,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('tab-errors')?.addEventListener('click', () => window.showSection('errors'));
   $('tab-logs')?.addEventListener('click', () => window.showSection('logs'));
   $('tab-bans')?.addEventListener('click', () => window.showSection('bans'));
-  $('tab-blog')?.addEventListener('click', () => window.showSection('blog'));
+  ['cms','cms-pages','cms-media','cms-blocks','cms-settings','cms-notifications','cms-users','reviews'].forEach(id => $('tab-'+id)?.addEventListener('click', () => window.showSection(id)));
   $('tab-promos')?.addEventListener('click', () => window.showSection('promos'));
   $('tab-academic')?.addEventListener('click', () => window.showSection('academic'));
   $('tab-accounts')?.addEventListener('click', () => window.showSection('accounts'));

@@ -12,8 +12,8 @@ Checks (ERROR level):
   E3  no literal \\uXXXX escapes in visible HTML text (outside <script>) — SEO-02
   E4  no "22-step"/"22 validation steps" leftovers — engine ground truth is 24 (CLM-019)
   E5  every public page has at least one <h1> (SEO-03)
-  E6  no public page links to the admin shells /cms-login, /admin-security (SEC-01)
-      — exception: /login (staff-entry buttons, owner decision 2026-10-05)
+  E6  no public page links to the admin shell /admin-security (SEC-01)
+      — exception: /login and /signup staff entry (owner decision)
   E7  no en-IN/en-US hreflang (only en + x-default; SEO-04 / D-09)
 
 Checks (WARN level, promoted by TRUST-03 completion):
@@ -21,8 +21,7 @@ Checks (WARN level, promoted by TRUST-03 completion):
       clinical-grade / "no data leaves") — counts tracked vs docs/CLAIMS_LEDGER.md
 
 Scope: frontend/**/*.html excluding components (frontend/header.html, frontend/footer.html,
-partials/, api/) and the two admin shells (cms-login.html, admin-security.html, which are
-redirect targets under plan decision D-05 and intentionally have no public copy to police).
+partials/, api/) and the single admin shell (admin-security.html — the only management panel).
 """
 from __future__ import annotations
 
@@ -32,10 +31,10 @@ import re
 import sys
 
 FRONTEND = "frontend"
-SHELLS = {f"{FRONTEND}/cms-login.html", f"{FRONTEND}/admin-security.html"}
+SHELLS = {f"{FRONTEND}/admin-security.html"}
 COMPONENTS = {f"{FRONTEND}/header.html", f"{FRONTEND}/footer.html"}
-# Admin-tool pages are allowed to reference the shells internally (they are not public nav)
-ADMIN_UI = {f"{FRONTEND}/cms-admin.html", f"{FRONTEND}/cms-editor.html", f"{FRONTEND}/cms-test.html"}
+# Legacy standalone CMS panels are retired — the single Admin Center owns all management UI.
+ADMIN_UI: set[str] = set()
 # Staff entry points: /login and /signup carry the two panel buttons so the
 # owner can reach both shells by click (owner decisions, 2026-10-05 — page
 # buttons + sign-in modal row injected by auth-shared.js). Exposure is

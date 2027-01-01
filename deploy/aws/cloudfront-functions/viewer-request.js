@@ -31,9 +31,8 @@ function handler(event) {
   // 1b. API + HEALTH + ACME — pass through to EC2 origin untouched
   if (u.indexOf('/api/') === 0 || u === '/health' || u.indexOf('/.well-known/') === 0) return r;
 
-  // 1c. LEGACY ADMIN - block. /cms-admin NOT blocked (CMS shell from S3; API auth).
-  if (u === '/admin' || u === '/admin-reviews'
-      || u.indexOf('/admin/') === 0) {
+  // 1c. LEGACY ADMIN - block /admin; retired CMS/reviews pages redirect below.
+  if (u === '/admin' || u.indexOf('/admin/') === 0) {
     return { statusCode: 403, statusDescription: 'Forbidden',
       headers: { 'content-type': { value: 'text/plain' } }, body: 'Forbidden' };
   }
@@ -63,6 +62,11 @@ function handler(event) {
 
   // 6. CONTENT REDIRECTS (before clean URL rewrite)
   var redirects = {
+    '/cms-login': '/admin-security',
+    '/cms-admin': '/admin-security',
+    '/cms-editor': '/admin-security',
+    '/cms-test': '/admin-security',
+    '/admin-reviews': '/admin-security',
     '/rss': '/blog/rss.xml',
     '/blog/features/on-premises': '/features/on-premises',
     '/bisulfite-conversion-pcr-primer-design': '/blog/bisulfite-conversion-pcr-primer-design',

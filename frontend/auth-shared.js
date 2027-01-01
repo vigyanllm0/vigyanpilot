@@ -236,7 +236,7 @@ function vlAuthCssLoaded(){return true;}
 
 function vlStaffRowHTML(){
   return '<div class="vl-divider vl-staff-divider"><hr><span>staff access</span><hr></div>'+
-    '<div class="vl-staff-row"><a href="/admin-security" class="vl-sa-btn" title="Open the Admin panel">Admin panel</a><a href="/cms-login" class="vl-sa-btn" title="Open the CMS panel">CMS panel</a></div>';
+    '<div class="vl-staff-row"><a href="/admin-security" class="vl-sa-btn" title="Open the Admin Center">Admin Center</a></div>';
 }
 
 function vlAuthPageNode(){return document.getElementById('vl-auth-page');}
@@ -610,16 +610,14 @@ function resendVerif(email){
       a.textContent = label;
       return a;
     }
-    var admin = mk('udAdminPanel', 'Admin panel', '/admin-security');
-    var cms   = mk('udCmsPanel',   'CMS panel',   '/cms-login');
+    var admin = mk('udAdminPanel', 'Admin Center', '/admin-security');
     var logout = dd.querySelector('.ud-item.logout') || null;
     dd.insertBefore(admin, logout);
-    dd.insertBefore(cms, logout);
     // Reveal immediately when this session is already an admin (the shared
     // [data-admin-show] sweep runs elsewhere in this file and on auth events).
     try {
       var u = JSON.parse(sessionStorage.getItem('pf_user') || 'null');
-      if (u && u.role === 'admin') { admin.style.display = ''; cms.style.display = ''; }
+      if (u && u.role === 'admin') { admin.style.display = ''; }
     } catch(e){}
   }
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', build); }

@@ -53,7 +53,7 @@ if _env_path.exists():
     load_dotenv(_env_path, override=True)
     logger.info("Loaded environment from %s", _env_path)
 
-from flask import Flask, Response, g, jsonify, request
+from flask import Flask, Response, g, jsonify, redirect, request
 
 from primerforge.tool_access import require_trial
 
@@ -1762,6 +1762,142 @@ def create_app() -> Flask:
             logger.error("CMS proxy exception: %s", e, exc_info=True)
             return jsonify({"detail": "Proxy error."}), 502
 
+    # ── Admin CMS bridge (single Admin Command Center) ───────────────────
+    # The standalone CMS panels are retired: /admin-security is the only
+    # management UI. These routes require the main-app admin session (the
+    # same HttpOnly pf_token cookie used by every /api/admin/* route) and
+    # exchange it server-side for a CMS staff JWT via the existing
+    # /api/v1/cms/auth/login {token} exchange. The CMS token never reaches
+    # the browser, so the admin center needs no CMS password/login.
+    import hashlib
+    import json
+    _cms_token_cache = {}
+
+    class _CmsBridgeError(Exception):
+        def __init__(self, status, message, code="CMS_ERROR"):
+            super().__init__(message)
+            self.status = status
+            self.message = message
+            self.code = code
+
+    def _cms_bridge_base():
+        return os.environ.get("CMS_BACKEND_URL", CMS_BACKEND).rstrip("/")
+
+    def _main_session_token():
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            tok = auth[7:].strip()
+            if tok:
+                return tok
+        return (request.cookies.get("pf_token") or "").strip()
+
+    def _cms_admin_exchange(raw_token):
+        now = time.time()
+        key = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        cached = _cms_token_cache.get(key)
+        if cached and cached[1] > now + 30:
+            return cached[0], cached[2]
+        target = _cms_bridge_base() + "/api/v1/cms/auth/login"
+        req = urllib.request.Request(
+            target,
+            data=json.dumps({"token": raw_token}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = json.loads(exc.read() or b"{}").get("detail", "CMS authentication failed")
+            except Exception:
+                detail = "CMS authentication failed"
+            raise _CmsBridgeError(exc.code if exc.code in (401, 403) else 502,
+                                  str(detail), "CMS_AUTH_FAILED") from exc
+        except Exception as exc:
+            logger.error("CMS admin exchange failed: %s", exc)
+            raise _CmsBridgeError(502, "CMS backend unavailable.", "CMS_UNAVAILABLE") from exc
+        token = data.get("token") or ""
+        if not token:
+            raise _CmsBridgeError(502, "CMS login response did not include a token.", "CMS_UNAVAILABLE")
+        exp = now + 3600
+        exp_iso = data.get("expires_at")
+        if exp_iso:
+            try:
+                exp = datetime.fromisoformat(str(exp_iso).replace("Z", "+00:00")).timestamp()
+            except Exception:
+                pass
+        user = data.get("user") or {}
+        _cms_token_cache[key] = (token, exp, user)
+        return token, user
+
+    @app.route("/api/admin/cms/session", methods=["GET"])
+    def admin_cms_session():
+        deny = _admin_only()
+        if deny:
+            return deny
+        raw = _main_session_token()
+        if not raw:
+            return err("Authentication required.", "AUTH_REQUIRED", 401)
+        try:
+            _token, user = _cms_admin_exchange(raw)
+        except _CmsBridgeError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status
+        return jsonify({
+            "ok": True,
+            "user": {
+                "email": user.get("email", ""),
+                "display_name": user.get("display_name", ""),
+                "role": user.get("role", "admin"),
+            },
+        }), 200
+
+    @app.route("/api/admin/cms/<path:cms_path>",
+               methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+    def admin_cms_bridge(cms_path):
+        deny = _admin_only()
+        if deny:
+            return deny
+        if ("\\" in cms_path or any(seg == ".." for seg in cms_path.split("/"))
+                or cms_path == "auth" or cms_path.startswith("auth/")):
+            return jsonify({"detail": "Not found."}), 404
+        raw = _main_session_token()
+        if not raw:
+            return err("Authentication required.", "AUTH_REQUIRED", 401)
+        try:
+            cms_token, _user = _cms_admin_exchange(raw)
+        except _CmsBridgeError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status
+        if request.method == "OPTIONS":
+            return ("", 204)
+        base = _cms_bridge_base()
+        target = f"{base}/api/v1/cms/{cms_path}"
+        if request.query_string:
+            target += "?" + request.query_string.decode("utf-8", "replace")
+        body = request.get_data()
+        fwd_headers = {"Authorization": "Bearer " + cms_token,
+                       "Accept": request.headers.get("Accept", "application/json")}
+        if request.content_type:
+            fwd_headers["Content-Type"] = request.content_type
+        if body:
+            fwd_headers["Content-Length"] = str(len(body))
+        send_body = body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
+        req = urllib.request.Request(target, data=send_body, headers=fwd_headers, method=request.method)
+        try:
+            resp = urllib.request.urlopen(req, timeout=45)
+            payload = resp.read()
+            return FlaskResponse(payload, status=resp.status,
+                                 content_type=resp.headers.get("Content-Type", "application/json"))
+        except urllib.error.HTTPError as exc:
+            payload = exc.read()
+            if exc.code == 401:
+                _cms_token_cache.pop(hashlib.sha256(raw.encode("utf-8")).hexdigest(), None)
+            return FlaskResponse(payload, status=exc.code,
+                                 content_type=exc.headers.get("Content-Type", "application/json"))
+        except Exception as exc:
+            logger.error("Admin CMS bridge error for %s: %s", cms_path, exc, exc_info=True)
+            return jsonify({"error": "CMS backend unavailable.", "code": "CMS_UNAVAILABLE"}), 502
+
     @app.route("/api/v1/pages", methods=["GET", "POST", "OPTIONS"])
     @app.route("/api/v1/pages/<path:public_path>", methods=["GET", "POST", "OPTIONS"])
     def proxy_cms_public(public_path=""):
@@ -1847,13 +1983,15 @@ def create_app() -> Flask:
     def serve_pricing():
         return send_from_directory(STATIC_DIR, "pricing.html")
 
+    # Retired standalone CMS panels — send every legacy URL to the single
+    # Admin Command Center (content management now lives inside it).
     for _sp in ["cms-login", "cms-admin", "cms-editor", "cms-test"]:
-        def _mk_route(_page):
+        def _mk_legacy_redirect(_page):
             def _handler():
-                return send_from_directory(STATIC_DIR, f"{_page}.html")
-            _handler.__name__ = f"serve_{_page.replace('-', '_')}"
+                return redirect("/admin-security")
+            _handler.__name__ = f"serve_{_page.replace('-', '_')}_legacy"
             return _handler
-        app.route(f"/{_sp}")(_mk_route(_sp))
+        app.route(f"/{_sp}")(_mk_legacy_redirect(_sp))
 
     @app.route("/<path:filename>")
     def serve_static(filename):

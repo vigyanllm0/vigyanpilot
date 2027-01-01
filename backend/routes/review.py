@@ -35,7 +35,7 @@ def submit_for_review(
     page = db.query(CMSPage).filter(CMSPage.slug == slug).first()
     if not page:
         raise HTTPException(status_code=404, detail="PAGE_NOT_FOUND")
-    if page.author_id != user.id:
+    if user.role != "admin" and page.author_id != user.id:
         raise HTTPException(status_code=403, detail="Only the page author can submit")
     if page.status not in ("draft", "rejected"):
         raise HTTPException(status_code=409, detail="Page must be in 'draft' or 'rejected' status")

@@ -23,12 +23,16 @@ def dashboard_stats(db: Session = Depends(get_db), user: AdminUser = Depends(get
     total_pages = db.query(func.count(CMSPage.id)).scalar() or 0
     published = db.query(func.count(CMSPage.id)).filter(CMSPage.status == "published").scalar() or 0
     drafts = db.query(func.count(CMSPage.id)).filter(CMSPage.status == "draft").scalar() or 0
+    pending_review = db.query(func.count(CMSPage.id)).filter(CMSPage.status == "pending_review").scalar() or 0
+    archived = db.query(func.count(CMSPage.id)).filter(CMSPage.status == "archived").scalar() or 0
     total_views = db.query(func.count(CMSPageView.id)).scalar() or 0
     authors = db.query(func.count(AdminUser.id)).scalar() or 0
     return {
         "total_pages": total_pages,
         "published": published,
         "drafts": drafts,
+        "pending_review": pending_review,
+        "archived": archived,
         "total_views": total_views,
         "authors": authors,
     }

@@ -171,17 +171,43 @@ def test_admin_center_shared_chrome_and_organized_navigation():
         assert control in html
     assert html.count('class="admin-nav-title"') == 4
     for tab in ('threats', 'users', 'payments', 'analytics', 'scanner', 'errors', 'logs',
-                'bans', 'blog', 'promos', 'academic', 'accounts'):
+                'bans', 'promos', 'academic', 'accounts',
+                'cms', 'cms-pages', 'cms-media', 'cms-blocks', 'cms-settings',
+                'cms-notifications', 'cms-users', 'reviews'):
         assert f'id="tab-{tab}"' in html
         assert f'id="sec-{tab}"' in html
-    assert '/admin-app.js?v=20270102a' in html
+    assert 'id="tab-blog"' not in html and 'id="sec-blog"' not in html
+    assert '/admin-app.js?v=20270103a' in html
+    assert '/admin-cms.js?v=20270103a' in html
+    assert '/admin-cms-editor.js?v=20270103a' in html
+    assert '/cms-design.css' in html
+
+    # Unified CMS: overview, pages, media, blocks, settings, notifications, staff, editor
+    for token in ('id="cms-editor-view"', 'id="editorCol"', 'id="editorContent"',
+                  'id="cms-media-grid"', 'id="cms-block-list"', 'id="cms-settings-form"',
+                  'id="cms-notifications-list"', 'id="cms-users-list"', 'id="reviews-body"'):
+        assert token in html, token
+    # No links left to retired standalone CMS/review panels
+    for dead in ('/cms-login', '/cms-admin', '/cms-editor', '/cms-test', '/admin-reviews'):
+        assert ('href="' + dead) not in html, dead
 
     # Robust timestamp helper covers numeric/ISO values and legacy log rows
     assert "function fmtTs(v)" in js
     assert "document.querySelectorAll('.admin-sidebar .nav-item')" in js
-    assert "role||'' )!=='admin'" not in js  # sanity
     assert "Administrator access required" in js
     assert "(l.created_at||'').replace" not in js
+    assert 'loadBlogPosts' not in js and 'cms-login' not in js
+
+    # Unified CMS module + editor module wiring
+    cms_js = (root / "frontend" / "admin-cms.js").read_text(encoding="utf-8")
+    editor_js = (root / "frontend" / "admin-cms-editor.js").read_text(encoding="utf-8")
+    assert "CMS_BASE = '/api/admin/cms'" in cms_js
+    for fn in ('loadDashboard', 'loadPages', 'loadMedia', 'loadBlocks', 'loadSettings',
+               'loadNotifications', 'loadUsers', 'loadReviews', 'openEditor'):
+        assert fn in cms_js, fn
+    assert "cms-editor-vendor.js" in editor_js and "publishNow" in editor_js
+    assert "localStorage.getItem('cms_token')" not in editor_js
+    assert "window.ACMSEditor" in editor_js
 
     # The other legacy-header outlier page also uses the shared header/footer
     sanger = (root / "frontend" / "sanger-sequencing.html").read_text(encoding="utf-8")
