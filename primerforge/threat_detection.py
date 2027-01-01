@@ -73,7 +73,17 @@ BOT_USER_AGENTS = [
     r"(sqlmap|nikto|nmap|masscan|dirbuster|gobuster|wfuzz)",
     r"(havij|acunetix|nessus|openvas|burpsuite)",
     r"(python-requests/|httpx|aiohttp.*bot|scrapy)",
-    r"(^$)",  # Empty user agent
+]
+
+# High-confidence vulnerability-scanner probes for a Python/static site.
+# These paths/extensions have no legitimate use on VigyanLLM (which serves
+# clean URLs and .html/.js/.css/.json/.xml/assets); a match is banned
+# immediately (and blocked at the CloudFront edge too).
+SCANNER_PROBE_PATTERNS = [
+    r"\.(?:php\d?|phtml|asp|aspx|ashx|asmx|jsp|jspx|cgi|pl)(?:$|[/?#])",
+    r"/(?:wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|pma|myadmin|"
+    r"cgi-bin|vendor/phpunit|actuator|server-status|\.env|\.git|\.aws|\.ssh|"
+    r"nms_probe|boaform|HNAP1|GponForm)(?:$|[/?#])",
 ]
 
 PATH_TRAVERSAL_PATTERNS = [
@@ -90,6 +100,7 @@ _XSS_RE = [re.compile(p, re.IGNORECASE) for p in XSS_PATTERNS]
 _CMD_RE = [re.compile(p, re.IGNORECASE) for p in COMMAND_INJECTION_PATTERNS]
 _BOT_RE = [re.compile(p, re.IGNORECASE) for p in BOT_USER_AGENTS]
 _PATH_RE = [re.compile(p, re.IGNORECASE) for p in PATH_TRAVERSAL_PATTERNS]
+_PROBE_RE = [re.compile(p, re.IGNORECASE) for p in SCANNER_PROBE_PATTERNS]
 
 
 # ── IP Ban Store (in-memory, Redis-backed in production) ──────────────────
@@ -146,6 +157,13 @@ class ThreatStore:
                     del self._banned_ips[ip]
                     return False
         return False
+
+    def ban(self, ip: str, duration: int | None = None):
+        """Immediately ban an IP for the configured duration."""
+        duration = BAN_DURATION_SECONDS if duration is None else duration
+        with self._lock:
+            self._banned_ips[ip] = time.time() + duration
+            logger.warning("IP BANNED: %s (ban: %ss)", ip, duration)
 
     def unban(self, ip: str):
         """Manually unban an IP."""
@@ -209,7 +227,10 @@ def scan_request_payload(data: str) -> list:
 
 
 def scan_user_agent(ua: str) -> bool:
-    """Check if user-agent matches known attack tools."""
+    """Check if a non-empty user-agent matches known attack tools."""
+    ua = (ua or "").strip()
+    if not ua:
+        return False
     for pattern in _BOT_RE:
         if pattern.search(ua):
             return True
@@ -275,6 +296,13 @@ def init_threat_detection(app):
                 "error": "Access denied.",
                 "code": "IP_BANNED",
             }), 403
+
+        # 1b. High-confidence vulnerability-scanner probes: ban immediately.
+        probe_target = request.path + ("?" + request.query_string.decode("utf-8", errors="ignore") if request.query_string else "")
+        if any(rx.search(probe_target) for rx in _PROBE_RE):
+            _store.record_violation(ip, "scanner_probe", f"Path: {request.path[:200]}")
+            _store.ban(ip, BAN_DURATION_SECONDS)
+            return jsonify({"error": "Access denied.", "code": "IP_BANNED"}), 403
 
         # 2. Scan user-agent
         ua = request.headers.get("User-Agent", "")
@@ -354,8 +382,7 @@ def init_threat_detection(app):
         duration = data.get("duration", BAN_DURATION_SECONDS)
         if not ip:
             return jsonify({"error": "IP address required."}), 400
-        with _store._lock:
-            _store._banned_ips[ip] = time.time() + duration
+        _store.ban(ip, duration)
         return jsonify({"success": True, "message": f"IP {ip} banned for {duration}s."}), 200
 
     logger.info("Threat detection engine initialized")

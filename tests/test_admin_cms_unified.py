@@ -37,8 +37,13 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setenv("PRIMERFORGE_SECRET", "test-secret-admin-cms")
     monkeypatch.setenv("PRIMERFORGE_ADMIN_EMAIL", "admin@cms.test")
     monkeypatch.setenv("PRIMERFORGE_ADMIN_PASSWORD", "Vault-Key!Pr1mer26")
+    import primerforge.auth as sqlite_auth
     import primerforge.security as security
 
+    # auth reads these at module import; patch module attributes too so this
+    # file is order-independent when another test already imported auth.
+    monkeypatch.setattr(sqlite_auth, "ADMIN_EMAIL", "admin@cms.test", raising=False)
+    monkeypatch.setattr(sqlite_auth, "ADMIN_PASSWORD", "Vault-Key!Pr1mer26", raising=False)
     monkeypatch.setattr(security, "init_admin_rbac", lambda application: None)
     from primerforge.primer_server import create_app
 

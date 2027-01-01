@@ -25,6 +25,15 @@ function handler(event) {
     if (s.length > 1) return redir(s + qsSuffix(qsIn));
   }
 
+  // 0b. VULNERABILITY-SCANNER PROBES — hard block at the edge before origin.
+  // No legitimate VigyanLLM route uses PHP/ASP/JSP/CGI extensions or the
+  // common wp/phpmyadmin/.env/.git/nms_probe scanner paths.
+  if (/\.(php\d?|phtml|asp|aspx|ashx|asmx|jsp|jspx|cgi|pl)$/i.test(u)
+      || /^\/(wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|pma|myadmin|cgi-bin|vendor\/phpunit|actuator|server-status|\.env|\.git|\.aws|\.ssh|nms_probe|boaform|HNAP1|GponForm)(\/|$)/i.test(u)) {
+    return { statusCode: 403, statusDescription: 'Forbidden',
+      headers: { 'content-type': { value: 'text/plain' } }, body: 'Forbidden' };
+  }
+
   // 1. NON-HTML FILE EXTENSION — serve as-is (css, js, xml, txt, png, etc.)
   if (u.match(/\.\w{1,5}$/)) return r;
 

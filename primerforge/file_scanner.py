@@ -35,44 +35,53 @@ IGNORE_DIRS = {".venv", "__pycache__", ".git", "node_modules", ".pytest_cache", 
 
 MALWARE_SIGNATURES = {
     "php_backdoor": [
-        r"<\?php\s*(eval|assert|system|exec|passthru|shell_exec|popen)\s*\(",
-        r"base64_decode\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)",
-        r"preg_replace\s*\(.*/e",
+        r"<\?php\s*(?:eval|assert|system|exec|passthru|shell_exec|popen)\s*\(",
+        r"base64_decode\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)",
+        r"preg_replace\s*\([^\n]*/e['\"]",
     ],
     "python_backdoor": [
         r"exec\s*\(\s*__import__\s*\(\s*['\"]os['\"]\s*\)",
-        r"subprocess\.call\s*\(\s*\[.*\bsh\b",
+        r"subprocess\.(?:call|Popen|run)\s*\([^\n]*\bsh\b[^\n]*-c",
         r"os\.system\s*\(\s*request\.",
-        r"eval\s*\(\s*request\.(args|form|data|json)",
+        r"eval\s*\(\s*request\.(?:args|form|data|json)",
         r"__import__\s*\(\s*['\"]pty['\"]\s*\)\.spawn",
-        r"socket\.socket.*connect\s*\(",
+        r"socket\.socket\([^)\n]*\)[^\n]*\.connect\s*\([^\n]*\)[^\n]*(?:/bin/(?:ba)?sh|cmd\.exe)",
     ],
     "webshell": [
-        r"(cmd|command|exec|execute|run)\s*=\s*request\.(args|form|get|post)",
+        r"(?:cmd|command|exec|execute|run)\s*=\s*request\.(?:args|form|get|post)",
         r"os\.popen\s*\(\s*request\.",
         r"subprocess\.\w+\s*\(\s*request\.",
     ],
     "crypto_miner": [
-        r"coinhive|cryptonight|stratum\+tcp://|mining\.pool",
-        r"xmrig|minerd|cpuminer",
+        r"\b(?:coinhive|coin-hive|cryptonight|xmrig|minerd|cpuminer)\b",
+        r"stratum\+tcp://|mining\.pool",
     ],
     "data_exfiltration": [
-        r"requests\.(get|post)\s*\(\s*['\"]https?://[^'\"]*\.\w+['\"].*password",
-        r"urllib\.request.*password|secret|key",
-        r"smtplib\.SMTP.*sendmail.*password",
+        r"requests\.(?:get|post|put)\s*\([^\n]*https?://[^\n]*(?:password|secret|token|api[_-]?key|os\.environ|\.env\b)",
+        r"requests\.(?:get|post|put)\s*\([^\n]*(?:password|secret|token|api[_-]?key|os\.environ|\.env\b)[^\n]*https?://",
+        r"urllib\.request\.(?:Request|urlopen)\s*\([^\n]*https?://[^\n]*(?:password|secret|token|api[_-]?key|os\.environ|\.env\b)",
+        r"smtplib\.SMTP[^\n]*sendmail\([^\n]*(?:password|secret|token)",
     ],
     "env_stealer": [
-        r"open\s*\(\s*['\"]\.env['\"]\s*\)\.read",
-        r"dotenv.*load.*\bsend\b|\bpost\b|\bupload\b",
-        r"os\.environ.*requests\.(post|get)",
+        r"open\s*\(\s*['\"](?:\./)?\.env['\"]\s*\)\.read\s*\(",
+        r"open\s*\(\s*['\"][^'\"]*/(?:\.env|\.aws/credentials|\.ssh/id_rsa)['\"]",
+        r"(?:os\.environ|process\.env)[^\n]{0,160}(?:requests\.(?:post|put)|urllib\.request|curl\s+-[a-z]*d|nc\s+)",
+        r"(?:requests\.(?:post|put)|urllib\.request|fetch\s*\()[^\n]{0,160}(?:os\.environ|process\.env|dotenv)",
+        r"(?:print|logger?\.(?:info|warning|error|debug)|return)[^\n]*os\.environ\.(?:get\s*\(\s*['\"](?:PRIMERFORGE_SECRET|JWT_SECRET|RAZORPAY_KEY_SECRET|AWS_SECRET_ACCESS_KEY|SMTP_PASSWORD|BREVO_API_KEY)|['\"](?:PRIMERFORGE_SECRET|JWT_SECRET|RAZORPAY_KEY_SECRET|AWS_SECRET_ACCESS_KEY|SMTP_PASSWORD|BREVO_API_KEY))",
     ],
     "reverse_shell": [
-        r"socket\.socket\s*\(.*AF_INET.*SOCK_STREAM",
+        r"socket\.socket\s*\([^)\n]*AF_INET[^)\n]*SOCK_STREAM[^)\n]*\)[^\n]*connect\s*\(",
         r"pty\.spawn\s*\(",
-        r"/bin/(ba)?sh.*-i",
-        r"nc\s+-e\s+/bin/(ba)?sh",
+        r"/bin/(?:ba)?sh[^\n]*-i",
+        r"nc\s+-e\s+/bin/(?:ba)?sh",
     ],
 }
+
+# The scanner's own signature table literally contains the malware tokens it
+# searches for (e.g. "coinhive"), which made every scan flag file_scanner.py.
+# Its integrity is protected by the SHA-256 baseline; skip pattern matching on
+# this trusted definition file only (never skip scanned application code).
+_SELF_PATH = Path(__file__).resolve()
 
 # Compile all patterns
 _COMPILED_SIGS = {}
@@ -184,6 +193,8 @@ def scan_file_for_malware(filepath: Path) -> list:
     """Scan a single file for malware signatures. Returns list of findings."""
     findings = []
     try:
+        if filepath.resolve() == _SELF_PATH:
+            return findings
         content = filepath.read_text(errors="ignore")
     except (OSError, PermissionError):
         return findings
@@ -195,9 +206,13 @@ def scan_file_for_malware(filepath: Path) -> list:
                 # Find line number
                 for i, line in enumerate(content.split("\n"), 1):
                     if pattern.search(line):
+                        try:
+                            rel_path = str(filepath.resolve().relative_to(PROJECT_ROOT.resolve()))
+                        except ValueError:
+                            rel_path = str(filepath)
                         findings.append({
                             "category": category,
-                            "file": str(filepath.relative_to(PROJECT_ROOT)),
+                            "file": rel_path,
                             "line": i,
                             "pattern": pattern.pattern[:60],
                             "snippet": line.strip()[:100],
@@ -235,10 +250,27 @@ def full_malware_scan() -> dict:
 
 # ── Auto-Quarantine ──────────────────────────────────────────────────────
 
+def _safe_project_path(value: str) -> Path | None:
+    """Resolve a caller-supplied relative path strictly inside PROJECT_ROOT."""
+    if not value or "\x00" in value or "\\" in value:
+        return None
+    rel = Path(value)
+    if rel.is_absolute():
+        return None
+    candidate = (PROJECT_ROOT / rel).resolve()
+    try:
+        candidate.relative_to(PROJECT_ROOT.resolve())
+    except ValueError:
+        return None
+    return candidate
+
+
 def quarantine_file(filepath: str) -> dict:
     """Move a suspicious file to quarantine directory."""
-    src = PROJECT_ROOT / filepath
-    if not src.exists():
+    src = _safe_project_path(filepath)
+    if src is None:
+        return {"error": f"Invalid path: {filepath}"}
+    if not src.is_file():
         return {"error": f"File not found: {filepath}"}
 
     QUARANTINE_DIR.mkdir(exist_ok=True)
@@ -268,17 +300,29 @@ def quarantine_file(filepath: str) -> dict:
 
 def restore_from_quarantine(quarantine_name: str) -> dict:
     """Restore a file from quarantine to its original location."""
+    if (not quarantine_name or "/" in quarantine_name or "\\" in quarantine_name
+            or ".." in quarantine_name or "\x00" in quarantine_name):
+        return {"error": "Invalid quarantine name."}
     meta_file = QUARANTINE_DIR / f"{quarantine_name}.meta.json"
     if not meta_file.exists():
         return {"error": "Quarantine metadata not found."}
 
-    with open(meta_file) as f:
-        meta = json.load(f)
+    try:
+        with open(meta_file) as f:
+            meta = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {"error": "Invalid quarantine metadata."}
 
-    src = QUARANTINE_DIR / quarantine_name
-    dest = PROJECT_ROOT / meta["original_path"]
+    src = (QUARANTINE_DIR / quarantine_name).resolve()
+    try:
+        src.relative_to(QUARANTINE_DIR.resolve())
+    except ValueError:
+        return {"error": "Invalid quarantine name."}
+    dest = _safe_project_path(str(meta.get("original_path", "")))
 
-    if not src.exists():
+    if dest is None:
+        return {"error": "Invalid quarantine metadata."}
+    if not src.is_file():
         return {"error": "Quarantined file not found."}
 
     try:
@@ -298,7 +342,11 @@ def init_file_scanner(app):
     from flask import request as flask_request
 
     try:
-        from .pg_auth import require_admin
+        import os as _os
+        if _os.environ.get("DATABASE_URL"):
+            from .pg_auth import require_admin
+        else:
+            from .auth import require_admin
     except Exception as exc:
         logger.warning("File scanner admin endpoints disabled: %s", exc)
         logger.info("File scanner initialized")
